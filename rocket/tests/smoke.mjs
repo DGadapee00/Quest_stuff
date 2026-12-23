@@ -1,0 +1,131 @@
+/** Plays the built game in a browser. `mouse` uses a flat screen, `headset` an emulated Quest 3 with two controllers. */
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+import { preview } from 'vite';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const which = process.argv[2]; if (!['mouse', 'headset'].includes(which)) throw new Error('Say mouse or headset');
+const shots = process.env.SHOTS; if (shots) mkdirSync(shots, { recursive: true });
+const server = await preview({ preview: { port: 0 }, logLevel: 'silent' });
+const url = `http://localhost:${server.httpServer.address().port}/`;
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const problems = [];
+const open = async (emulate) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => problems.push(e.stack)); page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
+  if (emulate) {
+    await page.addInitScript({ path: 'node_modules/iwer/build/iwer.min.js' });
+    await page.addInitScript(() => { const device = new IWER.XRDevice(IWER.metaQuest3); device.installRuntime({ forceInstall: true }); device.stereoEnabled = false; window.device = device; });
+  }
+  await page.goto(url); await page.waitForFunction(() => window.shop);
+  return page;
+};
+const snap = async (page, name) => { await page.waitForTimeout(400); if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
+/** Where a world point lands on the page. */
+const spot = (page, find) => page.evaluate((src) => { const o = new Function('shop', `return ${src}`)(window.shop), p = o.getWorldPosition(o.position.clone()).project(window.shop.camera); const r = document.querySelector('canvas').getBoundingClientRect(); return [r.x + (p.x + 1) / 2 * r.width, r.y + (1 - p.y) / 2 * r.height]; }, find);
+const skip = (page, seconds) => page.evaluate((s) => { for (let i = 0; i < s * 20; i++) window.shop.frame(0.05); }, seconds);
+
+try {
+  let page;
+  if (which === 'mouse') {
+  page = await open(false);
+  await snap(page, '1-hangar');
+  await page.evaluate(() => { shop.camera.rotation.y = 0.9; }); await snap(page, '2-board');
+  await page.fill('#words', 'Ada, go work on the structures'); await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => shop.program.state.robots[0].order), 'structures');
+
+  await page.click('nav [data-place=lathe]'); await snap(page, '3-lathe');
+  await page.evaluate(() => { shop.lathe.lathe.running = true; });
+  const before = await page.evaluate(() => shop.lathe.lathe.x);
+  const [cx, cy] = await spot(page, 'shop.lathe.wheels.x.parent');
+  await page.mouse.move(cx + 40, cy); await page.mouse.down();
+  for (let i = 1; i <= 24; i++) await page.mouse.move(cx + 40 * Math.cos(i * 0.26), cy + 40 * Math.sin(i * 0.26)); // about one turn clockwise
+  await page.mouse.up();
+  const turned = before - await page.evaluate(() => shop.lathe.lathe.x);
+  assert.ok(turned > 0.07 && turned < 0.12, `one mouse turn moved the tool ${turned}`);
+
+  await page.click('nav [data-place=bench]');
+  const [jx, jy] = await spot(page, 'shop.bench.pins[3].spot');
+  await page.mouse.move(jx, jy); await page.mouse.down(); await page.waitForTimeout(300);
+  await page.waitForFunction(() => shop.bench.board.joints[3].temp > 200); await page.evaluate(() => document.activeElement.blur()); await page.keyboard.down('Space');
+  await page.waitForFunction(() => shop.bench.board.joints[3].solder > 0.8); await page.mouse.up(); await page.keyboard.up('Space');
+  await snap(page, '4-bench');
+  assert.equal(await page.evaluate(() => shop.bench.board.state(3)), 'good');
+
+  // Robots make everything. The first tank goes in by hand, on the crane.
+  await page.evaluate(() => {
+    const p = shop.program; shop.bench.board.reset(); p.release('computer'); p.release('loxFlange'); shop.command('stop');
+    shop.command('ada structures'); shop.command('bolt engines'); shop.command('kit avionics');
+    for (let i = 0; i < 60000 && !Object.values(p.state.parts).every((x) => x.status === 'ready'); i++) { p.tick(0.05); for (const x of Object.values(p.state.parts)) if (x.status === 'inspect') p.badFeatures(x.id).length ? p.reject(x.id) : p.accept(x.id); }
+  });
+  await page.click('nav [data-place=hangar]'); await snap(page, '5-crane');
+  const drag = async (from, to) => { await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps: 8 }); await page.waitForTimeout(150); await page.mouse.up(); };
+  const load = await spot(page, 'shop.hoist.load'), slot = await spot(page, 'shop.hoist.ghost');
+  await drag(load, slot);
+  assert.ok(await page.evaluate(() => shop.program.installed('s1Tank')), 'the crane put the tank in');
+  // Fit up to the joint, then do the flange by hand.
+  await page.evaluate(() => { shop.program.install('s2Tank'); shop.travel('joint'); }); await snap(page, '6-flange');
+  await drag(await spot(page, 'shop.joint.loose'), await spot(page, 'shop.joint.root'));
+  assert.ok(await page.evaluate(() => shop.program.installed('loxFlange')), 'the flange went on');
+  await page.waitForTimeout(200);
+  const [wx, wy] = await spot(page, 'shop.joint.wrench');
+  const reach = 110; await page.mouse.move(wx + reach * Math.cos(-0.5), wy + reach * Math.sin(-0.5)); await page.mouse.down();
+  for (let i = 1; i <= 20; i++) await page.mouse.move(wx + reach * Math.cos(-0.5 + i * 0.105), wy + reach * Math.sin(-0.5 + i * 0.105));
+  await page.waitForTimeout(150); await page.mouse.up();
+  const torque = await page.evaluate(() => shop.program.state.bolts[0]); assert.ok(torque > 80 && torque < 120, `bolt torque ${torque}`);
+  await snap(page, '7-bolts');
+  await page.evaluate(() => { shop.program.state.bolts.fill(100); shop.command('everybody assemble'); });
+  await skip(page, 80); assert.ok(await page.evaluate(() => shop.program.complete()), 'the crew finished stacking');
+  await page.click('nav [data-place=hangar]'); await snap(page, '8-stacked');
+  const cost = await page.evaluate(() => shop.renderer.info.render); console.log(`Whole hangar: ${cost.calls} draw calls, ${cost.triangles} triangles`); assert.ok(cost.calls < 260 && cost.triangles < 150000);
+  await page.evaluate(() => shop.board.onRollOut()); await skip(page, 6); await snap(page, '9-rollout');
+  await skip(page, 12); await snap(page, '10-pad');
+  await page.evaluate(() => shop.launch.go()); await skip(page, 9); await snap(page, '11-liftoff');
+  await skip(page, 45); await page.evaluate(() => { shop.camera.rotation.set(0, -0.6, 0); }); await snap(page, '12-orbit');
+  assert.ok(await page.evaluate(() => shop.launch.result?.ok), 'reached orbit');
+  await page.evaluate(() => shop.launch.revert()); assert.equal(await page.evaluate(() => shop.program.state.onPad), false);
+  await page.waitForTimeout(2500); await page.reload(); await page.waitForFunction(() => window.shop);
+  assert.ok(await page.evaluate(() => shop.program.complete()), 'the rocket was still there after a reload');
+  } else {
+  page = await open(true);
+  await page.waitForFunction(() => document.querySelector('#VRButton')?.textContent.includes('ENTER VR'));
+  await page.click('#VRButton'); await page.waitForTimeout(800);
+  /** Put a controller at a world point, pointing the way the player faces. */
+  await page.evaluate(() => {
+    window.hand = (side, p) => { const at = p.clone(); shop.rig.updateWorldMatrix(true, false); shop.rig.worldToLocal(at); const c = device.controllers[side]; c.position.set(at.x, at.y, at.z); c.quaternion.set(0, 0, 0, 1); };
+    window.world = (o, x = 0, y = 0, z = 0) => { o.updateWorldMatrix(true, false); return o.localToWorld(o.position.clone().set(x, y, z)); };
+    shop.travel('lathe');
+  });
+  await page.waitForTimeout(500);
+  const vrTurn = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), l = shop.lathe.lathe, x = l.x, pivot = shop.lathe.wheels.x.parent;
+    l.running = true;
+    const at = (a) => hand('right', world(pivot, 0.075 * Math.cos(a), 0.075 * Math.sin(a), 0.03));
+    at(0); await wait(250); device.controllers.right.updateButtonValue('trigger', 1); await wait(250);
+    for (let i = 1; i <= 24; i++) { at(-i * 2 * Math.PI / 24); await wait(110); }
+    device.controllers.right.updateButtonValue('trigger', 0); await wait(150);
+    return x - l.x;
+  });
+  assert.ok(vrTurn > 0.085 && vrTurn < 0.115, `one hand turn in VR moved the tool ${vrTurn}`);
+  await snap(page, '13-vr-lathe');
+  await page.evaluate(() => shop.travel('bench')); await page.waitForTimeout(400);
+  const soldered = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), b = shop.bench, { left, right } = device.controllers;
+    hand('right', world(b.iron)); hand('left', world(b.wire)); await wait(250); right.updateButtonValue('trigger', 1); left.updateButtonValue('trigger', 1); await wait(250);
+    if (b.iron.parent === b.root || b.wire.parent === b.root) return 'tools not picked up';
+    // Tools sit 3 cm ahead of the hand and reach 15 cm further.
+    const pin = world(b.pins[2].spot); const touch = (side) => { const p = pin.clone(); p.z += 0.18; hand(side, p); };
+    hand('left', pin.clone().setY(1.5)); touch('right');
+    for (let i = 0; i < 100 && b.board.joints[2].temp < 220; i++) await wait(30);
+    touch('left'); for (let i = 0; i < 200 && b.board.joints[2].solder < 0.8; i++) await wait(15);
+    const state = b.board.state(2); hand('left', pin.clone().setY(1.5)); hand('right', pin.clone().setY(1.5)); await wait(150);
+    right.updateButtonValue('trigger', 0); left.updateButtonValue('trigger', 0); await wait(200);
+    return b.iron.parent === b.root ? state : 'iron was not put down';
+  });
+  assert.equal(soldered, 'good', soldered); await snap(page, '14-vr-bench');
+  }
+  assert.deepEqual(problems, []);
+  console.log(`${which} play-through passed.`);
+} finally { if (problems.length) console.log(problems.slice(0, 5).join('\n')); await browser.close(); await server.close(); }

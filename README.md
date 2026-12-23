@@ -1,5 +1,7 @@
 # Quest_stuff
 
+Two Meta Quest projects. [`rocket/`](rocket/README.md) is Orbital Shop: build an orbital rocket by hand and with robots, then launch it. The rest of this page is about the other one.
+
 A private Yu-Gi-Oh VR duel arena for Meta Quest, built with Three.js, TypeScript and WebXR.
 
 The application lives in [`arena/`](arena/README.md). It includes physical cards, textured animated monster summons, a Yami Yugi opponent, simplified turn-based combat, spatial audio and Quest quality settings.

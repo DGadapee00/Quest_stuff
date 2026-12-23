@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Orbital Shop</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <nav aria-label="Places">
+      <button type="button" data-place="hangar">Assembly</button>
+      <button type="button" data-place="lathe">Lathe</button>
+      <button type="button" data-place="bench">Electronics</button>
+      <button type="button" data-place="joint">Oxygen joint</button>
+      <button type="button" data-place="pad">Launch pad</button>
+      <button type="button">Look at the board</button>
+    </nav>
+    <main id="view"></main>
+    <footer>
+      <p id="news" role="status">Give the crew something to do, or make a part yourself.</p>
+      <p id="how"></p>
+      <form id="say"><input id="words" aria-label="Order for the crew" placeholder="Ada, go work on the structures" autocomplete="off" /><button>Send</button><button type="button" id="talk" hidden>Talk</button></form>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
