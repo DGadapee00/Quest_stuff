@@ -29,19 +29,19 @@ test('once taught, robots build a whole rocket while the player only inspects, a
 test('robots make mistakes often enough that inspection matters, and rework leaves good sizes alone', () => {
   let bad = 0;
   for (let seed = 1; seed <= 60; seed++) {
-    const p = new Program(seed); p.order('ada', 's1Tank'); run(p, 40);
-    assert.equal(p.get('s1Tank').status, 'inspect');
-    if (!p.badFeatures('s1Tank').length) continue;
+    const p = new Program(seed); p.order('ada', 'loxFlange'); run(p, 40);
+    assert.equal(p.get('loxFlange').status, 'inspect');
+    if (!p.badFeatures('loxFlange').length) continue;
     bad++;
-    const before = { ...p.get('s1Tank').measured }, wrong = p.badFeatures('s1Tank').map((f) => f.id);
-    p.reject('s1Tank'); p.order('ada', 's1Tank'); run(p, 20);
-    for (const k of Object.keys(before)) if (!wrong.includes(k)) assert.equal(p.get('s1Tank').measured[k], before[k]);
+    const before = { ...p.get('loxFlange').measured }, wrong = p.badFeatures('loxFlange').map((f) => f.id);
+    p.reject('loxFlange'); p.order('ada', 'loxFlange'); run(p, 20);
+    for (const k of Object.keys(before)) if (!wrong.includes(k)) assert.equal(p.get('loxFlange').measured[k], before[k]);
   }
   assert.ok(bad > 2 && bad < 40, `${bad} of 60`);
 });
 
 test('two robots never take the same part, and stopping one puts its part back', () => {
-  const p = new Program(3); p.order('ada', 'structures'); p.order('bolt', 'structures'); p.tick(0.1);
+  const p = new Program(3); p.order('ada', 'avionics'); p.order('bolt', 'avionics'); p.tick(0.1);
   assert.notEqual(p.state.robots[0].job!.part, p.state.robots[1].job!.part);
   const id = p.state.robots[0].job!.part; p.order('ada', null);
   assert.equal(p.get(id).status, 'todo'); assert.equal(p.state.robots[0].job, null);
@@ -73,7 +73,7 @@ test('parts go on in order, and pulling one takes off what depends on it', () =>
 test('saves round trip, and damaged saves are ignored', () => {
   const m = new Map<string, string>();
   const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } as unknown as Storage;
-  const p = new Program(9); p.order('ada', 'structures'); run(p, 3); p.claim('computer'); save(store, p.state);
+  const p = new Program(9); p.order('ada', 'loxFlange'); run(p, 3); p.claim('computer'); save(store, p.state);
   const back = load(store)!; assert.deepEqual(back.robots, p.state.robots); assert.equal(back.parts.computer.status, 'todo');
   for (const k of m.keys()) m.set(k, '{"seed":1}'); assert.equal(load(store), undefined);
   for (const k of m.keys()) m.set(k, '{{'); assert.equal(load(store), undefined); assert.equal(load(undefined), undefined);

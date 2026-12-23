@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { num, yes, type Notes, type RecipeId } from '../sim/shop/process';
+import { MORE } from './bench-parts';
 import { COLOR, add, bake, box, darkMetal, metal, paint, pipe, rod } from './kit';
 
 /** What is on the bench, drawn from what has really been done to it. Lying along x, centered, sizes in meters. */
@@ -98,10 +99,14 @@ export function onBench(id: RecipeId, n: Notes): THREE.Group {
   // The design is only paper, so show it as a plastic model with the channels drawn so far.
   if (id === 'design') chamber(g, { liner: 'copper', cut: n.count !== undefined, cutCount: num(n, 'count', 60), cutWidth: num(n, 'width', 1) });
   if (id === 's2Engine') { engine(g, n); if (yes(n, 'joined')) covers(g, n, 0.26, 0.13); }
+  // Flat things sit above the cradle's horns.
+  const more = new THREE.Group(); if (id === 'harness' || id === 'gnc') more.position.y = 0.06; g.add(more); MORE[id]?.(more, n);
   bake(g); return g;
 }
 /** Where the hand goes: a line along the front of the part, and how far the work reaches up and down. */
 export const PATHS: Record<RecipeId, { from: number; to: number; y: number; z: number; tall: number }> = {
   downcomer: { from: 0.02, to: 0.54, y: 0.033, z: 0.05, tall: 0.1 }, design: { from: -0.2, to: 0.2, y: 0, z: 0.1, tall: 0.1 }, injector: { from: -0.12, to: 0.12, y: 0, z: 0.1, tall: 0.2 },
   chamber: { from: -0.2, to: 0.2, y: 0, z: 0.13, tall: 0.16 }, s2Engine: { from: -0.1, to: 0.26, y: 0, z: 0.15, tall: 0.16 },
+  s1Tank: { from: -0.32, to: 0.32, y: 0.02, z: 0.12, tall: 0.16 }, fuelLine: { from: -0.3, to: 0.3, y: 0, z: 0.05, tall: 0.12 }, press: { from: -0.38, to: 0, y: 0.01, z: 0.1, tall: 0.14 }, pump: { from: -0.24, to: 0.24, y: 0, z: 0.12, tall: 0.16 }, valves: { from: -0.12, to: 0.18, y: 0, z: 0.11, tall: 0.12 }, gasgen: { from: -0.2, to: 0.12, y: 0, z: 0.08, tall: 0.12 },
+  tvc: { from: -0.2, to: 0.2, y: 0, z: 0.15, tall: 0.14 }, interstage: { from: -0.15, to: 0.15, y: 0, z: 0.16, tall: 0.18 }, harness: { from: -0.38, to: 0.38, y: -0.03, z: 0.1, tall: 0.08 }, gnc: { from: -0.25, to: 0.25, y: 0, z: 0.12, tall: 0.08 }, fairing: { from: -0.32, to: 0.26, y: 0, z: 0.15, tall: 0.18 },
 };

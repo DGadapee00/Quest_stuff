@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import { fly, type Flight, type Sample } from '../sim/flight';
+import { Countdown, RATES, WIND_LIMIT, type Bottles, type Rate } from '../sim/countdown';
+import { failsCold, fly, type Flight, type Sample } from '../sim/flight';
+import { ABORT, CONTRACT, PAD_REPAIR, SCRUB, dollars } from '../sim/money';
+import { PAD_BOOK } from '../sim/shop/library';
 import { INK, Panel } from '../vr/panel';
 import { add, canvasTexture, darkMetal, paint, turned, COLOR, type Shop } from './kit';
 import { LOWER, RocketModel } from './rocket';
@@ -9,7 +12,7 @@ const PUFFS = 130;
 
 /** The pad: countdown, the real climb out of sight, then the rest of the flight on the screen and a desk model. */
 export class Launch {
-  private readonly panel = new Panel(1100, 760, 1.5);
+  private readonly panel = new Panel(1100, 860, 1.5);
   private readonly desk = new THREE.Group();
   private readonly model = new RocketModel();
   private readonly flame: THREE.Mesh;
@@ -19,6 +22,11 @@ export class Launch {
   private flight: Flight | null = null;
   private t = 0;
   private burst = 0;
+  count: Countdown | null = null;
+  private hold = 0;
+  private book = false;
+  private page = 0;
+  private frost = 0;
 
   constructor(private readonly shop: Shop, private readonly site: Site, at: THREE.Vector3, yaw: number) {
     this.desk.position.copy(at); this.desk.rotation.y = yaw; shop.scene.add(this.desk);
@@ -41,10 +49,27 @@ export class Launch {
   get result(): Flight | null { return this.flight && this.t >= this.last() ? this.flight : null; }
   private last(): number { return this.flight ? this.flight.events[this.flight.events.length - 1].t : 0; }
 
-  go(): void { if (!this.site.standing || this.flight) return; this.flight = fly(this.shop.program.state); this.t = -5; this.burst = 0; this.shop.sound.beep(700, 0.2); }
+  /** The button. The range can still say no. */
+  go(): void {
+    if (!this.site.standing || this.flight || !this.count) return;
+    const go = this.count.launch(); if (typeof go === 'string') { this.shop.news(go, true); this.shop.sound.beep(180, 0.3); return; }
+    this.begin(fly(this.shop.program.state, 0.1, go), -5 - go.hold, go.hold);
+  }
+  private begin(f: Flight, t: number, hold: number): void { this.flight = f; this.t = t; this.hold = hold; this.burst = 0; this.book = false; this.shop.sound.beep(700, 0.2); }
+  /** Loading, while nothing has been lit. */
+  private tick(dt: number, here: boolean): void {
+    if (!this.site.standing) { this.count = null; return; }
+    const c = this.count ??= new Countdown(Math.floor(Math.random() * 1e6)), said = c.heard; if (!here) return;
+    c.tick(dt); if (c.heard !== said) { this.shop.news(c.heard, true); this.shop.sound.beep(130, 0.35); }
+    if (c.lost) this.begin(fly(this.shop.program.state, 0.1, { faults: [c.lost], prop: 1, hold: 0 }), -0.05, 0);
+    else if (c.g.lox > 45 && failsCold(this.shop.program.state)) this.begin(fly(this.shop.program.state), -0.05, 0);
+    // Cold tanks breathe.
+    if (c.g.lox > 2 && c.set.ventLox && (this.frost += dt) > 0.35 && this.puffs.length < 40) { this.frost = 0; this.puffs.push({ p: new THREE.Vector3(PAD.x + 0.6, PAD.y + 5.6, 0.3), v: new THREE.Vector3(1.2 + Math.random(), -0.5 - Math.random() * 0.4, 0.8 * Math.random()), age: 1.5 }); }
+  }
   revert(): void {
-    this.flight = null; this.flash.visible = this.flame.visible = this.smoke.visible = false; this.puffs.length = 0; this.shop.sound.rocket(0);
-    this.shop.program.revert(); this.site.backInside(); this.shop.travel('hangar');
+    const f = this.flight; this.flight = null; this.flash.visible = this.flame.visible = this.smoke.visible = false; this.puffs.length = 0; this.shop.sound.rocket(0);
+    const how = !f ? (this.count?.g.lox ?? 0) > 1 ? 'scrubbed' as const : 'not flown' as const : f.ok ? 'orbit' as const : f.aborted ? 'aborted' as const : 'lost' as const;
+    this.shop.program.revert(how); this.count = null; this.site.backInside(); this.shop.travel('hangar');
   }
 
   private sample(): Sample {
@@ -62,17 +87,17 @@ export class Launch {
       // Real time off the pad. After that, sixteen times faster.
       this.t = Math.min(end, this.t + dt * (this.t < 20 ? 1 : 16));
       if (before < 0 && Math.floor(before) !== Math.floor(this.t)) sound.beep(this.t >= 0 ? 1100 : 700, 0.12);
-      for (const e of this.flight.events) if (e.t > before && e.t <= this.t) { sound.beep(e.bad ? 150 : 900, 0.25); this.shop.news(`${e.text}.`, e.bad); if (e.bad) this.burst = 1; }
-      if (this.t === end && before < end && !this.flight.ok && !this.burst) this.burst = 1;
-      const s = this.sample(), done = this.t >= end, lost = done && !this.flight.ok, r = this.site.rocket.root;
+      for (const e of this.flight.events) if (e.t > before && e.t <= this.t) { sound.beep(e.bad ? 150 : 900, 0.25); this.shop.news(`${e.text}.`, e.bad); if (e.bad && !this.flight.aborted) this.burst = 1; }
+      if (this.t === end && before < end && !this.flight.ok && !this.flight.aborted && !this.burst) this.burst = 1;
+      const s = this.sample(), done = this.t >= end, lost = done && !this.flight.ok && !this.flight.aborted, r = this.site.rocket.root;
       r.position.set(PAD.x + s.downrange, PAD.y + s.h, 0); r.rotation.z = (s.pitch * Math.PI) / 180;
-      const burning = this.t > -1.5 && !done; this.flame.visible = burning; this.flame.scale.x = 0.85 + Math.random() * 0.3;
+      const burning = this.t > -Math.max(1.5, this.hold) && !done; this.flame.visible = burning; this.flame.scale.x = 0.85 + Math.random() * 0.3;
       r.visible = !lost; sound.rocket(burning && here ? 0.7 / (1 + s.h / 1500) : 0);
       if (burning && this.t < 9 && this.puffs.length < PUFFS) { const a = Math.random() * 6.28; this.puffs.push({ p: new THREE.Vector3(PAD.x + Math.cos(a) * 1.5, 0.8, Math.sin(a) * 1.5), v: new THREE.Vector3(Math.cos(a) * (6 + Math.random() * 7), 0.6 + Math.random() * 2.4, Math.sin(a) * (6 + Math.random() * 7)), age: 0 }); }
       this.model.show((id) => program.installed(id) && !lost && (s.stage === 1 || !LOWER.includes(id)) && (id !== 'fairing' || s.h < 110e3 || !this.flight!.events.some((e) => e.text === 'Fairing off')));
       this.model.root.rotation.z = r.rotation.z;
       if (this.burst > 0) { this.burst = Math.max(0, this.burst - dt * 0.7); this.flash.visible = this.burst > 0; this.flash.position.copy(r.position); this.flash.scale.setScalar(4 + (1 - this.burst) * 22); (this.flash.material as THREE.MeshBasicMaterial).opacity = this.burst; }
-    } else { this.site.rocket.root.visible = true; this.model.show((id) => program.installed(id)); this.model.root.rotation.z = Math.PI / 2; }
+    } else { this.tick(dt, here); this.site.rocket.root.visible = true; this.model.show((id) => program.installed(id)); this.model.root.rotation.z = Math.PI / 2; }
     this.smoke.visible = this.puffs.length > 0;
     if (this.puffs.length) {
       // Flat puffs turned to face the player.
@@ -87,12 +112,13 @@ export class Launch {
 
   private draw(): void {
     const { program } = this.shop, f = this.flight, km = (m: number) => (m / 1000).toFixed(m < 1e4 ? 1 : 0);
-    this.panel.draw(f ? `${this.t.toFixed(this.t < 20 ? 1 : 0)}` : `${program.state.onPad}${this.site.standing}`, (s) => {
+    const c = this.count;
+    this.panel.draw(f ? `${this.t.toFixed(this.t < 20 ? 1 : 0)}` : `${program.state.onPad}${this.site.standing}${this.book}${this.page}${c && JSON.stringify([c.set, c.heard, Math.round(c.g.t * 4)])}`, (s) => {
       s.text('Mission control', 28, 44, 38, INK.text, 400, 'left', true);
+      if (!f && c && this.site.standing) { this.switches(s, c); return; }
       if (!f) {
-        s.text(!program.state.onPad ? 'Nothing on the pad. Finish the rocket and roll it out.' : this.site.standing ? 'The rocket is on the pad.' : 'Rolling out.', 28, 110, 30, INK.dim, 1040);
-        if (program.state.onPad) { s.button('Launch', 28, 170, 320, 100, this.site.standing ? () => this.go() : null, this.site.standing); s.button('Back to the hangar', 372, 170, 320, 100, this.site.standing ? () => this.revert() : null); }
-        else s.button('Go to the hangar', 28, 170, 320, 80, () => this.shop.travel('hangar'));
+        s.text(!program.state.onPad ? 'Nothing on the pad. Finish the rocket and roll it out.' : this.site.standing ? 'The rocket is on the pad.' : 'Rolling out. The flight manual is worth a read on the way.', 28, 110, 30, INK.dim, 1040);
+        if (program.state.onPad) this.manual(s, 150); else s.button('Go to the hangar', 28, 170, 320, 80, () => this.shop.travel('hangar'));
         return;
       }
       const now = this.sample(), done = this.t >= this.last();
@@ -106,7 +132,33 @@ export class Launch {
       if (!done) return;
       s.text(f.ok ? `In orbit: ${km(f.perigee)} by ${km(f.apogee)} km` : f.cause!, 28, 602, 38, f.ok ? INK.good : INK.bad, 1040, 'left', true);
       if (!f.ok) s.text(`Why: ${f.why}.`, 28, 644, 26, INK.dim, 1040);
-      s.button('Revert to the hangar', 28, 672, 330, 70, () => this.revert(), !f.ok);
+      s.text(f.ok ? `The customer pays ${dollars(CONTRACT)} and the next rocket.` : f.aborted ? `The rocket is fine. Going round again costs ${dollars(ABORT)}.` : `Gone: a ${dollars(program.value)} rocket, and ${dollars(PAD_REPAIR)} to put the pad right.`, 28, 688, 26, f.ok ? INK.good : INK.text, 1040);
+      s.button(f.aborted ? 'Back to the hangar' : f.ok ? 'Build the next one' : 'Back to the hangar', 28, 740, 330, 80, () => this.revert(), !f.ok);
     });
+  }
+  private manual(s: Panel, y: number): void {
+    const p = PAD_BOOK[this.page], dark = '#1d2a33'; s.box(20, y, 1060, 610, '#f3efe4'); s.text(p.title, 52, y + 48, 38, dark, 990, 'left', true); s.text(p.source, 52, y + 92, 23, /NASA/.test(p.source) ? '#0b4f8a' : '#a14a12', 990);
+    let at = y + 148; for (const line of p.says) at = s.wrap(line, 52, at, 27, 980, dark) + 14;
+    s.button('Previous', 20, y + 622, 220, 62, this.page > 0 ? () => { this.page--; } : null); s.button('Next', 260, y + 622, 220, 62, this.page < PAD_BOOK.length - 1 ? () => { this.page++; } : null);
+  }
+  /** Every switch the pad crew has. Nothing here is locked. */
+  private switches(s: Panel, c: Countdown): void {
+    const { set, g } = c;
+    s.button(this.book ? 'Back to the switches' : 'Flight manual', 740, 16, 340, 56, () => { this.book = !this.book; }); if (this.book) { this.manual(s, 90); return; }
+    s.text(`${Math.floor(g.t / 60)} min ${String(Math.floor(g.t % 60)).padStart(2, '0')} s on the clock`, 400, 46, 26, INK.dim, 330);
+    ([['Oxygen', 'lox', 'ventLox', g.lox, g.coldLox, g.psiLox], ['Methane', 'fuel', 'ventFuel', g.fuel, g.coldFuel, g.psiFuel]] as const).forEach(([name, side, vent, level, cold, psi], i) => {
+      const y = 88 + i * 158; s.box(20, y, 1060, 148, INK.card); s.text(name, 40, y + 34, 30, INK.text, 140, 'left', true);
+      s.box(180, y + 22, 400, 24, '#0b1218'); s.box(180, y + 22, Math.min(400, level * 4), 24, side === 'lox' ? '#79c0ff' : INK.on); s.text(`${level.toFixed(1)} %`, 596, y + 34, 26, INK.text, 100, 'left', true);
+      s.text(`Tank ${Math.round(70 - cold * (side === 'lox' ? 367 : 328))} °F`, 730, y + 34, 25, INK.dim, 160); s.text(`${psi.toFixed(0)} psi`, 1060, y + 34, 28, INK.text, 130, 'right', true);
+      RATES.forEach((r: Rate, k) => s.button(r, 40 + k * 142, y + 74, 134, 58, () => { set[side] = r; }, set[side] === r));
+      s.button(set[vent] ? 'Vent is open' : 'Vent is shut', 790, y + 74, 270, 58, () => { set[vent] = !set[vent]; }, set[vent]);
+    });
+    s.box(20, 404, 1060, 84, INK.card); s.text('Helium bottles', 40, 446, 26, INK.text, 190, 'left', true); (['Vent', 'Hold', 'Fill to 1400', 'Fill to 3150'] as Bottles[]).forEach((b, k) => s.button(b, 240 + k * 160, 417, 152, 58, () => { set.bottles = b; }, set.bottles === b)); s.text(`${g.bottle.toFixed(0)} psi`, 1060, 446, 28, INK.text, 150, 'right', true);
+    const flip = (label: string, k: 'bubble' | 'press' | 'onboard' | 'align' | 'armed' | 'water' | 'arms', i: number, on = set[k]) => s.button(label, 20 + (i % 4) * 267, 500 + Math.floor(i / 4) * 66, 259, 58, () => { set[k] = !set[k]; }, on);
+    flip(`Bubbling ${set.bubble ? 'on' : 'off'}`, 'bubble', 0); flip(set.press ? 'Helium to tanks: on' : 'Helium to tanks: off', 'press', 1); flip(set.onboard ? 'On its own batteries' : 'On ground power', 'onboard', 2); flip(set.align ? g.aligned >= 1 ? 'Gyros lined up' : `Gyros ${Math.round(g.aligned * 100)} %` : 'Line up the gyros', 'align', 3);
+    flip(set.armed ? 'Termination armed' : 'Termination safe', 'armed', 4); flip(set.water ? 'Water on' : 'Water off', 'water', 5); flip(set.arms ? 'Service arm across' : 'Service arm back', 'arms', 6, !set.arms);
+    s.box(821, 566, 259, 58, INK.card); s.button('−', 827, 571, 54, 48, set.hold > 0 ? () => { set.hold--; } : null); s.text(`Hold ${set.hold} s`, 950, 596, 24, INK.text, 125, 'center', true); s.button('+', 1020, 571, 54, 48, set.hold < 10 ? () => { set.hold++; } : null);
+    s.text(`Wind ${g.wind.toFixed(0)} knots, limit ${WIND_LIMIT}`, 28, 660, 26, g.wind > WIND_LIMIT ? INK.bad : INK.dim, 420); s.text(`Batteries ${g.battery.toFixed(0)} %`, 500, 660, 26, INK.dim, 250); if (c.heard) s.text(c.heard, 28, 702, 25, INK.bad, 1040);
+    s.button('Launch', 20, 750, 420, 92, () => this.go(), true); s.button(g.lox > 1 ? `Scrub, ${dollars(SCRUB)}` : 'Back to the hangar', 740, 750, 340, 92, () => this.revert());
   }
 }

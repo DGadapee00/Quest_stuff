@@ -2,13 +2,13 @@
  * Hand work, step by step. A recipe is a list of things you *can* do to a part, not a script. Nothing here says
  * a step was wrong: it only reports what a person in the shop would have seen. What went wrong comes out later.
  */
-export type RecipeId = 'downcomer' | 'design' | 'injector' | 'chamber' | 's2Engine';
+export type RecipeId = 's1Tank' | 'downcomer' | 'fuelLine' | 'press' | 'design' | 'injector' | 'chamber' | 'pump' | 'valves' | 'gasgen' | 's2Engine' | 'tvc' | 'interstage' | 'harness' | 'gnc' | 'fairing';
 /** Everything true about the part so far, seen or not. Plain values, so it can be saved. */
 export type Notes = Record<string, number | string | boolean>;
 export type Settings = Record<string, number | string>;
 
-/** When a fault shows itself: loading oxygen on the pad, just after engine start, or on the way up. */
-export type When = 'fill' | 'ignition' | 'climb';
+/** When a fault shows itself: loading on the pad, just after engine start, on the way up, as the stages part, or as the nose opens. */
+export type When = 'fill' | 'ignition' | 'climb' | 'staging' | 'jettison';
 export interface Fault { part: RecipeId; step: string; when: When; head: string; why: string; /** Seconds of burning before it shows. */ after?: number }
 
 export interface Choice { id: string; label: string; choices: string[] }
@@ -16,14 +16,23 @@ export interface Dial { id: string; label: string; unit: string; min: number; ma
 export type Knob = Choice | Dial;
 export const isChoice = (k: Knob): k is Choice => 'choices' in k;
 
-/** What the hand did: how much of the path it covered, how fast, and how evenly. */
-export interface Hand { cover: number; pace: number; steady: number }
-export type HandWork = 'weld' | 'sweep';
+/**
+ * What the hand did: how much of the path it covered, how fast, and how evenly. `turn` is where a handwheel was left,
+ * in degrees. `map` is which socket each plug went in, or the order bolts were tightened.
+ */
+export interface Hand { cover: number; pace: number; steady: number; turn?: number; map?: number[] }
+export type HandWork = 'weld' | 'sweep' | 'turn' | 'plug' | 'bolts';
 
 export interface Context { luck: (n: number) => number; inherited: Fault[] }
 export interface Result { saw: string; scrap?: string; /** Destroys the parts built into this one too. */ destroys?: boolean }
 export interface Op {
   id: string; name: string; group: string; knobs: Knob[]; hand?: HandWork;
+  /** For `turn`: what the instrument reads with the handwheel here. */
+  feel?: (n: Notes, k: Settings, turn: number, luck: (n: number) => number) => string;
+  /** For `weld`: a second instrument, next to the speed. */
+  gauge?: (k: Settings, pace: number) => [label: string, reading: string];
+  /** For `plug`: what gets plugged into what. */
+  ends?: (n: Notes, luck: (n: number) => number) => { plugs: string[]; sockets: string[] };
   /** Physical impossibility only, like welding a tube that is not there. Never "you should do X first". */
   blocked?: (n: Notes) => string | false;
   run: (n: Notes, k: Settings, hand: Hand, c: Context) => string | Result;
@@ -80,6 +89,11 @@ export function mentor(recipe: Recipe, a: Article): string {
 
 // ---- steps every oxygen part shares ----
 const GAS = pick('gas', 'Gas', 'Shop air', 'Nitrogen', 'Helium');
+/** Eight bolts in a circle, numbered round. True if every one was pulled opposite, or nearly opposite, the one before. */
+export function crossed(order: number[] = []): boolean {
+  if (order.length < 16 || new Set(order).size !== 8) return false;
+  return order.every((b, i) => { if (!i || i % 8 === 0) return true; const d = Math.abs(b - order[i - 1]); return Math.min(d, 8 - d) >= 3 || (i % 2 === 0 && Math.min(d, 8 - d) >= 1); });
+}
 /** Weld heat from the current and how fast the torch really moved. */
 export const heat = (amps: number, hand: Hand): number => amps / Math.max(0.5, hand.pace);
 export const beadLook = (h: number, low: number, high: number, o2: number): string => `${h < low ? 'A narrow, ropy bead' : h > high ? 'A wide, sunken bead' : 'An even bead'}, ${o2 > 500 ? 'gray and crusted at the edges' : o2 > 50 ? 'straw to blue in color' : 'bright silver'}.`;

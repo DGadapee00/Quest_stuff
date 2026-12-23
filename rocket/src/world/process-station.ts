@@ -1,19 +1,27 @@
 import * as THREE from 'three';
 import { part } from '../sim/catalog';
 import { YOU } from '../sim/program';
+import { dollars, fee, isTest } from '../sim/money';
 import { RECIPES } from '../sim/shop';
 import { LIBRARY } from '../sim/shop/library';
-import { isChoice, mentor, showKnob, start, yes, type Hand, type Knob, type Op, type RecipeId, type Settings } from '../sim/shop/process';
+import { isChoice, luck, mentor, showKnob, start, yes, type Hand, type Knob, type Op, type RecipeId, type Settings } from '../sim/shop/process';
 import { INK, Panel } from '../vr/panel';
-import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, turned, type Shop } from './kit';
+import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, rod, turned, type Shop } from './kit';
+import { LabBench } from './lab-bench';
 import { onBench, PATHS } from './process-models';
 
 const AT = new THREE.Vector3(1.6, 0, 6);
-const TABS: [RecipeId, string][] = [['downcomer', 'Downcomer'], ['design', 'Design'], ['injector', 'Injector'], ['chamber', 'Chamber'], ['s2Engine', 'Engine']];
+type Shelf = 'structures' | 'engines' | 'avionics' | 'lab';
+const SHELVES: [Shelf, string, [RecipeId, string][]][] = [
+  ['structures', 'Structures', [['s1Tank', 'Tanks'], ['downcomer', 'Oxygen line'], ['fuelLine', 'Methane line'], ['press', 'Helium'], ['interstage', 'Interstage'], ['fairing', 'Fairing']]],
+  ['engines', 'Engines', [['design', 'Design'], ['injector', 'Injector'], ['chamber', 'Chamber'], ['pump', 'Pump'], ['valves', 'Valve'], ['gasgen', 'Gas gen'], ['s2Engine', 'Engine'], ['tvc', 'Steering']]],
+  ['avionics', 'Avionics', [['harness', 'Power and wiring'], ['gnc', 'Guidance and control']]], ['lab', 'Test lab', []],
+];
+const CIRCLE = 0.105;
 /** Inches a minute at the weld for each meter a second your hand moves: about 125 times real time. */
 const PACE = 100;
 const COLUMNS = 14, ROWS = 3;
-interface Trace { op: Op; x: number; y: number; done: Set<string>; time: number; paces: number[]; from: number; last: number; since: number; clock: number }
+interface Trace { op: Op; x: number; y: number; done: Set<string>; time: number; paces: number[]; from: number; last: number; since: number; clock: number; /** Handwheel, degrees clockwise. */ turn: number; /** Bolts in the order pulled, or the socket each plug is in. */ map: number[] }
 
 /** One bench for all the step-by-step work. Left: drawing, record and library. Right: the steps and their settings. */
 export class ProcessStation {
@@ -27,7 +35,7 @@ export class ProcessStation {
   private readonly marks: THREE.InstancedMesh;
   private readonly flame: THREE.Mesh;
   private shown = '';
-  private id: RecipeId = 'downcomer';
+  private id: RecipeId = 's1Tank';
   private op: Record<string, string> = {};
   private readonly set: Record<string, Settings> = {};
   private view: 'drawing' | 'record' | 'library' = 'drawing';
@@ -37,6 +45,15 @@ export class ProcessStation {
   private held = false;
   private firing = 0;
   private sure = false;
+  private shelf: Shelf = 'structures';
+  private readonly lab: LabBench;
+  private readonly wheel = new THREE.Group();
+  private readonly rim = new THREE.Group();
+  private readonly flange = new THREE.Group();
+  private readonly heads: THREE.Mesh[] = [];
+  private readonly wall = new THREE.Group();
+  private readonly plugs: THREE.Group[] = [];
+  private readonly names: THREE.Mesh[] = [];
 
   constructor(private readonly shop: Shop) {
     const g = this.root; g.position.copy(AT); shop.scene.add(g);
@@ -64,17 +81,52 @@ export class ProcessStation {
       drop: () => { this.held = false; },
     };
     shop.hands.touchable.add(t);
+    this.fixtures(); this.lab = new LabBench(shop, g, this.stage.position);
     this.paper.mesh.position.set(-0.47, 1.72, -0.3); this.paper.mesh.rotation.set(-0.05, 0.16, 0); this.console.mesh.position.set(0.37, 1.72, -0.3); this.console.mesh.rotation.set(-0.05, -0.14, 0);
     for (const p of [this.paper, this.console]) { g.add(p.mesh); shop.hands.touchable.add(p.mesh); }
   }
 
-  open(id: RecipeId): void { this.id = id; this.view = 'drawing'; this.page = 0; this.says = ''; this.trace = null; this.sure = false; this.firing = 0; }
+  /** Things for the hands: a wheel with a needle, a ring of bolts, and a wall of plugs. */
+  private fixtures(): void {
+    const { shop, wheel, rim, flange, wall } = this, spot = new THREE.Vector3(0, 1.13, 0.1);
+    wheel.position.set(0.4, 1.12, 0.16); box(wheel, 0.1, 0.12, 0.05, 0, -0.09, -0.06, paint(COLOR.dark, 0.2, 0.4), 0.01); add(wheel, new THREE.CylinderGeometry(0.014, 0.014, 0.07, 24).rotateX(Math.PI / 2), metal(), 0, 0, -0.04);
+    add(rim, new THREE.TorusGeometry(0.1, 0.0095, 20, 80), darkMetal()); add(rim, new THREE.CylinderGeometry(0.024, 0.024, 0.022, 40).rotateX(Math.PI / 2), metal()); for (let i = 0; i < 3; i++) { const b = box(rim, 0.012, 0.09, 0.008, 0, 0, 0, metal(), 0.003); b.position.set(Math.sin(i * 2.094) * 0.056, Math.cos(i * 2.094) * 0.056, 0); b.rotation.z = -i * 2.094; }
+    add(rim, new THREE.CylinderGeometry(0.0105, 0.0125, 0.045, 28).rotateX(Math.PI / 2), paint(COLOR.orange, 0, 0.4), 0, 0.1, 0.03); add(rim, new THREE.CircleGeometry(0.115, 48), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })); bake(rim); wheel.add(rim);
+    const turn = new THREE.Group(); wheel.add(turn); // stays still, so angles are measured against something fixed
+    rim.userData.target = { kind: 'dial', pivot: turn, turn: (rad: number) => { if (this.trace) { this.trace.turn -= (rad * 180) / Math.PI; shop.hands.buzz(rim, 0.08, 15); } } }; shop.hands.touchable.add(rim); this.root.add(wheel);
+
+    flange.position.copy(spot).add(new THREE.Vector3(0, 0.02, -0.02)); add(flange, new THREE.CylinderGeometry(0.145, 0.145, 0.03, 80).rotateX(Math.PI / 2), metal()); add(flange, new THREE.CylinderGeometry(0.062, 0.062, 0.034, 64).rotateX(Math.PI / 2), paint(0x0f1316, 0.2, 0.8)); add(flange, new THREE.TorusGeometry(0.075, 0.004, 12, 72), paint(COLOR.gold, 0.9, 0.3), 0, 0, 0.016); bake(flange);
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, m = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.02, 6).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6c757c, metalness: 0.85, roughness: 0.35 })); m.position.set(CIRCLE * Math.sin(a), CIRCLE * Math.cos(a), 0.025); m.castShadow = true; m.userData.target = { kind: 'button', press: () => this.pull(i) }; flange.add(m); this.heads.push(m); shop.hands.touchable.add(m); }
+    this.root.add(flange);
+
+    wall.position.copy(spot).add(new THREE.Vector3(0, 0.03, -0.06)); box(wall, 0.72, 0.27, 0.012, 0, 0, 0, paint(0x39434c, 0.6, 0.45), 0.006); for (let i = 0; i < 6; i++) { const x = this.across(i); add(wall, new THREE.TorusGeometry(0.024, 0.005, 16, 48), metal(), x, 0.05, 0.008); add(wall, new THREE.CircleGeometry(0.022, 40), paint(0x0d1013, 0, 0.9), x, 0.05, 0.0075); for (let k = 0; k < 7; k++) add(wall, new THREE.CylinderGeometry(0.0016, 0.0016, 0.008, 8).rotateX(Math.PI / 2), paint(COLOR.gold, 0.9, 0.3), x + (k ? 0.011 * Math.cos(k) : 0), 0.05 + (k ? 0.011 * Math.sin(k) : 0), 0.011); } bake(wall);
+    for (let i = 0; i < 6; i++) {
+      const p = new THREE.Group(), from = new THREE.Vector3(); rod(p, 0.022, 0.022, 0.045, 0, 0, 0, paint([0xc0392b, 0xc0392b, 0x2f6fc0, 0x3fa45b, 0xe8b13a, 0x8a4fb0][i], 0.1, 0.4)).rotation.y = -Math.PI / 2; add(p, new THREE.TorusGeometry(0.0235, 0.003, 12, 40), darkMetal(), 0, 0, 0.012); pipe(p, [[0, 0, 0.045], [0, -0.01, 0.075], [0, -0.06, 0.09]], 0.007, paint(COLOR.rubber, 0, 0.7)); bake(p);
+      p.userData.target = { kind: 'slide', grab: () => { from.copy(p.position); if (this.trace) this.trace.map[i] = -1; }, move: (d: THREE.Vector3) => p.position.copy(from).add(d.setZ(0)), drop: () => this.seat(i) }; shop.hands.touchable.add(p); wall.add(p); this.plugs.push(p);
+      const label = (x: number, y: number) => { const t = canvasTexture(256, 56, () => {}), m = add(wall, new THREE.PlaneGeometry(0.108, 0.0236), new THREE.MeshBasicMaterial({ map: t, transparent: true, toneMapped: false }), x, y, 0.0085); this.names.push(m); }; label(this.across(i), 0.1); label(this.across(i), -0.01);
+    }
+    this.root.add(wall);
+  }
+  private across(i: number): number { return (i - 2.5) * 0.112; }
+  private pull(i: number): void { const w = this.trace; if (!w || w.op.hand !== 'bolts') return; w.map.push(i); this.heads[i].rotation.z -= 1.1; this.shop.sound.beep(300 + 40 * w.map.filter((b) => b === i).length, 0.06); this.shop.hands.buzz(null, 0.5, 40); }
+  private seat(i: number): void {
+    const w = this.trace, p = this.plugs[i]; if (!w) return;
+    const at = [0, 1, 2, 3, 4, 5].find((s) => Math.hypot(p.position.x - this.across(s), p.position.y - 0.05) < 0.045 && !w.map.includes(s)) ?? -1; w.map[i] = at;
+    if (at >= 0) { p.position.set(this.across(at), 0.05, 0.014); this.shop.sound.beep(500, 0.05); } else p.position.set(this.across(i), -0.085, 0.03);
+  }
+  private relabel(op: Op): void {
+    const a = this.article, l = op.ends?.(a?.n ?? {}, (n) => luck(a?.serial ?? 0, n)); if (!l) return;
+    this.names.forEach((m, k) => { const words = k % 2 ? l.plugs[k >> 1] : l.sockets[k >> 1], t = (m.material as THREE.MeshBasicMaterial).map!, c = (t.image as HTMLCanvasElement).getContext('2d')!; c.clearRect(0, 0, 256, 56); c.fillStyle = '#f4f7f9'; c.font = '650 34px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(words, 128, 30, 248); t.needsUpdate = true; });
+  }
+
+  open(id: RecipeId): void { this.shelf = SHELVES.find(([, , list]) => list.some(([r]) => r === id))![0]; this.id = id; this.view = 'drawing'; this.page = 0; this.says = ''; this.trace = null; this.sure = false; this.firing = 0; }
   private get article() { return this.shop.program.state.work[this.id]; }
   private get chosen(): Op { const { ops } = RECIPES[this.id]; return ops.find((o) => o.id === this.op[this.id]) ?? ops[0]; }
   private settings(op: Op): Settings { return this.set[`${this.id}/${op.id}`] ??= start(op); }
   /** Why the bench is not yours to use right now. */
   private closed(): string | false {
     const { program } = this.shop, p = program.get(this.id), first = program.waitingFor(this.id);
+    if (program.broke) return 'The money is gone. The program is closed.';
     if (program.state.onPad) return 'The rocket is on the pad.';
     if (p.status === 'making' && p.maker !== YOU) return `${p.maker} is making this one.`;
     if (p.status === 'inspect') return 'It is waiting for your signature on the board.';
@@ -87,11 +139,13 @@ export class ProcessStation {
     const no = op.blocked?.(this.article?.n ?? {}); if (no) { this.says = no; return; }
     if (!op.hand) { this.finish(op); return; }
     const p = PATHS[this.id];
-    this.trace = { op, x: p.from, y: op.hand === 'sweep' ? p.tall / 3 : 0, done: new Set(), time: 0, paces: [], from: p.from, last: p.from, since: 0, clock: performance.now() / 1000 };
+    if (op.hand === 'plug') { this.relabel(op); this.plugs.forEach((g, i) => g.position.set(this.across(i), -0.085, 0.03)); }
+    this.heads.forEach((h) => { h.rotation.z = 0; }); this.trace = { turn: 0, map: op.hand === 'plug' ? Array(6).fill(-1) : [], op, x: p.from, y: op.hand === 'sweep' ? p.tall / 3 : 0, done: new Set(), time: 0, paces: [], from: p.from, last: p.from, since: 0, clock: performance.now() / 1000 };
     this.says = '';
   }
   private hand(w: Trace): Hand {
     const p = w.paces, mean = p.reduce((a, b) => a + b, 0) / Math.max(1, p.length), spread = Math.sqrt(p.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, p.length));
+    if (w.op.hand === 'turn' || w.op.hand === 'bolts' || w.op.hand === 'plug') return { cover: 1, pace: 0, steady: 1, turn: w.turn, map: [...w.map] };
     return { cover: w.done.size / (w.op.hand === 'weld' ? COLUMNS : COLUMNS * ROWS), pace: mean, steady: mean ? Math.max(0, 1 - spread / mean) : 0 };
   }
   private finish(op: Op, hand?: Hand): void {
@@ -99,21 +153,25 @@ export class ProcessStation {
     const r = this.shop.program.step(this.id, op.id, { ...this.settings(op) }, hand);
     if (!r) return;
     this.says = r.saw; this.shop.sound.beep(r.scrap ? 130 : 620, r.scrap ? 0.6 : 0.09);
-    if (op.id === 'fire') { this.firing = 3; this.shop.hands.buzz(null, 1, 400); }
+    if (op.id === 'fire' || op.id === 'burn') { this.firing = 3; this.shop.hands.buzz(null, 1, 400); }
     if (r.scrap) this.shop.news(`${part(this.id).name}: ${r.scrap}`, true);
   }
 
   update(dt: number, here: boolean): void {
+    this.lab.update(dt, here && this.shelf === 'lab');
     if (!here) { if (this.trace) { this.trace = null; this.held = false; } if (this.firing) { this.firing = 0; this.shop.sound.rocket(0); } }
     const n = this.article?.n ?? {}, key = `${this.id}${JSON.stringify(n)}`;
     if (key !== this.shown) {
       this.shown = key;
       this.stage.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); this.stage.clear(); this.stage.add(onBench(this.id, n));
     }
-    const w = this.trace, p = PATHS[this.id], base = this.stage.position;
-    this.tool.visible = this.marks.visible = !!w; this.puddle.visible = !!w && w.op.hand === 'weld' && this.held; this.smear.visible = false;
-    if (w) this.follow(w);
-    if (w && this.trace) {
+    const w = this.trace, p = PATHS[this.id], base = this.stage.position, how = w?.op.hand, drawn = how === 'weld' || how === 'sweep';
+    this.wheel.visible = how === 'turn'; this.flange.visible = how === 'bolts'; this.wall.visible = how === 'plug'; this.stage.visible = this.shelf !== 'lab' && how !== 'plug' && how !== 'bolts';
+    if (w && how === 'turn') { this.rim.rotation.z = (-w.turn * Math.PI) / 180; if (this.id === 'pump') this.stage.rotation.x = (w.turn * Math.PI) / 180; } else this.stage.rotation.x = 0;
+    if (w && how === 'bolts') this.heads.forEach((h, i) => (h.material as THREE.MeshStandardMaterial).color.setHex([0x6c757c, 0xc98a4a, 0xf47b2a][Math.min(2, w.map.filter((b) => b === i).length)]));
+    this.tool.visible = this.marks.visible = drawn; this.puddle.visible = !!w && w.op.hand === 'weld' && this.held; this.smear.visible = false;
+    if (w && drawn) this.follow(w);
+    if (w && drawn && this.trace) {
       const weld = w.op.hand === 'weld';
       this.tool.position.set(base.x + w.x, base.y + p.y + w.y, base.z + p.z); this.puddle.position.copy(this.tool.position);
       if (weld) this.puddle.scale.setScalar(THREE.MathUtils.clamp(this.warmth(w) / 7, 0.4, 2.2) * (0.92 + Math.random() * 0.16));
@@ -127,7 +185,7 @@ export class ProcessStation {
     if (this.firing > 0) { this.firing = Math.max(0, this.firing - dt); this.flame.scale.set(0.9 + Math.random() * 0.2, 1, 1); this.shop.sound.rocket(this.firing ? 0.5 : 0); }
     if (here || !this.console.painted) this.draw();
   }
-  private warmth(w: Trace): number { return Number(this.settings(w.op).amps) / Math.max(0.5, w.paces.slice(-2).reduce((a, b) => a + b, 0) / Math.max(1, Math.min(2, w.paces.length))); }
+  private warmth(w: Trace): number { return Number(this.settings(w.op).amps ?? 35) / Math.max(0.5, w.paces.slice(-2).reduce((a, b) => a + b, 0) / Math.max(1, Math.min(2, w.paces.length))); }
   /** Watch the hand: which parts of the path it has been over, and how fast. */
   private follow(w: Trace): void {
     // The real clock, not the frame's: a slow computer must not make a steady hand look fast.
@@ -143,28 +201,38 @@ export class ProcessStation {
     if (w.op.hand === 'weld' ? w.x >= p.to - 0.003 : h.cover >= 1) { if (!w.paces.length) w.paces.push((Math.abs(w.x - w.from) / Math.max(dt, w.since)) * PACE); this.finish(w.op, this.hand(w)); }
   }
 
+  private tabs(s: Panel): void {
+    SHELVES.forEach(([id, label, list], i) => s.button(label, 20 + i * 241, 12, 235, 44, () => { if (id === 'lab') { this.shelf = 'lab'; this.trace = null; this.held = false; } else this.open(list[0][0]); }, this.shelf === id));
+    const list = SHELVES.find(([id]) => id === this.shelf)![2], wide = 962 / Math.max(1, list.length); list.forEach(([id, label], i) => s.button(label, 20 + i * wide, 62, wide - 6, 44, () => this.open(id), this.id === id));
+  }
   private draw(): void {
+    if (this.shelf === 'lab') { this.lab.draw(this.console, this.paper, (s) => this.tabs(s)); return; }
     const { program, news } = this.shop, a = this.article, recipe = RECIPES[this.id], op = this.chosen, set = this.settings(op), closed = this.closed(), w = this.trace, live = w && this.hand(w);
-    this.console.draw(JSON.stringify([this.id, op.id, set, closed, a?.log.length, a?.scrapped, this.says, this.sure, w && [w.paces.length, w.done.size, this.held]]), (s) => {
-      TABS.forEach(([id, label], i) => s.button(label, 20 + i * 193, 16, 186, 54, () => this.open(id), this.id === id));
+    this.console.draw(JSON.stringify([this.id, op.id, set, closed, a?.log.length, a?.scrapped, this.says, this.sure, w && [w.paces.length, w.done.size, this.held, w.turn.toFixed(1), w.map.join()], program.broke]), (s) => {
+      this.tabs(s);
       const groups = [...new Set(recipe.ops.map((o) => o.group))], wide = 960 / groups.length;
-      if (groups.length > 1) groups.forEach((g, i) => s.button(g, 20 + i * wide, 80, wide - 7, 44, w ? null : () => { this.op[this.id] = recipe.ops.find((o) => o.group === g)!.id; this.says = ''; }, g === op.group));
-      recipe.ops.filter((o) => o.group === op.group).forEach((o, i) => { s.button('', 20, 138 + i * 56, 340, 50, w ? null : () => { this.op[this.id] = o.id; this.says = ''; }, o === op); s.text(o.name, 36, 164 + i * 56, 24, o === op ? '#1c1208' : INK.text, 310, 'left', true); });
+      if (groups.length > 1) groups.forEach((g, i) => s.button(g, 20 + i * wide, 116, wide - 7, 40, w ? null : () => { this.op[this.id] = recipe.ops.find((o) => o.group === g)!.id; this.says = ''; }, g === op.group));
+      recipe.ops.filter((o) => o.group === op.group).forEach((o, i) => { s.button('', 20, 166 + i * 54, 340, 48, w ? null : () => { this.op[this.id] = o.id; this.says = ''; }, o === op); s.text(o.name, 36, 191 + i * 54, 24, o === op ? '#1c1208' : INK.text, 310, 'left', true); });
 
-      const x = 380, right = 600; s.box(x, 138, right, 566, INK.card); s.text(op.name, x + 22, 170, 32, INK.text, right - 44, 'left', true);
-      let y = 200;
+      const x = 380, right = 600; s.box(x, 166, right, 538, INK.card); s.text(op.name, x + 22, 196, 32, INK.text, right - 44, 'left', true);
+      let y = 222;
       if (closed) s.wrap(closed, x + 22, y + 15, 26, right - 44, INK.dim);
       else if (a?.scrapped) { y = s.wrap('Scrap.', x + 22, y + 15, 32, right - 44, INK.bad); s.wrap(this.says === a.scrapped ? this.says : `${this.says} ${a.scrapped}`.trim(), x + 22, y + 8, 25, right - 44); }
       else if (w && live) {
-        s.wrap(w.op.hand === 'weld' ? 'Take the torch and draw it along the joint, left to right. Let go to stop the arc.' : 'Take the tool and work over all the orange marks.', x + 22, y + 15, 25, right - 44);
+        s.wrap({ weld: ['wind', 'trim'].includes(w.op.id) ? 'Take the tool and draw it along the part, left to right, at an even speed.' : 'Take the torch and draw it along the joint, left to right. Let go to stop the arc.', sweep: 'Take the tool and work over all the orange marks.', turn: 'Turn the wheel in front of you and watch the reading. Lock it when you like what you see.', bolts: 'Pull the eight bolts with the wrench, in any order, as many times as you like.', plug: 'Take each plug and push it into a socket.' }[w.op.hand!], x + 22, y + 15, 25, right - 44);
         const row = (label: string, value: string, i: number) => { s.text(label, x + 22, 330 + i * 60, 26, INK.dim); s.text(value, x + right - 22, 330 + i * 60, 34, '#7dffb0', 330, 'right', true); };
-        row('Covered', `${Math.round(live.cover * 100)} %`, 0);
-        if (w.op.hand === 'weld') { row('Speed', `${(w.paces.at(-1) ?? 0).toFixed(1)} in/min`, 1); row('Puddle', !w.paces.length || !this.held ? '–' : `${(0.025 * this.warmth(w) ** 0.8).toFixed(2)} in wide`, 2); }
-        s.button('Stop here', x + 22, 620, 260, 64, () => this.finish(w.op, this.hand(w)));
+        if (w.op.hand === 'turn') { row('Reading', w.op.feel!(a?.n ?? {}, set, w.turn, (n) => luck(a?.serial ?? 0, n)), 0); row('Wheel', `${(w.turn / 360).toFixed(2)} turns`, 1); }
+        else if (w.op.hand === 'bolts') { row('Bolts snug', `${new Set(w.map).size} of 8`, 0); row('Pulls', String(w.map.length), 1); }
+        else if (w.op.hand === 'plug') row('Connected', `${w.map.filter((m) => m >= 0).length} of 6`, 0);
+        else row('Covered', `${Math.round(live.cover * 100)} %`, 0);
+        if (w.op.hand === 'weld' && (w.op.gauge || set.amps === undefined)) { const [label, reading] = w.op.gauge?.(set, w.paces.at(-1) ?? 0) ?? ['Tool', '–']; row('Speed', `${(w.paces.at(-1) ?? 0).toFixed(1)} in/min`, 1); row(label, reading, 2); }
+        else if (w.op.hand === 'weld') { row('Speed', `${(w.paces.at(-1) ?? 0).toFixed(1)} in/min`, 1); row('Puddle', !w.paces.length || !this.held ? '–' : `${(0.025 * this.warmth(w) ** 0.8).toFixed(2)} in wide`, 2); }
+        s.button(w.op.hand === 'turn' ? 'Lock it here' : w.op.hand === 'bolts' || w.op.hand === 'plug' ? 'Done' : 'Stop here', x + 22, 620, 260, 64, () => this.finish(w.op, this.hand(w)));
       } else {
         op.knobs.forEach((k) => { this.knob(s, k, set, x + 22, y, right - 44); y += isChoice(k) ? 80 : 84; });
         if (!op.knobs.length) s.text(op.hand ? 'Done by hand.' : 'Nothing to set.', x + 22, y + 15, 25, INK.dim);
-        s.button(op.hand ? 'Pick up the tool' : 'Do it', x + 22, 628, right - 44, 62, () => this.begin(op), true);
+        s.text(`${isTest(op.id) ? 'Test' : 'Work'}, ${dollars(fee(op.id))}`, x + right - 22, 612, 21, INK.dim, 200, 'right');
+        s.button(op.hand ? { weld: 'Pick up the tool', sweep: 'Pick up the tool', turn: 'Take the wheel', bolts: 'Take the wrench', plug: 'Take the plugs' }[op.hand] : 'Do it', x + 22, 628, right - 44, 62, () => this.begin(op), true);
       }
       s.box(20, 716, 960, 72, '#0b1218');
       const words = a?.scrapped ? 'The parts bin is that way.' : this.says; s.wrap(words, 38, words.length > 86 ? 738 : 752, words.length > 86 ? 21 : 24, 925, '#dfe9ef');
@@ -182,6 +250,7 @@ export class ProcessStation {
         s.text(recipe.drawing[0], 40, y, 32, dark, 800, 'left', true); y += 58;
         for (const line of recipe.drawing.slice(1)) { s.dot(48, y, 4, soft); y = s.wrap(line, 66, y, 26, 760, dark) + 8; }
         const c = program.get('design').carry;
+        if (this.id === 'pump' && c) y = s.wrap(`Design sheet: chamber ${c.pc} bar, injector drop ${c.drop}%, cooling jacket ${(program.get('design').measured.jacket ?? 0).toFixed(1)} bar.`, 40, y + 14, 26, 800, dark);
         if ((this.id === 'injector' || this.id === 'chamber') && c) { y += 8; s.path([[40, y - 14], [840, y - 14]], '#b9b29d', 2); y = s.wrap(this.id === 'injector' ? `Design sheet: chamber ${c.pc} bar, injector drop ${c.drop}%, that is ${(c.pc * c.drop / 100).toFixed(2)} bar. Oxygen ${this.lox().toFixed(2)} kg/s through 37 holes.` : `Design sheet: ${c.count} channels, ${c.width} mm wide, ${c.depth} mm deep. Wall under them ${c.wall.toFixed(2)} mm.`, 40, y + 14, 26, 800, dark); }
       } else if (this.view === 'library') {
         const p = LIBRARY[this.id][this.page]; s.text(p.title, 40, y, 34, dark, 800, 'left', true); y = s.wrap(p.source, 40, y + 44, 21, 800, p.source.startsWith('Shop') ? '#a14a12' : '#2b6385') + 14;

@@ -19,11 +19,13 @@ Trigger or grip grabs, presses and turns. Left stick walks, right stick turns.
 ## The loop
 
 1. **Make parts.** Turn the oxygen flange on the lathe, solder the flight computer, or tell a robot to do it. "Ada, go work on the structures" works typed, on the board, or spoken where the browser can listen.
-2. **Learn the hard parts.** The oxygen downcomer, engine design, injector, chamber and engine build are done step by step in the engine shop. There is a drawing, a blank work record and a library, and no checklist. Do steps in any order, or skip them. The game never says a step was wrong: tests can mislead you, and a missed step shows up later in a test, on the pad or in flight, traced back to where it happened. "Ask Ada" gives one hint. Once you hand a part in, the robots copy how you made it, mistakes included.
+2. **Learn the hard parts.** Sixteen systems are done step by step in the workshop: tanks, oxygen and methane lines, helium pressurization, engine design, injector, chamber, turbopump, main valve, gas generator, engine build, engine steering, interstage, power and wiring, guidance and control, and the fairing. That is 280 steps. There is a drawing, a blank work record and a library, and no checklist. Do steps in any order, or skip them. The game never says a step was wrong: tests can mislead you, and a missed step shows up later in a test, on the pad or in flight, traced back to where it happened. "Ask Ada" gives one hint. Once you hand a part in, the robots copy how you made it, mistakes included.
+   The **test lab** breaks samples of twelve materials cold, hot, welded, in salt water and in liquid oxygen, before you choose one.
 3. **Inspect.** Robots miss a size about one time in ten. Accept the part, send it back, or accept it anyway and take the risk.
 4. **Assemble.** Steer parts in with the crane. Bolt the flange up with the torque wrench and leak test it.
-5. **Roll out and launch.** The flight is worked out from the parts as built, and a failure names the size that caused it.
+5. **Roll out, load and launch.** Every valve and switch at the pad is yours. Chill, fill, bubble, pressurize, go to batteries, arm, and choose how long to hold down. The flight is worked out from the parts as built, and a failure names the size that caused it.
 6. **Revert to the hangar,** take the bad part out, and try again.
+7. **Mind the money.** You start with $40M. A rocket is about $12M, and a test is a few thousand. Lose two or three rockets and the program closes.
 
 ## What is real and what is not
 
@@ -31,7 +33,7 @@ Real: sizes, tolerances, the order things go together, one-to-one scale, and the
 
 Made up or simplified: the rocket is our own design, shop hours run at half a second each, how hard a cut can be and how leaks grow are tuned for play, and most parts are made only by robots. A size fails in flight at 1.25 times its tolerance.
 
-In the engine shop, the library marks each page as NASA or as our own shop numbers. The NASA pages are shortened from these, all on ntrs.nasa.gov:
+In the workshop, the library marks each page as NASA or as our own shop numbers. The NASA pages are shortened from these, all on ntrs.nasa.gov:
 
 | Subject | Document |
 |---|---|
@@ -41,8 +43,13 @@ In the engine shop, the library marks each page as NASA or as our own shop numbe
 | Injectors | SP-8089 (19760023196) |
 | Chambers | SP-8087 (19730022965) |
 | Electroformed jackets | 19750002100, 19960035853 |
+| Turbopumps, turbines, pumps, seals, bearings | SP-8107 (19750012398), SP-8110 (19740026132), SP-8109 (19740020848), SP-8121 (19780022641), SP-8048 (19710018535) |
+| Tanks and friction stir welding | SP-8088 (19750004950), 19980201001 |
+| Valves, regulators, pressurization | SP-8097 (19740018866), SP-8080 (19740002611), SP-8112 (19760015212) |
+| Separation and venting | SP-8056 (19710019510), SP-8060 (19710018690) |
+| Loading and countdown | Saturn V flight manual SA-503 (19750063889) |
 
-Weld heat, spring-back, bellows travel, plating limits, start timing, how long each fault takes to show, and the gas properties behind the engine design are our estimates. The cooling sums use textbook formulas (Bartz and Dittus-Boelter) and are good to maybe 15 percent. This is a game to learn from, not a work instruction.
+Weld heat, spring-back, bellows travel, plating limits, start timing, how long each fault takes to show, and the gas properties behind the engine design are our estimates. So are all prices, the lab's numbers (round, handbook-style), and most of engine steering, wiring, guidance and composite work, which come from common practice and not from a NASA document. The cooling sums use textbook formulas (Bartz and Dittus-Boelter) and are good to maybe 15 percent. This is a game to learn from, not a work instruction.
 
 ## Where things are
 
@@ -56,4 +63,3 @@ Weld heat, spring-back, bellows travel, plating limits, start timing, how long e
 ## Next
 
 - Try it on a real Quest: comfort, reach, text size, frame rate, hand tracking. None of that is checked yet.
-- More systems in the same depth: turbopump, tanks, valves and pressurization, wiring and avionics.

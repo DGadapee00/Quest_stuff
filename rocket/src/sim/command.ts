@@ -5,7 +5,8 @@ import type { Order } from './program';
 export interface Command { robots: string[]; order: Order | null }
 
 const PART_WORDS: [RegExp, PartId][] = [
-  [/flange|oxygen line|lox line/, 'loxFlange'],
+  [/flange|oxygen line|lox line/, 'loxFlange'], [/turbo ?pump|\bpump/, 'pump'], [/\bvalves?\b/, 'valves'], [/gas generator|igniter/, 'gasgen'], [/steering|gimbal|actuator|thrust vector|\btvc\b/, 'tvc'],
+  [/methane|fuel ?line/, 'fuelLine'], [/helium|pressuri[sz]ation|bottles?/, 'press'], [/wiring|harness|batter/, 'harness'], [/guidance|navigation|gyro|autopilot|\bgnc\b/, 'gnc'],
   [/(first|1st|one|1).{0,8}engine|booster engine|engine.{0,14}(stage (one|1)|first stage)/, 's1Engines'],
   [/(second|2nd|two|2|upper).{0,8}engine|engine.{0,14}(stage (two|2)|second stage)/, 's2Engine'],
   [/(first|1st|one|1).{0,8}tank|booster tank|tank.{0,14}(stage (one|1)|first stage)/, 's1Tank'],
@@ -25,7 +26,7 @@ export function parseCommand(text: string, robots: { id: string; name: string }[
   for (const [re, id] of PART_WORDS) if (re.test(said)) return { robots: who, order: id };
   if (/\b(structur\w*|tanks?|weld\w*|metal)\b/.test(said)) return { robots: who, order: 'structures' };
   if (/\b(engines?|propulsion|motors?)\b/.test(said)) return { robots: who, order: 'engines' };
-  if (/\b(avionics?|electronics?|electrical|wiring)\b/.test(said)) return { robots: who, order: 'avionics' };
+  if (/\b(avionics?|electronics?|electrical)\b/.test(said)) return { robots: who, order: 'avionics' };
   return null;
 }
 export const orderName = (o: Order | null): string => !o ? 'waiting for orders' : PARTS.find((p) => p.id === o)?.name ?? o;

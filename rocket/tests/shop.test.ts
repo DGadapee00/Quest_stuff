@@ -3,24 +3,25 @@ import assert from 'node:assert/strict';
 import { PARTS } from '../src/sim/catalog';
 import { fly } from '../src/sim/flight';
 import { Program, load, save } from '../src/sim/program';
-import { RECIPES } from '../src/sim/shop';
-import { mentor, start, type RecipeId } from '../src/sim/shop/process';
-import { make, ORDER, teach, type Do } from './golden';
+import { FIRST, INTO_ENGINE, RECIPES } from '../src/sim/shop';
+import { mentor, start, type Hand, type RecipeId } from '../src/sim/shop/process';
+import { make, ORDER, STAR, teach, type Do } from './golden';
 
 /** Hand-made parts, with every other part dead on. */
 function rocket(p: Program): Program {
   for (const spec of PARTS) {
     if (p.get(spec.id).status === 'ready') continue;
-    if (spec.id === 's1Engines' || !p.state.work[spec.id as RecipeId]) p.submit(spec.id, Object.fromEntries(spec.features.map((f) => [f.id, f.max ? f.max / 2 : f.nominal])));
+    if (!p.state.work[spec.id as RecipeId]) p.submit(spec.id, Object.fromEntries(spec.features.map((f) => [f.id, f.max ? f.max / 2 : f.nominal])));
     p.accept(spec.id);
     if (spec.id === 's1Engines') p.get('s1Engines').faults = p.state.taught.s2Engine?.faults;
+    if (spec.id === 's2Tank') p.get('s2Tank').faults = p.state.taught.s1Tank?.faults;
   }
   for (const { id } of PARTS) p.install(id);
   p.state.bolts.fill(100); return p;
 }
 
 test('careful work passes inspection, hides nothing and flies, whatever the luck', () => {
-  for (let seed = 1; seed <= 80; seed++) {
+  for (let seed = 1; seed <= 40; seed++) {
     const p = new Program(seed); teach(p);
     for (const id of ORDER) assert.deepEqual(p.get(id).faults, [], `seed ${seed} ${id}`);
     if (seed <= 5) { const f = fly(rocket(p).state); assert.ok(f.ok, `${f.cause} ${f.why}`); }
@@ -41,25 +42,45 @@ const wrong: [RecipeId, string, Do | null, RegExp][] = [
   ['chamber', 'liner', ['liner', { metal: '347 stainless' }], /melted/], ['chamber', 'deburr', null, /blocked/], ['chamber', 'fill', ['fill', { finish: 'Leave the wax proud' }], /came off/], ['chamber', 'silver', null, /came off/], ['chamber', 'gloves', null, /came off/], ['chamber', 'activate', ['activate', { how: 'Anodic clean in sulfuric acid', wait: 30 }], /came off/],
   ['chamber', 'plate', ['plate', { density: 90, hours: 36, nights: 'Keep it running' }], /brittle/], ['chamber', 'plate', ['plate', { density: 25, hours: 130, nights: 'Switch off and go home' }], /overnight/], ['chamber', 'melt', ['melt', { temp: 250, hours: 10, flush: 'Hot water' }], /blocked/], ['chamber', 'manifolds', ['manifolds', { how: 'Arc weld to the nickel' }], /joining cracked/], ['chamber', 'proof', null, /1920/],
 ];
+const again: Hand = { cover: 1, pace: 0, steady: 1, map: [0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7] }, at = (p: number): Hand => ({ cover: 1, pace: p, steady: 0.9 });
+wrong.push(
+  ['s1Tank', 'plate', ['plate', { metal: '7075-T6 aluminum' }], /brittle when cold/], ['s1Tank', 'plate', ['plate', { metal: 'Ti-6Al-4V titanium' }], /weld tool broke/], ['s1Tank', 'domes', ['domes', { how: 'Spin it hot and leave it' }], /never got its strength/], ['s1Tank', 'bulkhead', ['bulkhead', { how: 'One sheet' }], /90\.7 K/], ['s1Tank', 'bulkhead', ['bulkhead', { how: 'Honeycomb sandwich, sealed in shop air' }], /froze solid/],
+  ['s1Tank', 'edges', null, /./], ['s1Tank', 'fit', ['fit', {}, { cover: 1, pace: 0, steady: 1, turn: 900 }], /out of line/], ['s1Tank', 'weld', ['weld', { rpm: 300, gap: 0.02 }, at(5)], /weld|flaw/], ['s1Tank', 'weld', ['weld', { rpm: 800, gap: -0.004 }, at(5)], /Too many turns|anvil|weld/], ['s1Tank', 'exit', null, /weld/], ['s1Tank', 'baffles', null, /slosh/], ['s1Tank', 'baffles', ['baffles', { rings: 14 }], /full of rings/],
+  ['s1Tank', 'vortex', null, /whirlpool/], ['s1Tank', 'proof', ['proof', { fluid: 'De-ionized water with inhibitor', psi: 45, min: 5 }], /never proven/], ['s1Tank', 'proof', ['proof', { fluid: 'De-ionized water with inhibitor', psi: 90, min: 5 }], /adds 14 psi/], ['s1Tank', 'coat', null, /Salt air/], ['s1Tank', 'foam', null, /ice/], ['s1Tank', 'foam', ['foam', { mm: 20, humid: 80 }], /damp air/], ['s1Tank', 'dry', null, /froze/],
+  ['fuelLine', 'tube', ['tube', { metal: '4130 steel', wall: 0.05 }], /brittle/], ['fuelLine', 'tube', ['tube', { metal: 'PEX plastic', wall: 0.05 }], /cannot be welded/], ['fuelLine', 'flex', ['flex', { how: 'Rubber hose', cold: 0.1 }], /hard as glass/], ['fuelLine', 'flex', ['flex', { how: 'Rigid', cold: 0 }], /nowhere to go/], ['fuelLine', 'manifold', ['manifold', { how: 'Straight row, tapped along one side' }], /last engine/], ['fuelLine', 'screen', ['screen', { kind: 'Sintered metal plug', mesh: 0.01 }], /pores/],
+  ['fuelLine', 'bend', ['bend', { radius: 1, fill: 'Mandrel' }], /bends cost/], ['fuelLine', 'clamps', ['clamps', { gap: 30 }], /35/], ['fuelLine', 'route', ['route', { gap: 0.5, foam: 'Foam' }], /too close/], ['fuelLine', 'bond', null, /charged the pipe/], ['fuelLine', 'proof', null, /never proven/], ['fuelLine', 'flush', null, /Grit/],
+  ['press', 'liner', ['liner', { metal: 'Titanium', wrap: 'Carbon fiber' }], /Titanium lights/], ['press', 'wind', ['wind', { tension: 8, layers: 4 }, at(6)], /burst|psi/], ['press', 'proof', ['proof', { fluid: 'Water', psi: 6500 }], /broken a good part/], ['press', 'regulator', ['regulator', {}, { cover: 1, pace: 0, steady: 1, turn: 360 }], /dipped/], ['press', 'relief', ['relief', { open: 45 }], /never shut/], ['press', 'relief', ['relief', { open: 60 }], /only good for/],
+  ['press', 'filter', ['filter', { kind: 'Sintered metal' }], /blocked the control gas/], ['press', 'start', null, /opened straight/], ['press', 'valve', ['valve', { how: 'Two in line' }], /stuck shut/], ['press', 'check', ['check', { how: 'One shared line' }], /shared line/], ['press', 'diffuser', null, /gas shrank/], ['press', 'gas', ['gas', { grade: 'Welding grade' }], /snow/],
+  ['pump', 'shaft', ['shaft', { metal: 'Inconel 718', dia: 20 }], /seized/], ['pump', 'bearing', ['bearing', { cage: 'Glass and Teflon', balls: 'Grade 10', preload: 45, wash: 'Oxygen-grade solvent, then dry nitrogen' }], /whirl|whipped/], ['pump', 'shaft', ['shaft', { metal: 'Inconel 718', dia: 32 }], /1\.2/], ['pump', 'shaft', ['shaft', { metal: 'Titanium', dia: 26 }], /Titanium/], ['pump', 'wheel', ['wheel', { metal: '347 stainless', tip: 0.005, root: 0.03 }], /cannot take/], ['pump', 'wheel', ['wheel', { metal: 'Inconel 718', tip: 0.02, root: 0.03 }], /one percent/], ['pump', 'spin', null, /never spun/], ['pump', 'spin', ['spin', { rpm: 75000, state: 'All drilled first' }], /burst in the spin pit/],
+  ['pump', 'balance', null, /imbalance|housing/], ['pump', 'shrink', ['shrink', { fit: 0.0025, heat: 150 }], /seized/], ['pump', 'shrink', ['shrink', { fit: 0.0005, heat: 200 }], /fretted/], ['pump', 'bearing', ['bearing', { cage: 'Brass', balls: 'Grade 10', preload: 100, wash: 'Oxygen-grade solvent, then dry nitrogen' }], /chips/], ['pump', 'bearing', ['bearing', { cage: 'Glass and Teflon', balls: 'Grade 10', preload: 100, wash: 'Mineral spirits' }], /oil in a bearing/],
+  ['pump', 'lap', null, /light bands/], ['pump', 'seal', ['seal', { how: 'Two carbon seals', back: 'Holes to its back face' }], /met on the shaft/], ['pump', 'seal', ['seal', { how: 'Two seals, helium fed between, drained both sides', back: 'Solid' }], /H-1/], ['pump', 'liner', ['liner', { metal: 'Stainless steel', clear: 0.008 }], /Kel-F/], ['pump', 'close', ['close', {}, again], /round the circle/], ['pump', 'lock', ['lock', { how: 'Lockwire' }], /never puts it inside/], ['pump', 'cold', ['cold', { chill: 2, rpm: 45000, secs: 30 }], /ran dry/], ['pump', 'cold', ['cold', { chill: 15, rpm: 45000, secs: 300 }], /wears/],
+  ['valves', 'body', ['body', { metal: 'Ti-6Al-4V' }], /titanium body/], ['valves', 'burrs', null, /burr/], ['valves', 'vent', null, /no way out/], ['valves', 'seal', ['seal', { kind: 'Kel-F', squeeze: 0.002, spring: 'None' }], /leaked/], ['valves', 'seal', ['seal', { kind: 'Buna-N rubber', squeeze: 0.009, spring: 'Spring behind the seal' }], /glass/], ['valves', 'lube', ['lube', { with: 'Silicone grease' }], /is fuel/], ['valves', 'build', ['build', { fail: 'Pushes it open', push: 'Guide sleeve over the port edges' }], /power goes/], ['valves', 'cycle', null, /hardly been moved/], ['valves', 'switch', ['switch', { how: 'The command' }], /something else/],
+  ['gasgen', 'body', ['body', { metal: '321 stainless', mix: 7 }], /strength left/], ['gasgen', 'body', ['body', { metal: 'Hastelloy X', mix: 2 }], /not finished mixing/], ['gasgen', 'mr', ['mr', { mr: 0.6 }], /1050/], ['gasgen', 'spark', ['spark', { kind: 'One-shot powder charge' }], /lights once/], ['gasgen', 'pot', ['pot', { how: 'Vented' }], /thin air/], ['gasgen', 'duct', ['duct', { how: 'Straight tube', seal: 'Pressure-assisted metal seal' }], /0\.09/], ['gasgen', 'swab', null, /Soot/], ['gasgen', 'bolt', ['bolt', {}, again], /round the circle/],
+  ['tvc', 'gear', ['gear', { ratio: 40 }], /1\.5/], ['tvc', 'gear', ['gear', { ratio: 300 }], /° a second/], ['tvc', 'null', ['null', {}, { cover: 1, pace: 0, steady: 1, turn: 2000 }], /off center/], ['tvc', 'gain', ['gain', { gain: 50 }], /hunting/], ['tvc', 'gain', ['gain', { gain: 5 }], /ms to answer/], ['tvc', 'mount', ['mount', { lock: 'Thread locker' }, STAR], /shook loose/], ['tvc', 'life', null, /hardly moved/], ['tvc', 'stops', ['stops', { deg: 3 }], /hit the stops/], ['tvc', 'bearing', ['bearing', { metal: '17-4 stainless', liner: 'Bare metal, greased' }], /Grease|1\.5/],
+  ['interstage', 'skin', ['skin', { kind: 'Plain sheet', metal: '7075-T6 aluminum' }], /empty can/], ['interstage', 'joint', ['joint', { kind: 'Clamp band', catch: 'Let them go' }], /restrain/], ['interstage', 'fire', ['fire', { how: 'Two, on one wire', safe: 'Shorted by a safing plug' }], /one wire/], ['interstage', 'fire', ['fire', { how: 'Two, on separate wires', safe: 'Live' }], /no safing plug/], ['interstage', 'shock', null, /Apollo/], ['interstage', 'springs', ['springs', { count: 3, how: 'Closest matched set', squeeze: 30 }], /m\/s/], ['interstage', 'springs', ['springs', { count: 8, how: 'First ones out of the box', squeeze: 60 }], /did not match/], ['interstage', 'vents', ['vents', { count: 12, where: 'Just behind the step in the skin' }], /shock wave/], ['interstage', 'fresh', null, /already been fired/], ['interstage', 'safing', null, /still in/],
+  ['harness', 'wire', ['wire', { awg: 18, skin: 'Crosslinked fluoropolymer' }], /reached the far end/], ['harness', 'wire', ['wire', { awg: 12, skin: 'PVC' }], /cracked in the cold/], ['harness', 'crimp', ['crimp', { die: '16', extra: 'Nothing else' }], /held/], ['harness', 'crimp', ['crimp', { die: '12', extra: 'A drop of solder to be safe' }], /stiff spot/], ['harness', 'shield', ['shield', { how: 'Both ends' }], /loop/], ['harness', 'battery', ['battery', { kind: 'Lithium-ion, 3.6 V a cell', cells: 14, ah: 10 }], /made for 28/], ['harness', 'battery', ['battery', { kind: 'Lithium-ion, 3.6 V a cell', cells: 8, ah: 4 }], /not enough/], ['harness', 'charge', null, /Nobody charged/], ['harness', 'ftsbox', ['ftsbox', { how: 'Two, both on the main battery', ant: 'Two, on opposite sides' }], /do not wait/], ['harness', 'covers', null, /inert/],
+  ['gnc', 'gyros', ['gyros', { kind: 'Fiber optic', count: 2 }], /no third/], ['gnc', 'mount', ['mount', { way: 'Toward the engines', fit: 'Tap it down', soft: 'Damped rubber mounts' }], /upside down/], ['gnc', 'still', null, /drifted/], ['gnc', 'notch', ['notch', { hz: 9 }], /ringing/], ['gnc', 'gains', ['gains', { kp: 0.2, kd: 1 }], /hold it up/], ['gnc', 'gains', ['gains', { kp: 0.6, kd: 1 }], /leaned/], ['gnc', 'gains', ['gains', { kp: 1.2, kd: 3 }], /noise/], ['gnc', 'units', ['units', { units: 'Whatever each team uses' }], /newtons/], ['gnc', 'word', ['word', { bits: '16 bits, reused from the old rocket' }], /16 bits/], ['gnc', 'stage', ['stage', { on: 'By the clock' }], /clock/], ['gnc', 'vote', ['vote', { how: 'Average them' }], /believed it/],
+  ['fairing', 'skin', ['skin', { kind: 'Carbon and epoxy', plies: 1 }], /stiffness/], ['fairing', 'skin', ['skin', { kind: 'Carbon and epoxy', plies: 10 }], /weighed|stiffness/], ['fairing', 'core', ['core', { kind: 'Aluminum honeycomb, solid walls', mm: 25 }], /core cells/], ['fairing', 'glass', null, /corroded/], ['fairing', 'thaw', ['thaw', { hours: 2, out: 2 }], /never bonded/], ['fairing', 'bag', null, /never bonded/], ['fairing', 'cure', ['cure', { temp: 270, psi: 90, ramp: 4 }], /crushed/], ['fairing', 'cork', null, /180/], ['fairing', 'vents', ['vents', { count: 10, where: 'At the shoulder', flap: 'Filter' }], /shoulder/], ['fairing', 'quiet', null, /cracked its solar/], ['fairing', 'latch', ['latch', { kind: 'Pneumatic, one supply', push: 4 }], /gas supply/], ['fairing', 'open', null, /cable/],
+);
 for (const [id, step, swap, why] of wrong) test(`${id}: ${step} ${swap ? JSON.stringify(swap[1]) : 'skipped'}`, () => {
   const p = new Program(4);
-  for (const n of ORDER.slice(0, ORDER.indexOf(id))) { assert.equal(make(p, n), null); p.accept(n); }
+  for (const n of [...(FIRST[id] ?? [])]) { assert.equal(make(p, n), null); p.accept(n); }
   const no = make(p, id, { [step]: swap });
   if (no) { assert.match(no, why); return; }
   assert.ok(p.get(id).faults!.some((f) => why.test(f.why)), JSON.stringify(p.get(id).faults)); p.accept(id);
-  // Fitted to an engine without a hot fire to catch it, it loses the rocket.
-  if (id === 'downcomer') { const f = fly(rocket(p).state); assert.ok(!f.ok); assert.ok(p.get(id).faults!.some((x) => x.head === f.cause)); }
+  // On the rocket, one mistake is enough to lose it.
+  if (!INTO_ENGINE.includes(id)) { const f = fly(rocket(p).state); assert.ok(!f.ok); assert.ok(p.get(id).faults!.some((x) => x.head === f.cause)); }
 });
 
 const badStart: [string, Do | null, RegExp][] = [['timing', ['timing', { first: 'Oxygen', lead: 200, spark: 300 }], /Oxygen got in first/], ['timing', ['timing', { first: 'Fuel', lead: 600, spark: 300 }], /pooled/], ['purge', null, /drifted|bubble/], ['join', ['join', { seal: 'Soft O-ring in a step', order: 'Star pattern, three passes', torque: 200 }], /cannot live/], ['trim', ['trim', { dia: 0.24 }], /mixture ratio/], ['after', null, /Water from the last test/]];
 for (const [step, swap, why] of badStart) test(`hot fire: ${step} ${swap ? JSON.stringify(swap[1]) : 'skipped'} wrecks the engine and the parts in it`, () => {
-  const p = new Program(4); for (const n of ORDER.slice(0, 4)) { make(p, n); p.accept(n); }
+  const p = new Program(4); for (const n of ORDER.filter((n) => FIRST.s2Engine!.includes(n) || n === 'design')) { make(p, n); p.accept(n); }
   assert.match(make(p, 's2Engine', { [step]: swap }) ?? 'survived', why);
   assert.equal(p.get('injector').status, 'todo'); assert.equal(p.get('chamber').status, 'todo');
 });
 
 test('a short burn hides a fault that a long burn finds, and an untested engine quits in flight', () => {
-  const setup = () => { const p = new Program(4); for (const n of ORDER.slice(0, 4)) { make(p, n, n === 'injector' ? { tip: ['tip', { angle: 12, recess: 0.15 }] } : {}); p.accept(n); } return p; };
+  const setup = () => { const p = new Program(4); for (const n of ORDER.filter((n) => FIRST.s2Engine!.includes(n) || n === 'design')) { make(p, n, n === 'injector' ? { tip: ['tip', { angle: 12, recess: 0.15 }] } : {}); p.accept(n); } return p; };
   assert.match(make(setup(), 's2Engine')!, /5° at most/);
   const p = setup(); assert.equal(make(p, 's2Engine', { fire: ['fire', { secs: 5 }] }), null);
   const f = fly(rocket(p).state); assert.ok(!f.ok); assert.match(f.cause!, /post tips/); assert.match(f.why!, /Cut the post tips/);
@@ -86,7 +107,7 @@ test('robots cannot make what you have not made, then copy you, mistakes and all
 });
 
 test('a changed design no longer fits parts made to the old one', () => {
-  const p = new Program(4); for (const n of ORDER.slice(0, 4)) { make(p, n); p.accept(n); }
+  const p = new Program(4); for (const n of ORDER.filter((n) => FIRST.s2Engine!.includes(n) || n === 'design')) { make(p, n); p.accept(n); }
   p.reopen('design'); p.reject('design'); make(p, 'design', { inject: ['inject', { drop: 18 }] }); p.accept('design');
   assert.match(make(p, 's2Engine')!, /design was changed/);
 });

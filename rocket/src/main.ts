@@ -3,7 +3,7 @@ import { VRButton } from 'three/addons/webxr/VRButton.js';
 import './style.css';
 import { part } from './sim/catalog';
 import { orderName, parseCommand } from './sim/command';
-import { Program, load, save, freshState } from './sim/program';
+import { Program, load, save } from './sim/program';
 import { Interaction } from './vr/interaction';
 import { BenchStation } from './world/bench-station';
 import { CrewBoard } from './world/board';
@@ -73,12 +73,12 @@ function travel(place: Place): void {
     joint: 'Drag the flange onto the pipe. Then drag the wrench handle clockwise on each bolt.',
     process: 'Pick a step, set it up, do it. Nobody will tell you what you forgot.',
     hangar: 'Drag the next part into the orange outline and let go.',
-    pad: 'Press Launch on the screen to the right.',
+    pad: 'Load it, count it down, launch it. The flight manual is on the screen.',
   }[place];
 }
 board.onMake = (id) => process.open(id);
 board.onRollOut = () => { if (program.rollOut()) { site.rollOut(); travel('pad'); news('Rolling out.'); } };
-board.onNewRocket = () => { if (sure !== 'new') { sure = 'new'; news('Press it again to scrap this rocket and start over.', true); setTimeout(() => { sure = ''; }, 4000); return; } sure = ''; program.state = { ...freshState(seed()), flights: program.state.flights, taught: program.state.taught }; lathe.lathe.reset(); bench.board.reset(); save(store, program.state); news('A clean hangar. What first?'); };
+board.onNewRocket = () => { if (sure !== 'new') { sure = 'new'; news('Press it again to scrap this rocket and start over. What the crew has learned, they keep.', true); setTimeout(() => { sure = ''; }, 4000); return; } sure = ''; program.restart(seed()); lathe.lathe.reset(); bench.board.reset(); save(store, program.state); news('A clean hangar. What first?'); };
 let sure = '';
 
 // ---- orders, typed or spoken ----

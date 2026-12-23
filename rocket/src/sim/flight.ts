@@ -1,6 +1,8 @@
+import type { Go } from './countdown';
 import { part, used, ROCKET, type PartId } from './catalog';
 import { LEAK_LIMIT, leakRate } from './joint';
 import type { ProgramState } from './program';
+import type { When } from './shop/process';
 
 /**
  * The launch, worked out from the parts as built. A point mass in the plane of a round, turning Earth, with
@@ -18,7 +20,7 @@ const FAILS_AT = 1.25;
 
 export interface Sample { t: number; h: number; downrange: number; v: number; q: number; pitch: number; stage: 1 | 2 }
 export interface FlightEvent { t: number; text: string; bad?: boolean }
-export interface Flight { samples: Sample[]; events: FlightEvent[]; ok: boolean; apogee: number; perigee: number; cause?: string; why?: string }
+export interface Flight { samples: Sample[]; events: FlightEvent[]; ok: boolean; apogee: number; perigee: number; cause?: string; why?: string; /** Shut down while still held to the pad. The rocket is fine. */ aborted?: boolean }
 
 interface Stage { dry: number; prop: number; thrust: number; ispSea: number; ispVac: number }
 
@@ -33,7 +35,7 @@ export function stages(s: ProgramState): { s1: Stage; s2: Stage; payload: number
   return {
     s1: { dry: 950 + 420 * (value('s1Tank', 'wall') / 2 - 1), prop: 9400, ...engine('s1Engines', 325, 295, 230e3) },
     s2: { dry: 240 + 90 * (value('s2Tank', 'wall') / 1.5 - 1), prop: 2050, ...engine('s2Engine', 345, 100, 26e3) },
-    payload: value('payload', 'mass'), fairing: 45,
+    payload: value('payload', 'mass'), fairing: Math.min(45, value('fairing', 'mass')),
   };
 }
 
@@ -56,11 +58,18 @@ function faults(s: ProgramState): Record<'maxq' | 'separation' | 'stage2' | 'fai
   };
 }
 
+interface Hidden { t: number; when: When; fault: [string, string] }
+const hide = (f: { step: string; when: When; head: string; why: string; after?: number }): Hidden => ({ t: f.when === 'fill' ? -1 : f.after ?? 1, when: f.when, fault: [f.head, `${f.step}. ${f.why}`.replace(/\.$/, '')] });
+/** Things that go off with a bang take the rocket with them, held down or not. */
+const VIOLENT = /explo|blew|burst|fire|broke loose|hit each other|came apart|screech|melted/i;
 /** Hidden faults from hand work, soonest first. `t` is seconds after liftoff; loading oxygen comes before it. */
-function hidden(s: ProgramState, on: (id: PartId) => boolean): { t: number; fault: [string, string] }[] {
+function hidden(s: ProgramState, on: (id: PartId) => boolean): Hidden[] {
   const all = Object.values(s.parts).flatMap((p) => p.status === 'installed' && on(p.id) ? p.faults ?? [] : []);
-  return all.map((f) => ({ t: f.when === 'fill' ? -1 : f.after ?? 1, fault: [f.head, `${f.step}. ${f.why}`.replace(/\.$/, '')] as [string, string] })).sort((a, b) => a.t - b.t);
+  return all.map(hide).sort((a, b) => a.t - b.t);
 }
+
+/** Something in the rocket that gives way as soon as it gets cold. */
+export const failsCold = (s: ProgramState): boolean => hidden(s, () => true).some((h) => h.t < 0);
 
 export function orbit(x: number, y: number, vx: number, vy: number): { apogee: number; perigee: number } {
   const r = Math.hypot(x, y);
@@ -71,16 +80,19 @@ export function orbit(x: number, y: number, vx: number, vy: number): { apogee: n
   return { perigee: p / (1 + e) - RE, apogee: e < 1 ? p / (1 - e) - RE : Infinity };
 }
 
-export function fly(s: ProgramState, dt = 0.1): Flight {
+export function fly(s: ProgramState, dt = 0.1, go: Go = { faults: [], prop: 1, hold: 0 }): Flight {
   const { s1, s2, payload, fairing } = stages(s);
-  const broken = faults(s), early = hidden(s, (id) => id !== 's2Engine'), late = hidden(s, (id) => id === 's2Engine'), waiting = early[0];
+  const timed = (h: Hidden) => h.when !== 'staging' && h.when !== 'jettison';
+  const all = [...hidden(s, (id) => id !== 's2Engine'), ...go.faults.map(hide)].sort((a, b) => a.t - b.t), early = all.filter(timed), late = hidden(s, (id) => id === 's2Engine').filter(timed), waiting = early[0];
+  const broken = faults(s); broken.separation ??= all.find((h) => h.when === 'staging')?.fault; broken.fairing ??= all.find((h) => h.when === 'jettison')?.fault;
   /** When the stage 2 engine lit. Its own faults count from there. */
   let lit = Infinity;
   const area = (Math.PI * ROCKET.diameter ** 2) / 4;
   let [x, y, vx, vy] = [0, RE, SPIN, 0];
   let stage: 1 | 2 = 1;
-  let prop = s1.prop;
-  let above = s2.dry + s2.prop + payload + fairing;
+  let prop = s1.prop * go.prop;
+  const load2 = s2.prop * go.prop;
+  let above = s2.dry + load2 + payload + fairing;
   let capped = true;
   let [t, wait, peakQ, passedQ] = [0, 0, 0, false];
   const samples: Sample[] = [];
@@ -90,6 +102,9 @@ export function fly(s: ProgramState, dt = 0.1): Flight {
     return { samples, events, ok, ...orbit(x, y, vx, vy), cause: fault?.[0], why: fault?.[1] };
   };
   const pad = [...early, ...late].find((x) => x.t < 0); if (pad) broken.ignition = pad.fault;
+  // Held down with the engines running, the ones that will not come up get shut off in time.
+  if (go.hold > 0 && waiting?.when === 'ignition' && waiting.t <= go.hold && !VIOLENT.test(waiting.fault[0]) && !broken.ignition) { samples.push({ t: 0, h: 0, downrange: 0, v: 0, q: 0, pitch: 90, stage: 1 }); events.length = 0; return { ...end(false, [`Shut down on the pad: ${waiting.fault[0].toLowerCase()}`, waiting.fault[1]]), aborted: true }; }
+  prop -= go.hold * 70;
   if (broken.ignition) { samples.push({ t: 0, h: 0, downrange: 0, v: 0, q: 0, pitch: 90, stage: 1 }); events.length = 0; return end(false, broken.ignition); }
 
   for (let n = 0; t < 1200; n++, t += dt) {
@@ -109,7 +124,7 @@ export function fly(s: ProgramState, dt = 0.1): Flight {
     if (h < -1) return end(false, ['Hit the ground', 'not enough thrust']);
 
     const now = stage === 1 ? s1 : s2;
-    const mass = (stage === 1 ? s1.dry : 0) + prop + above - (stage === 2 ? s2.prop : 0);
+    const mass = (stage === 1 ? s1.dry : 0) + prop + above - (stage === 2 ? load2 : 0);
     let [dx, dy] = [ux, uy];
     if (stage === 1) {
       // Straight up, lean over a little, then let gravity bend the path.
@@ -157,7 +172,7 @@ export function fly(s: ProgramState, dt = 0.1): Flight {
       if (prop <= 0 && stage === 1) {
         events.push({ t, text: 'Stage 1 empty. Stages apart' });
         if (broken.separation) return end(false, broken.separation);
-        stage = 2; prop = s2.prop; wait = 3;
+        stage = 2; prop = load2; wait = 3;
       }
     } else return end(false, broken.fairing ?? ['Ran out of propellant', 'the rocket was too heavy or the engines too weak']);
 

@@ -4,6 +4,9 @@ import { COLOR, add, bake, box, darkMetal, metal, paint, type Shop } from './kit
 import { RocketModel } from './rocket';
 import { CRADLE } from './site';
 
+/** These cannot come down through the tank wall. They slide in from the engine end, this far. */
+const SLIDES: Partial<Record<PartId, number>> = { downcomer: 5.6, fuelLine: 2.6, press: 5.6 };
+
 /** The crane over the rocket. It holds the next part. The player steers it down into place. */
 export class Hoist {
   private readonly load = new THREE.Group();
@@ -17,7 +20,7 @@ export class Hoist {
   /** The middle of the part's place in the rocket. */
   readonly slot = new THREE.Vector3();
   /** Where along the rocket to stand to move it. */
-  get standAt(): number { return this.slot.x - (this.id === 'downcomer' ? 2.8 : 0); }
+  get standAt(): number { return this.slot.x - (this.id && SLIDES[this.id] ? SLIDES[this.id]! / 2 : 0); }
 
   constructor(private readonly shop: Shop) {
     shop.scene.add(this.load, this.ghost); this.cable = add(shop.scene, new THREE.CylinderGeometry(0.014, 0.014, 1, 16), darkMetal());
@@ -27,7 +30,7 @@ export class Hoist {
     const from = new THREE.Vector3();
     this.load.userData.target = {
       kind: 'slide', grab: () => from.copy(this.offset),
-      move: (d: THREE.Vector3) => { if (this.id === 'downcomer') this.offset.set(Math.max(-5.6, Math.min(0, from.x + d.x)), 0, 0); else this.offset.set(from.x + d.x, Math.max(0, Math.min(3, from.y + d.y)), 0); },
+      move: (d: THREE.Vector3) => { const far = this.id && SLIDES[this.id]; if (far) this.offset.set(Math.max(-far, Math.min(0, from.x + d.x)), 0, 0); else this.offset.set(from.x + d.x, Math.max(0, Math.min(3, from.y + d.y)), 0); },
       drop: () => {
         if (!this.id || this.offset.length() > 0.28) return;
         const id = this.id;
@@ -45,12 +48,11 @@ export class Hoist {
       if (id) {
         const spec = part(id), model = this.models.parts[id]; model.visible = true; model.position.set(-spec.length / 2, 0, 0); this.load.add(model);
         this.slot.copy(CRADLE); this.slot.x += spec.at + spec.length / 2; this.offset.set(id === 's1Tank' ? 0.5 : 0.9, 1.7, 0);
-        // The line cannot come down through the tank wall. It slides in from the engine end, on rollers.
-        const long = id === 'downcomer', wide = long ? 0.3 : 1.22; if (long) this.offset.set(-5.6, 0, 0);
-        const cage = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(spec.length, wide, wide)), new THREE.LineBasicMaterial({ color: COLOR.orange, depthTest: !long })); this.ghost.add(cage);
+        const far = SLIDES[id], wide = id === 'downcomer' ? 0.3 : id === 'computer' || id === 'gnc' ? 0.7 : 1.22; if (far) this.offset.set(-far, 0, 0);
+        const cage = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(spec.length, wide, wide)), new THREE.LineBasicMaterial({ color: COLOR.orange, depthTest: !far })); this.ghost.add(cage);
       }
     }
-    this.load.visible = this.ghost.visible = !!id; this.cable.visible = this.hook.visible = !!id && id !== 'downcomer'; this.stands.visible = id === 'downcomer';
+    this.load.visible = this.ghost.visible = !!id; this.cable.visible = this.hook.visible = !!id && !SLIDES[id]; this.stands.visible = id === 'downcomer';
     if (!id) return;
     this.load.position.copy(this.slot).add(this.offset); this.ghost.position.copy(this.slot);
     const top = 8.4, from = this.load.position.y + 0.95; this.hook.position.set(this.load.position.x, this.load.position.y + 0.66, 0); this.cable.position.set(this.load.position.x, (top + from) / 2, 0); this.cable.scale.y = top - from;
