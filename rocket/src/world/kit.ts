@@ -7,7 +7,7 @@ import type { Sound } from './sound';
 
 /** What every station is handed. */
 export interface Shop { scene: THREE.Scene; camera: THREE.Camera; program: Program; hands: Interaction; sound: Sound; news: (text: string, bad?: boolean) => void; travel: (place: Place) => void }
-export type Place = 'lathe' | 'bench' | 'joint' | 'hangar' | 'pad';
+export type Place = 'lathe' | 'bench' | 'joint' | 'process' | 'hangar' | 'pad';
 
 export const COLOR = { white: 0xf4f2ec, dark: 0x262d34, steel: 0xc3cad0, orange: 0xf47b2a, blue: 0x2f6f9f, gold: 0xd9a441, green: 0x14653f, rubber: 0x15181b };
 const cache = new Map<string, THREE.MeshStandardMaterial>();

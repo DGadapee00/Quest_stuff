@@ -56,9 +56,23 @@ try {
   await snap(page, '4-bench');
   assert.equal(await page.evaluate(() => shop.bench.board.state(3)), 'good');
 
-  // Robots make everything. The first tank goes in by hand, on the crane.
+  // One weld on the downcomer, with the steps before it pressed on the real panel.
+  await page.click('nav [data-place=process]'); await page.waitForTimeout(200); await snap(page, '4b-engine-shop');
+  const press = async (x, y) => { const at = await page.evaluate(([x, y]) => { const m = shop.process.console.mesh, p = m.localToWorld(m.position.clone().set((x / 1000 - 0.5) * 0.83, (0.5 - y / 860) * 0.83 * 0.86, 0)).project(shop.camera), r = document.querySelector('canvas').getBoundingClientRect(); return [r.x + (p.x + 1) / 2 * r.width, r.y + (1 - p.y) / 2 * r.height]; }, [x, y]); await page.mouse.click(...at); await page.waitForTimeout(120); };
+  await press(955, 251); await press(955, 251); await press(955, 251); await press(700, 655);
+  assert.equal(await page.evaluate(() => shop.program.state.work.downcomer.n.tube), '321 stainless');
+  await page.evaluate(() => { const p = shop.program; p.step('downcomer', 'roll', { dia: 4.5 }); p.step('downcomer', 'purge', { min: 15 }); shop.process.op.downcomer = 'seam'; shop.process.set['downcomer/seam'] = { amps: 45 }; }); await page.waitForTimeout(150);
+  await press(700, 655);
+  const seamAt = (x) => page.evaluate((x) => { const g = shop.process.root, p = g.localToWorld(g.position.clone().set(x, 1.075 + 0.033, 0.07)).project(shop.camera), r = document.querySelector('canvas').getBoundingClientRect(); return [r.x + (p.x + 1) / 2 * r.width, r.y + (1 - p.y) / 2 * r.height]; }, x);
+  const [a, b] = [await seamAt(0.02), await seamAt(0.64)]; await page.mouse.move(a[0] + 1, a[1]); await page.mouse.down(); const began = Date.now();
+  for (let k = 0; k < 1;) { k = Math.min(1, (Date.now() - began) / 8500); await page.mouse.move(a[0] + (b[0] - a[0]) * k, a[1]); await page.waitForTimeout(40); }
+  await page.waitForTimeout(300); await page.mouse.up(); await snap(page, '4c-weld');
+  const seam = await page.evaluate(() => shop.program.state.work.downcomer.log.at(-1)); assert.equal(seam.op, 'seam'); assert.match(seam.saw, /^An even bead, bright silver/, JSON.stringify(seam));
+
+  // Robots make everything, once they have been shown. The first tank goes in by hand, on the crane.
   await page.evaluate(() => {
-    const p = shop.program; shop.bench.board.reset(); p.release('computer'); p.release('loxFlange'); shop.command('stop');
+    const p = shop.program; shop.bench.board.reset(); p.scrap('downcomer'); p.release('computer');
+    for (const [id, measured] of Object.entries({ downcomer: { bore: 4.5 }, design: { thrust: 26, isp: 343, wall: 780, jacket: 9 }, injector: { drop: 100, off: 0.001 }, chamber: { throat: 52, floor: 0.01 }, s2Engine: { throat: 52, mix: 3.4 } })) p.state.taught[id] = { measured, faults: [], carry: { pc: 65, mr: 3.4, film: 2, drop: 15, count: 100, width: 0.7, depth: 3, wall: 0.7, cavity: 39 } }; p.release('loxFlange'); shop.command('stop');
     shop.command('ada structures'); shop.command('bolt engines'); shop.command('kit avionics');
     for (let i = 0; i < 60000 && !Object.values(p.state.parts).every((x) => x.status === 'ready'); i++) { p.tick(0.05); for (const x of Object.values(p.state.parts)) if (x.status === 'inspect') p.badFeatures(x.id).length ? p.reject(x.id) : p.accept(x.id); }
   });
@@ -67,6 +81,10 @@ try {
   const load = await spot(page, 'shop.hoist.load'), slot = await spot(page, 'shop.hoist.ghost');
   await drag(load, slot);
   assert.ok(await page.evaluate(() => shop.program.installed('s1Tank')), 'the crane put the tank in');
+  // The downcomer slides in from the engine end.
+  await page.waitForTimeout(300); await snap(page, '5b-downcomer');
+  await drag(await spot(page, 'shop.hoist.load'), await spot(page, 'shop.hoist.ghost'));
+  assert.ok(await page.evaluate(() => shop.program.installed('downcomer')), 'the downcomer went in');
   // Fit up to the joint, then do the flange by hand.
   await page.evaluate(() => { shop.program.install('s2Tank'); shop.travel('joint'); }); await snap(page, '6-flange');
   await drag(await spot(page, 'shop.joint.loose'), await spot(page, 'shop.joint.root'));
@@ -127,6 +145,14 @@ try {
     return b.iron.parent === b.root ? state : 'iron was not put down';
   });
   assert.equal(soldered, 'good', soldered); await snap(page, '14-vr-bench');
+  await page.evaluate(() => { const p = shop.program; p.step('downcomer', 'stock', { metal: '321 stainless' }); p.step('downcomer', 'roll', { dia: 4.5 }); p.step('downcomer', 'purge', { min: 15 }); shop.travel('process'); const s = shop.process; s.op.downcomer = 'seam'; s.set['downcomer/seam'] = { amps: 45 }; s.begin(s.chosen); }); await page.waitForTimeout(400);
+  const vrSeam = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), s = shop.process, from = world(s.tool), at = (x) => { const p = from.clone(); p.x += x; p.z += 0.05; hand('right', p); };
+    at(0); await wait(250); device.controllers.right.updateButtonValue('trigger', 1); await wait(250);
+    const t = performance.now(); while (s.trace && performance.now() - t < 15000) { at((performance.now() - t) / 1000 * 0.07); await wait(20); }
+    device.controllers.right.updateButtonValue('trigger', 0); await wait(100); return shop.program.state.work.downcomer.log.at(-1);
+  });
+  assert.equal(vrSeam.op, 'seam'); assert.match(vrSeam.saw, /^An even bead/, JSON.stringify(vrSeam)); await snap(page, '15-vr-weld');
   }
   assert.deepEqual(problems, []);
   console.log(`${which} play-through passed.`);

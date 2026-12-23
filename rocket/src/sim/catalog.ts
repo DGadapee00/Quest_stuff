@@ -3,6 +3,7 @@
 export type Department = 'structures' | 'engines' | 'avionics';
 export type PartId =
   | 's1Tank' | 's1Engines' | 's2Tank' | 'loxFlange' | 's2Engine'
+  | 'downcomer' | 'design' | 'injector' | 'chamber'
   | 'interstage' | 'computer' | 'payload' | 'fairing';
 
 /** A measured size. With `tol` it is nominal ± tol. With `max` it only has an upper limit. */
@@ -15,6 +16,8 @@ export interface PartSpec {
   /** Where it sits along the rocket, in meters from the engine end, and how long it is. */
   at: number; length: number;
   needs: PartId[]; features: Feature[]; byHand?: boolean;
+  /** Goes into an engine, not straight onto the rocket. */
+  sub?: boolean;
 }
 
 export const ROCKET = { length: 18, diameter: 1.2 };
@@ -28,14 +31,22 @@ export const JOINTS = 8;
 export const PARTS: PartSpec[] = [
   { id: 's1Tank', name: 'Stage 1 tanks', department: 'structures', hours: 60, at: 1, length: 10, needs: [],
     features: [tol('wall', 'Wall thickness', 'mm', 2, 0.1, 2), max('flaw', 'Worst weld flaw', 'mm', 0.64, 2)] },
-  { id: 's1Engines', name: 'Stage 1 engines (9)', department: 'engines', hours: 80, at: 0, length: 1, needs: ['s1Tank'],
+  { id: 'downcomer', name: 'Oxygen downcomer', department: 'structures', hours: 60, at: 1, length: 4.5, needs: ['s1Tank'], byHand: true,
+    features: [tol('bore', 'Bore', 'in', 4.5, 0.01, 3)] },
+  { id: 'design', name: 'Engine design', department: 'engines', hours: 40, at: 0, length: 0.3, needs: [], byHand: true, sub: true,
+    features: [tol('thrust', 'Thrust in vacuum', 'kN', 26, 0.5, 1), tol('isp', 'Specific impulse', 's', 343, 3, 1), max('wall', 'Hottest wall', 'K', 800, 0), max('jacket', 'Cooling jacket drop', 'bar', 35, 1)] },
+  { id: 'injector', name: 'Injector', department: 'engines', hours: 60, at: 0, length: 0.3, needs: [], byHand: true, sub: true,
+    features: [tol('drop', 'Pressure drop', '% of design', 100, 5, 0), max('off', 'Worst post off center', 'in', 0.002, 4)] },
+  { id: 'chamber', name: 'Combustion chamber', department: 'engines', hours: 80, at: 0, length: 0.4, needs: [], byHand: true, sub: true,
+    features: [tol('throat', 'Throat diameter', 'mm', 52, 0.1, 2), max('floor', 'Wall thickness error', 'mm', 0.05, 2)] },
+  { id: 's1Engines', name: 'Stage 1 engines (9)', department: 'engines', hours: 80, at: 0, length: 1, needs: ['downcomer'],
     features: [tol('throat', 'Throat diameter', 'mm', 52, 0.1, 2), tol('mix', 'Oxygen to fuel ratio', '', 3.4, 0.1, 2)] },
   { id: 's2Tank', name: 'Stage 2 tanks', department: 'structures', hours: 40, at: 13, length: 2.6, needs: [],
     features: [tol('wall', 'Wall thickness', 'mm', 1.5, 0.08, 2), max('flaw', 'Worst weld flaw', 'mm', 0.64, 2)] },
   { id: 'loxFlange', name: 'Oxygen line flange', department: 'structures', hours: 16, at: 12.9, length: 0.0254, needs: ['s2Tank'], byHand: true,
     // The same part as Flux's site/rocket flange, so its numbers can be checked there.
     features: [tol('od', 'Outside diameter', 'in', 4, 0.01, 3), tol('hub', 'Hub diameter', 'in', 1.75, 0.005, 3), tol('thickness', 'Thickness', 'in', 0.5, 0.01, 3), tol('groove', 'Seal groove depth', 'in', 0.1, 0.003, 3), max('finish', 'Surface finish', 'µin', 63, 0)] },
-  { id: 's2Engine', name: 'Stage 2 engine', department: 'engines', hours: 50, at: 11.5, length: 1.4, needs: ['loxFlange'],
+  { id: 's2Engine', name: 'Stage 2 engine', department: 'engines', hours: 50, at: 11.5, length: 1.4, needs: ['loxFlange'], byHand: true,
     features: [tol('throat', 'Throat diameter', 'mm', 52, 0.1, 2), tol('mix', 'Oxygen to fuel ratio', '', 3.4, 0.1, 2)] },
   { id: 'interstage', name: 'Interstage', department: 'structures', hours: 24, at: 11, length: 2, needs: ['s1Tank', 's2Engine'],
     features: [max('holes', 'Bolt hole position error', 'mm', 0.36, 2)] },

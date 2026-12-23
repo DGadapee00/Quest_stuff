@@ -25,9 +25,10 @@ interface Stage { dry: number; prop: number; thrust: number; ispSea: number; isp
 export function stages(s: ProgramState): { s1: Stage; s2: Stage; payload: number; fairing: number } {
   const value = (id: PartId, f: string) => s.parts[id].measured[f] ?? part(id).features.find((x) => x.id === f)!.nominal;
   // Off-ratio burning wastes propellant. A wrong throat changes the thrust with its area.
+  const paper = value('design', 'isp') / 343, push = value('design', 'thrust') / 26;
   const engine = (id: PartId, vac: number, sea: number, thrust: number) => {
-    const loss = 1 - 0.25 * ((value(id, 'mix') - 3.4) / 3.4) ** 2 * 10;
-    return { ispVac: vac * loss, ispSea: sea * loss, thrust: thrust * (value(id, 'throat') / 52) ** 2 };
+    const loss = paper * 1 - 0.25 * ((value(id, 'mix') - 3.4) / 3.4) ** 2 * 10;
+    return { ispVac: vac * loss, ispSea: sea * loss, thrust: thrust * push * (value(id, 'throat') / 52) ** 2 };
   };
   return {
     s1: { dry: 950 + 420 * (value('s1Tank', 'wall') / 2 - 1), prop: 9400, ...engine('s1Engines', 325, 295, 230e3) },
@@ -55,6 +56,12 @@ function faults(s: ProgramState): Record<'maxq' | 'separation' | 'stage2' | 'fai
   };
 }
 
+/** Hidden faults from hand work, soonest first. `t` is seconds after liftoff; loading oxygen comes before it. */
+function hidden(s: ProgramState, on: (id: PartId) => boolean): { t: number; fault: [string, string] }[] {
+  const all = Object.values(s.parts).flatMap((p) => p.status === 'installed' && on(p.id) ? p.faults ?? [] : []);
+  return all.map((f) => ({ t: f.when === 'fill' ? -1 : f.after ?? 1, fault: [f.head, `${f.step}. ${f.why}`.replace(/\.$/, '')] as [string, string] })).sort((a, b) => a.t - b.t);
+}
+
 export function orbit(x: number, y: number, vx: number, vy: number): { apogee: number; perigee: number } {
   const r = Math.hypot(x, y);
   const energy = (vx * vx + vy * vy) / 2 - MU / r;
@@ -66,7 +73,9 @@ export function orbit(x: number, y: number, vx: number, vy: number): { apogee: n
 
 export function fly(s: ProgramState, dt = 0.1): Flight {
   const { s1, s2, payload, fairing } = stages(s);
-  const broken = faults(s);
+  const broken = faults(s), early = hidden(s, (id) => id !== 's2Engine'), late = hidden(s, (id) => id === 's2Engine'), waiting = early[0];
+  /** When the stage 2 engine lit. Its own faults count from there. */
+  let lit = Infinity;
   const area = (Math.PI * ROCKET.diameter ** 2) / 4;
   let [x, y, vx, vy] = [0, RE, SPIN, 0];
   let stage: 1 | 2 = 1;
@@ -80,9 +89,12 @@ export function fly(s: ProgramState, dt = 0.1): Flight {
     if (fault) events.push({ t, text: fault[0], bad: true });
     return { samples, events, ok, ...orbit(x, y, vx, vy), cause: fault?.[0], why: fault?.[1] };
   };
+  const pad = [...early, ...late].find((x) => x.t < 0); if (pad) broken.ignition = pad.fault;
   if (broken.ignition) { samples.push({ t: 0, h: 0, downrange: 0, v: 0, q: 0, pitch: 90, stage: 1 }); events.length = 0; return end(false, broken.ignition); }
 
   for (let n = 0; t < 1200; n++, t += dt) {
+    if (waiting && t >= waiting.t && t > 0) return end(false, waiting.fault);
+    if (late.length && t - lit >= late[0].t) return end(false, late[0].fault);
     const r = Math.hypot(x, y);
     const h = r - RE;
     const [ux, uy] = [x / r, y / r]; // up
@@ -133,7 +145,7 @@ export function fly(s: ProgramState, dt = 0.1): Flight {
     }
 
     let thrust = 0;
-    if (wait > 0) { wait -= dt; if (wait <= 0) { events.push({ t, text: 'Stage 2 engine lit' }); if (broken.stage2) return end(false, broken.stage2); } }
+    if (wait > 0) { wait -= dt; if (wait <= 0) { lit = t; events.push({ t, text: 'Stage 2 engine lit' }); if (broken.stage2) return end(false, broken.stage2); } }
     else if (prop > 0) {
       const thin = Math.min(1, rho / 1.225);
       const isp = now.ispVac - (now.ispVac - now.ispSea) * thin;

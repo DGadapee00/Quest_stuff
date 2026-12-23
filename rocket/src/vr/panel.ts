@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 export const INK = { bg: '#14202b', card: '#1f303f', line: '#35506a', text: '#f2f6f9', dim: '#9fb4c5', on: '#ff8a3d', good: '#63d297', bad: '#ff6b6b', button: '#2d4a63' };
-interface Hit { x: number; y: number; w: number; h: number; press: () => void }
+interface Hit { x: number; y: number; w: number; h: number; press: (across: number) => void }
 
 /** A screen in the world: one canvas, one draw call, any number of buttons. Repainted only when `key` changes. */
 export class Panel {
@@ -44,6 +44,22 @@ export class Panel {
     this.text(label, x + w / 2, y + h / 2 + 1, Math.min(28, h * 0.5), on ? '#1c1208' : press ? INK.text : '#6d8396', w - 16, 'center', true);
     if (press) this.hits.push({ x, y, w, h, press });
   }
+  /** Text over several lines. Returns the y below the last one. */
+  wrap(s: string, x: number, y: number, size: number, width: number, color = INK.text): number {
+    this.c.font = `450 ${size}px system-ui, sans-serif`;
+    let line = '';
+    for (const word of s.split(' ')) {
+      const more = line ? `${line} ${word}` : word;
+      if (line && this.c.measureText(more).width > width) { this.text(line, x, y, size, color); y += size * 1.32; line = word; } else line = more;
+    }
+    this.text(line, x, y, size, color);
+    return y + size * 1.32;
+  }
+  /** A track to press anywhere along. `at` and the answer run from 0 to 1. */
+  slider(x: number, y: number, w: number, h: number, at: number, set: (at: number) => void): void {
+    this.box(x, y + h / 2 - 5, w, 10, '#0b1218'); this.box(x, y + h / 2 - 5, Math.max(10, w * at), 10, INK.on); this.dot(x + w * at, y + h / 2, 13, INK.text);
+    this.hits.push({ x: x - 14, y, w: w + 28, h, press: (across) => set(Math.max(0, Math.min(1, (across * (w + 28) - 14) / w))) });
+  }
   path(points: [number, number][], color: string, width = 3): void {
     this.c.strokeStyle = color; this.c.lineWidth = width; this.c.beginPath();
     points.forEach(([x, y], i) => i ? this.c.lineTo(x, y) : this.c.moveTo(x, y)); this.c.stroke();
@@ -53,7 +69,7 @@ export class Panel {
   press(uv: THREE.Vector2): boolean {
     const [x, y] = [uv.x * this.w, (1 - uv.y) * this.h];
     const hit = this.hits.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
-    hit?.press();
+    hit?.press((x - hit.x) / hit.w);
     return !!hit;
   }
 }

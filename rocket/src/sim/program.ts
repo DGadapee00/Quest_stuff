@@ -1,5 +1,7 @@
 import { JOINTS, PARTS, SECONDS_PER_HOUR, inTolerance, part, type Department, type Feature, type PartId } from './catalog';
 import { BOLTS, TORQUE } from './joint';
+import { FIRST, INTO_ENGINE, RECIPES, isRecipe, keep } from './shop';
+import { newArticle, perform, type Article, type Fault, type Hand, type RecipeId, type Result, type Settings } from './shop/process';
 
 /**
  * todo → making → inspect → ready → installing → installed, with a rework loop back from inspect.
@@ -7,17 +9,19 @@ import { BOLTS, TORQUE } from './joint';
  */
 export type Status = 'todo' | 'making' | 'inspect' | 'rework' | 'ready' | 'installing' | 'installed';
 export type Order = Department | 'assembly' | PartId;
-export interface PartState { id: PartId; status: Status; maker: string; measured: Record<string, number>; waived: boolean; history: string[] }
+export interface PartState { id: PartId; status: Status; maker: string; measured: Record<string, number>; waived: boolean; history: string[]; /** Design numbers the next part needs. */ carry?: Record<string, number>; /** What is wrong with it that nobody has seen. Never shown until it breaks. */ faults?: Fault[] }
+/** How you made it, mistakes and all. The crew copies this. */
+export interface Lesson { measured: Record<string, number>; faults: Fault[]; carry: Record<string, number> }
 export interface Job { part: PartId; kind: 'make' | 'rework' | 'install'; t: number; total: number }
 export interface Robot { id: string; name: string; order: Order | null; job: Job | null }
-export interface ProgramState { seed: number; parts: Record<PartId, PartState>; robots: Robot[]; bolts: number[]; flights: number; onPad: boolean }
+export interface ProgramState { seed: number; parts: Record<PartId, PartState>; robots: Robot[]; bolts: number[]; flights: number; onPad: boolean; work: Partial<Record<RecipeId, Article>>; taught: Partial<Record<RecipeId, Lesson>> }
 
 export const YOU = 'You';
 const INSTALL_SECONDS = 8;
 
 export function freshState(seed: number): ProgramState {
   return {
-    seed, bolts: Array(BOLTS).fill(0), flights: 0, onPad: false,
+    seed, bolts: Array(BOLTS).fill(0), flights: 0, onPad: false, work: {}, taught: {},
     parts: Object.fromEntries(PARTS.map(({ id }) => [id, { id, status: 'todo', maker: '', measured: {}, waived: false, history: [] }])) as unknown as Record<PartId, PartState>,
     robots: ['Ada', 'Bolt', 'Kit'].map((name) => ({ id: name.toLowerCase(), name, order: null, job: null })),
   };
@@ -31,10 +35,10 @@ export class Program {
 
   get(id: PartId): PartState { return this.state.parts[id]; }
   badFeatures(id: PartId): Feature[] { const m = this.get(id).measured; return part(id).features.filter((f) => f.id in m && !inTolerance(f, m[f.id])); }
-  canInstall(id: PartId): boolean { return !this.state.onPad && this.get(id).status === 'ready' && part(id).needs.every((n) => this.installed(n)); }
+  canInstall(id: PartId): boolean { return !this.state.onPad && !part(id).sub && this.get(id).status === 'ready' && part(id).needs.every((n) => this.installed(n)); }
   installed(id: PartId): boolean { return this.get(id).status === 'installed'; }
   nextInstall(): PartId | undefined { return PARTS.find((p) => this.canInstall(p.id))?.id; }
-  complete(): boolean { return PARTS.every((p) => this.installed(p.id)); }
+  complete(): boolean { return PARTS.every((p) => p.sub || this.installed(p.id)); }
 
   // ---- orders ----
   order(robotId: string, order: Order | null): void {
@@ -67,6 +71,43 @@ export class Program {
     return true;
   }
   release(id: PartId): void { const p = this.get(id); if (p.status === 'making' && p.maker === YOU) { p.status = 'todo'; p.maker = ''; } }
+
+  // ---- step-by-step work ----
+  /** What has to be made and accepted before this can be started, or undefined if nothing is in the way. */
+  waitingFor(id: PartId): RecipeId | undefined { return FIRST[id]?.find((n) => this.get(n).status !== 'ready'); }
+  /** The crew only makes these parts after you have made one. The nine stage 1 engines copy the stage 2 engine. */
+  private lesson(id: PartId): Lesson | undefined { const from = id === 's1Engines' ? 's2Engine' : id; return isRecipe(from) ? this.state.taught[from] : undefined; }
+  needsLesson(id: PartId): boolean { return (isRecipe(id) || id === 's1Engines') && !this.lesson(id); }
+
+  /** Do one step on the part you are making. Starts the part if there is none on the bench. */
+  step(id: RecipeId, op: string, set: Settings, hand?: Hand): Result | null {
+    if (this.waitingFor(id) || !this.claim(id)) return null;
+    const { work } = this.state, from = Object.assign({}, ...(FIRST[id] ?? []).map((n) => this.kept(n)));
+    const a = work[id] ??= newArticle(id, Math.floor(this.random() * 2 ** 31), from);
+    const r = perform(RECIPES[id], a, op, set, hand, this.inherited(id));
+    if (r.destroys) for (const n of FIRST[id] ?? []) { const p = this.get(n); p.status = 'todo'; p.maker = ''; p.measured = {}; p.faults = []; delete work[n]; p.history.push('Destroyed on the test stand'); }
+    return r;
+  }
+  /** Sizes and design choices that carry into the next part. */
+  private kept(id: RecipeId): Record<string, number> { return { ...this.get(id).carry, ...(id === 'chamber' ? { throat: this.get(id).measured.throat } : {}) }; }
+  private inherited(id: RecipeId): Fault[] {
+    if (id !== 's2Engine') return [];
+    const now = JSON.stringify(this.get('design').carry), old = FIRST.s2Engine!.find((n) => JSON.stringify(this.get(n).carry) !== now);
+    return [...INTO_ENGINE.flatMap((n) => this.get(n).faults ?? []), ...(old ? [{ part: old, step: 'Set the operating point', when: 'ignition' as const, after: 7, head: 'The throat burned through', why: `The design was changed after the ${part(old).name.toLowerCase()} was made. They no longer match.` }] : [])];
+  }
+  /** Your work on a part stays on the bench until you scrap it, so a part that comes back can be put right. */
+  scrap(id: RecipeId): void { delete this.state.work[id]; this.release(id); }
+  /** Sign it off yourself. Returns why not, if it is not all there. */
+  handIn(id: RecipeId): string | null {
+    const a = this.state.work[id], recipe = RECIPES[id];
+    if (!a || a.scrapped) return 'There is nothing to hand in.';
+    const no = recipe.missing(a.n); if (no) return no;
+    const measured = recipe.measured(a.n), faults = [...recipe.faults(a.n), ...this.inherited(id)];
+    this.finish(id, YOU, measured, 'Made');
+    this.get(id).faults = faults; this.get(id).carry = keep(a.n) as Record<string, number>;
+    this.state.taught[id] = { measured, faults, carry: this.get(id).carry! };
+    return null;
+  }
 
   accept(id: PartId): boolean {
     const p = this.get(id);
@@ -122,7 +163,10 @@ export class Program {
         if (job.part === 'loxFlange') this.state.bolts = this.state.bolts.map(() => TORQUE.target + this.gauss() * 6);
         this.onNews(`${robot.name} installed the ${name.toLowerCase()}.`);
       } else {
-        this.finish(job.part, robot.name, this.build(job.part, job.kind === 'rework'), job.kind === 'make' ? 'Made' : 'Reworked');
+        const lesson = this.lesson(job.part), sizes = isRecipe(job.part) && lesson ? { ...lesson.measured } : this.build(job.part, job.kind === 'rework');
+        this.finish(job.part, robot.name, sizes, job.kind === 'make' ? 'Made' : 'Reworked');
+        if (lesson) { this.get(job.part).faults = [...lesson.faults]; this.get(job.part).carry = lesson.carry; }
+        if (isRecipe(job.part)) delete this.state.work[job.part];
         this.onNews(`${robot.name} finished the ${name.toLowerCase()}. It needs your inspection.`);
       }
       if (robot.order === job.part) robot.order = null;
@@ -136,7 +180,9 @@ export class Program {
     let kind: Job['kind'] = 'make';
     if (order === 'assembly') { id = this.nextInstall(); kind = 'install'; }
     else {
-      const open = PARTS.filter((p) => p.id === order || p.department === order);
+      const open = PARTS.filter((p) => (p.id === order || p.department === order) && !this.needsLesson(p.id) && !this.waitingFor(p.id)
+        // Your own work that came back is yours to put right.
+        && !(this.get(p.id).status === 'rework' && isRecipe(p.id) && this.get(p.id).maker === YOU));
       id = (open.find((p) => this.get(p.id).status === 'rework') ?? open.find((p) => this.get(p.id).status === 'todo'))?.id;
       if (id && this.get(id).status === 'rework') kind = 'rework';
     }
@@ -149,7 +195,7 @@ export class Program {
 
   private finish(id: PartId, by: string, measured: Record<string, number>, verb: string): void {
     const p = this.get(id);
-    p.measured = measured; p.maker = by; p.status = 'inspect'; p.waived = false; p.history.push(`${verb} by ${by}`);
+    p.measured = measured; p.faults = []; p.maker = by; p.status = 'inspect'; p.waived = false; p.history.push(`${verb} by ${by}`);
   }
 
   /** Robots are good, not perfect. A new size misses about one time in ten. Rework only touches what was wrong. */
@@ -175,14 +221,14 @@ export class Program {
   private gauss(): number { return Math.sqrt(-2 * Math.log(1 - this.random())) * Math.cos(2 * Math.PI * this.random()); }
 }
 
-const KEY = 'orbital-shop.v1';
+const KEY = 'orbital-shop.v2';
 export function save(store: Storage | undefined, state: ProgramState): void { try { store?.setItem(KEY, JSON.stringify(state)); } catch { /* private window or full disk: play on unsaved */ } }
 export function load(store: Storage | undefined): ProgramState | undefined {
   try {
     const s = JSON.parse(store?.getItem(KEY) ?? 'null') as ProgramState | null;
-    if (!s || !Number.isFinite(s.seed) || !Array.isArray(s.robots) || s.bolts?.length !== BOLTS || !PARTS.every((p) => s.parts?.[p.id]?.status)) return undefined;
-    // Chips and solder on the bench are not saved, so a part half made by hand starts over.
-    for (const p of Object.values(s.parts)) if (p.status === 'making' && p.maker === YOU) { p.status = 'todo'; p.maker = ''; }
+    if (!s || !Number.isFinite(s.seed) || !Array.isArray(s.robots) || !s.work || !s.taught || s.bolts?.length !== BOLTS || !PARTS.every((p) => s.parts?.[p.id]?.status)) return undefined;
+    // Chips and solder on the bench are not saved, so those start over. Step-by-step work is kept, mistakes included.
+    for (const p of Object.values(s.parts)) if (p.status === 'making' && p.maker === YOU && !s.work[p.id as RecipeId]) { p.status = 'todo'; p.maker = ''; }
     return s;
   } catch { return undefined; }
 }

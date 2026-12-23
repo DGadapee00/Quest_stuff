@@ -8,7 +8,7 @@ export function perfect(): Program {
     p.submit(spec.id, Object.fromEntries(spec.features.map((f) => [f.id, f.max ? f.max / 2 : f.nominal])));
     p.accept(spec.id);
   }
-  for (const spec of PARTS) p.install(spec.id);
+  for (const { id } of PARTS) p.install(id);
   p.state.bolts = p.state.bolts.map(() => 100);
   return p;
 }

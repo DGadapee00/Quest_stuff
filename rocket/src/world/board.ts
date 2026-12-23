@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { PARTS, inTolerance, limits, part, type PartId } from '../sim/catalog';
 import { orderName } from '../sim/command';
-import type { Order, Status } from '../sim/program';
+import { YOU, type Order, type Status } from '../sim/program';
+import { isRecipe } from '../sim/shop';
+import type { RecipeId } from '../sim/shop/process';
 import { INK, Panel } from '../vr/panel';
 import type { Place, Shop } from './kit';
 
@@ -16,6 +18,7 @@ export class CrewBoard {
   latest = { text: 'Give the crew something to do, or make a part yourself.', bad: false };
   onRollOut: () => void = () => {};
   onNewRocket: () => void = () => {};
+  onMake: (id: RecipeId) => void = () => {};
   onTalk: (() => void) | null = null;
   listening = false;
 
@@ -27,14 +30,14 @@ export class CrewBoard {
     const jobs = state.robots.map((r) => [r.order, r.job?.part, r.job?.kind, r.job && Math.floor((r.job.t / r.job.total) * 20)]);
     const chosen = program.get(this.pick);
     this.panel.draw(JSON.stringify([here, this.pick, this.latest, this.listening, state.onPad, jobs, PARTS.map((p) => program.get(p.id).status), chosen]), (s) => {
-      const places: [string, Place][] = [['Lathe', 'lathe'], ['Electronics', 'bench'], ['Oxygen joint', 'joint'], ['Assembly', 'hangar'], ['Launch pad', 'pad']];
-      places.forEach(([label, place], i) => s.button(label, 20 + i * 234, 16, 224, 60, () => travel(place), here === place));
+      const places: [string, Place][] = [['Lathe', 'lathe'], ['Electronics', 'bench'], ['Oxygen joint', 'joint'], ['Engine shop', 'process'], ['Assembly', 'hangar'], ['Launch pad', 'pad']];
+      places.forEach(([label, place], i) => s.button(label, 20 + i * 195, 16, 187, 60, () => travel(place), here === place));
 
       PARTS.forEach((p, i) => {
-        const y = 92 + i * 60, { status } = program.get(p.id);
-        s.button('', 20, y, 570, 54, () => { this.pick = p.id; });
-        s.box(20, y, 570, 54, this.pick === p.id ? '#35556f' : INK.card);
-        s.text(p.name, 40, y + 28, 27, INK.text, 320, 'left', true); s.text(SAYS[status], 572, y + 28, 24, TINT[status], 190, 'right');
+        const y = 92 + i * 41, { status } = program.get(p.id);
+        s.button('', 20, y, 570, 37, () => { this.pick = p.id; });
+        s.box(20, y, 570, 37, this.pick === p.id ? '#35556f' : INK.card);
+        s.text(p.name, p.sub ? 62 : 40, y + 19, 24, INK.text, 320, 'left', true); s.text(p.sub && status === 'ready' ? 'Signed off' : SAYS[status], 572, y + 19, 22, TINT[status], 190, 'right');
       });
 
       const spec = part(this.pick), { status } = chosen, x = 610;
@@ -50,14 +53,14 @@ export class CrewBoard {
       if (status === 'inspect') {
         const bad = program.badFeatures(this.pick).length > 0;
         s.button(bad ? 'Accept anyway' : 'Accept', x + 22, 546, 256, 62, () => { program.accept(this.pick); this.nextInspection(); }, !bad);
-        s.button('Send back', x + 292, 546, 256, 62, () => { program.reject(this.pick); news(`${spec.name} sent back. A robot on ${spec.department} will rework it.`); this.nextInspection(); }, bad);
+        s.button('Send back', x + 292, 546, 256, 62, () => { program.reject(this.pick); news(chosen.maker === YOU && isRecipe(this.pick) ? `${spec.name} is back on your bench.` : `${spec.name} sent back. A robot on ${spec.department} will rework it.`); this.nextInspection(); }, bad);
       } else if (status === 'installed' && !state.onPad) s.button('Take it out', x + 22, 546, 256, 62, () => { program.pull(this.pick); news(`${spec.name} is out, with anything stacked after it.`); });
       else if (status === 'ready') s.button('Inspect again', x + 22, 546, 256, 62, () => program.reopen(this.pick));
-      else if ((status === 'todo' || status === 'rework') && spec.byHand) s.button('Make it by hand', x + 22, 546, 256, 62, () => travel(this.pick === 'computer' ? 'bench' : 'lathe'));
-      if (status === 'todo' && !state.onPad) { const idle = state.robots.find((r) => !r.job); s.button(idle ? `Give to ${idle.name}` : 'Crew is busy', x + 292, 546, 256, 62, idle ? () => program.order(idle.id, this.pick) : null); }
+      else if ((status === 'todo' || status === 'rework') && spec.byHand) s.button('Make it by hand', x + 22, 546, 256, 62, () => { if (isRecipe(this.pick)) { this.onMake(this.pick); travel('process'); } else travel(this.pick === 'computer' ? 'bench' : 'lathe'); });
+      if (status === 'todo' && !state.onPad) { const idle = state.robots.find((r) => !r.job); const show = program.needsLesson(this.pick); s.button(show ? 'Crew has not learned it' : idle ? `Give to ${idle.name}` : 'Crew is busy', x + 292, 546, 256, 62, idle && !show ? () => program.order(idle.id, this.pick) : null); }
 
       state.robots.forEach((r, i) => {
-        const y = 642 + i * 76, doing = r.job ? `${{ make: 'Making', rework: 'Reworking', install: 'Fitting' }[r.job.kind]} ${part(r.job.part).name.toLowerCase()}` : r.order ? `${orderName(r.order)}: nothing to do yet` : 'Waiting for orders';
+        const y = 642 + i * 76, doing = r.job ? `${{ make: 'Making', rework: 'Reworking', install: 'Fitting' }[r.job.kind]} ${part(r.job.part).name.toLowerCase()}` : r.order ? `${orderName(r.order)}: ${PARTS.some((p) => p.department === r.order && program.get(p.id).status === 'todo' && program.needsLesson(p.id)) ? 'make one first and I will copy it' : 'nothing to do yet'}` : 'Waiting for orders';
         s.box(20, y, 1160, 70, INK.card); s.text(r.name, 40, y + 36, 30, INK.text, 90, 'left', true); s.text(doing, 135, y + (r.job ? 26 : 36), 23, INK.dim, 345);
         if (r.job) { s.box(135, y + 46, 330, 10, '#0b1218'); s.box(135, y + 46, 330 * Math.min(1, r.job.t / r.job.total), 10, INK.on); }
         ORDERS.forEach(([label, order], k) => s.button(label, 490 + k * 146, y + 8, 138, 54, state.onPad ? null : () => program.order(r.id, order), r.order === order));

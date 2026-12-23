@@ -5,18 +5,19 @@ import { Program, YOU, load, save, type Order } from '../src/sim/program';
 import { parseCommand } from '../src/sim/command';
 import { fly } from '../src/sim/flight';
 import { perfect } from './helpers';
+import { teach } from './golden';
 
 const run = (p: Program, seconds: number) => { for (let i = 0; i < seconds * 10; i++) p.tick(0.1); };
 
-test('robots build a whole rocket while the player only inspects, and it reaches orbit', () => {
+test('once taught, robots build a whole rocket while the player only inspects, and it reaches orbit', () => {
   for (let seed = 1; seed <= 25; seed++) {
-    const p = new Program(seed);
+    const p = new Program(seed); teach(p);
     for (const [id, order] of [['ada', 'structures'], ['bolt', 'engines'], ['kit', 'avionics']] as [string, Order][]) p.order(id, order);
     let t = 0;
     for (; t < 1500 && !p.complete(); t++) {
       run(p, 1);
       for (const { id } of PARTS) if (p.get(id).status === 'inspect') p.badFeatures(id).length ? p.reject(id) : p.accept(id);
-      if (PARTS.every(({ id }) => ['ready', 'installing', 'installed'].includes(p.get(id).status))) p.order('ada', 'assembly');
+      if (PARTS.every(({ id, sub }) => sub || ['ready', 'installing', 'installed'].includes(p.get(id).status))) p.order('ada', 'assembly');
     }
     assert.ok(p.complete(), `seed ${seed} never finished`);
     for (const spec of PARTS) for (const f of spec.features) assert.ok(inTolerance(f, p.get(spec.id).measured[f.id]));
@@ -72,7 +73,7 @@ test('parts go on in order, and pulling one takes off what depends on it', () =>
 test('saves round trip, and damaged saves are ignored', () => {
   const m = new Map<string, string>();
   const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } as unknown as Storage;
-  const p = new Program(9); p.order('ada', 'engines'); run(p, 3); p.claim('computer'); save(store, p.state);
+  const p = new Program(9); p.order('ada', 'structures'); run(p, 3); p.claim('computer'); save(store, p.state);
   const back = load(store)!; assert.deepEqual(back.robots, p.state.robots); assert.equal(back.parts.computer.status, 'todo');
   for (const k of m.keys()) m.set(k, '{"seed":1}'); assert.equal(load(store), undefined);
   for (const k of m.keys()) m.set(k, '{{'); assert.equal(load(store), undefined); assert.equal(load(undefined), undefined);

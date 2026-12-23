@@ -12,6 +12,7 @@ import { JointStation } from './world/joint-station';
 import type { Place, Shop } from './world/kit';
 import { LatheStation } from './world/lathe-station';
 import { Launch } from './world/launch';
+import { ProcessStation } from './world/process-station';
 import { CRADLE, Site } from './world/site';
 import { Sound } from './world/sound';
 
@@ -35,6 +36,7 @@ const STANDS: Record<Place, Stand> = {
   lathe: { at: v(-7, 0, 6.78), yaw: 0, look: -0.24, fov: 62, back: 0.42 },
   bench: { at: v(-3, 0, 6.62), yaw: 0, look: -0.35, fov: 64, back: 0.2 },
   joint: { at: v(CRADLE.x + part('loxFlange').at - 0.68, 0, 0), yaw: -Math.PI / 2, look: -0.1, fov: 50, back: 0.3 },
+  process: { at: v(1.6, 0, 6.9), yaw: 0, look: -0.1, fov: 62, back: 0.14 },
   hangar: { at: v(0, 0, 5.4), yaw: 0, look: 0.05, fov: 70 },
   pad: { at: v(74, 0, 34), yaw: Math.atan2(74 - 90, 34), look: 0.12, fov: 62 },
 };
@@ -47,7 +49,7 @@ hands.onLook = (dx, dy) => { camera.rotation.y += dx * 0.0032; camera.rotation.x
 const news = (text: string, bad = false) => { board.latest = { text, bad }; $('news').textContent = text; $('news').className = bad ? 'bad' : ''; };
 const shop: Shop = { scene, camera, program, hands, sound, news, travel };
 const site = new Site(scene, program, renderer), board = new CrewBoard(shop), hoist = new Hoist(shop);
-const lathe = new LatheStation(shop), bench = new BenchStation(shop), joint = new JointStation(shop);
+const lathe = new LatheStation(shop), bench = new BenchStation(shop), joint = new JointStation(shop), process = new ProcessStation(shop);
 const launch = new Launch(shop, site, STANDS.pad.at, STANDS.pad.yaw);
 program.onNews = news;
 
@@ -58,7 +60,7 @@ function stand(place: Place, x = STANDS[place].at.x): void {
     // Put the player's head, not the middle of their room, on the spot.
     const head = camera.position.clone().setY(0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); rig.position.sub(head);
   } else { camera.position.set(0, 1.6, back); camera.rotation.set(look, 0, 0); camera.fov = fov; camera.updateProjectionMatrix(); }
-  const turn = place === 'joint' ? 1.1 : 0.85, reach = place === 'joint' ? v(-0.85, 1.45, -0.35) : v(-1.05, 1.5, -0.8);
+  const close = place === 'joint' || place === 'process', turn = close ? 1.1 : 0.85, reach = place === 'joint' ? v(-0.85, 1.45, -0.35) : close ? v(-1.4, 1.5, -0.2) : v(-1.05, 1.5, -0.8);
   board.place(reach.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).add(v(x, 0, at.z)), yaw + turn);
 }
 function travel(place: Place): void {
@@ -69,12 +71,14 @@ function travel(place: Place): void {
     lathe: 'Pick a cut, start the spindle, then drag the two handwheels round. Clockwise on the right wheel moves the tool in.',
     bench: 'Hold the mouse on a pin to heat it. When it glows, hold Space to feed solder.',
     joint: 'Drag the flange onto the pipe. Then drag the wrench handle clockwise on each bolt.',
-    hangar: 'Drag the hanging part down into the orange outline and let go.',
+    process: 'Pick a step, set it up, do it. Nobody will tell you what you forgot.',
+    hangar: 'Drag the next part into the orange outline and let go.',
     pad: 'Press Launch on the screen to the right.',
   }[place];
 }
+board.onMake = (id) => process.open(id);
 board.onRollOut = () => { if (program.rollOut()) { site.rollOut(); travel('pad'); news('Rolling out.'); } };
-board.onNewRocket = () => { if (sure !== 'new') { sure = 'new'; news('Press it again to scrap this rocket and start over.', true); setTimeout(() => { sure = ''; }, 4000); return; } sure = ''; program.state = { ...freshState(seed()), flights: program.state.flights }; lathe.lathe.reset(); bench.board.reset(); save(store, program.state); news('A clean hangar. What first?'); };
+board.onNewRocket = () => { if (sure !== 'new') { sure = 'new'; news('Press it again to scrap this rocket and start over.', true); setTimeout(() => { sure = ''; }, 4000); return; } sure = ''; program.state = { ...freshState(seed()), flights: program.state.flights, taught: program.state.taught }; lathe.lathe.reset(); bench.board.reset(); save(store, program.state); news('A clean hangar. What first?'); };
 let sure = '';
 
 // ---- orders, typed or spoken ----
@@ -141,8 +145,8 @@ function frame(dt: number): void {
   hands.update(dt); program.tick(dt);
   site.update(dt, launch.flying); hoist.update(here === 'hangar' && !program.state.onPad);
   // Stand in front of whatever is on the hook.
-  if (here === 'hangar' && hoist.next && Math.abs(hoist.slot.x - shownX) > 0.01) stand('hangar', hoist.slot.x);
-  lathe.update(dt, here === 'lathe'); bench.update(dt, here === 'bench'); joint.update(here === 'joint'); launch.update(dt, here === 'pad'); board.update(here);
+  if (here === 'hangar' && hoist.next && Math.abs(hoist.standAt - shownX) > 0.01) stand('hangar', hoist.standAt);
+  lathe.update(dt, here === 'lathe'); bench.update(dt, here === 'bench'); joint.update(here === 'joint'); process.update(dt, here === 'process'); launch.update(dt, here === 'pad'); board.update(here);
   if ((sinceSave += dt) > 2) { sinceSave = 0; save(store, program.state); }
 }
 addEventListener('pagehide', () => save(store, program.state));
@@ -150,4 +154,4 @@ travel(program.state.onPad ? 'pad' : 'hangar');
 renderer.setAnimationLoop(() => { const dt = clock.getDelta(); watch(dt); frame(Math.min(0.05, dt)); renderer.render(scene, camera); });
 
 // For the browser test, and for poking at things from the console.
-Object.assign(window, { shop: { program, lathe, bench, joint, hoist, site, launch, hands, board, camera, rig, renderer, travel, command, frame } });
+Object.assign(window, { shop: { program, lathe, bench, joint, process, hoist, site, launch, hands, board, camera, rig, renderer, travel, command, frame } });

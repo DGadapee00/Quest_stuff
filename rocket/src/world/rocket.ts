@@ -67,6 +67,12 @@ function build(id: PartId): THREE.Group {
     bell(0, 0, 0, 1.2); for (let i = 0; i < 8; i++) bell(0, 0.41 * Math.cos((i * Math.PI) / 4), 0.41 * Math.sin((i * Math.PI) / 4), 1.2);
   }
   if (id === 's2Engine') { bell(0, 0, 0, 2.9); rod(g, 2 * INCH, 2 * INCH, 0.0127, 1.387, 0, 0, metal()); rod(g, 0.03, 0.03, 0.12, 1.27, 0, 0, metal()); }
+  if (id === 'downcomer') {
+    // Foam-covered line, its bellows near the engines, and a flange at each end.
+    const r = 2.25 * INCH; rod(g, r + 0.022, r + 0.022, 3.75, 0.7, 0, 0, paint(0xe2c98f, 0, 0.75)); rod(g, r, r, 0.3, 0.05, 0, 0, metal());
+    for (let i = 0; i < 12; i++) add(g, new THREE.TorusGeometry(r + 0.004, 0.009, 10, 48).rotateY(Math.PI / 2), metal(), 0.38 + i * 0.024);
+    for (const x of [0.03, 4.46]) rod(g, r + 0.035, r + 0.035, 0.018, x, 0, 0, metal()); pipe(g, [[0.2, 0, 0.11], [2.3, 0, 0.11], [4.3, 0, 0.11]], 0.004, metal());
+  }
   if (id === 'loxFlange') add(g, flangeGeometry(FINISHED, 0.1), metal());
   if (id === 'interstage') { shell(2, 0, skin(2, '#262d34')); ring(0.01); ring(1.99); for (let i = 0; i < 24; i++) { const a = (i * Math.PI) / 12; for (const x of [0.05, 1.95]) add(g, new THREE.SphereGeometry(0.014, 8, 6), metal(), x, R * Math.cos(a), R * Math.sin(a)); } }
   if (id === 'computer') { box(g, 0.12, 0.16, 0.24, 0.06, 0.2, 0, paint(0x39434c, 0.7, 0.35)); box(g, 0.1, 0.012, 0.2, 0.06, 0.286, 0, paint(COLOR.green)); for (const z of [-0.06, 0, 0.06]) rod(g, 0.015, 0.015, 0.03, -0.02, 0.2, z, paint(COLOR.gold, 0.9, 0.3)); }
@@ -94,4 +100,4 @@ export class RocketModel {
   constructor() { for (const { id, at } of PARTS) { const g = this.parts[id] = build(id); g.position.x = at; g.visible = false; this.root.add(g); } }
   show(which: (id: PartId) => boolean): void { for (const { id } of PARTS) this.parts[id].visible = which(id); }
 }
-export const LOWER: PartId[] = ['s1Tank', 's1Engines', 'interstage'];
+export const LOWER: PartId[] = ['s1Tank', 'downcomer', 's1Engines', 'interstage'];

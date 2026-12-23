@@ -10,6 +10,7 @@ const PART_WORDS: [RegExp, PartId][] = [
   [/(second|2nd|two|2|upper).{0,8}engine|engine.{0,14}(stage (two|2)|second stage)/, 's2Engine'],
   [/(first|1st|one|1).{0,8}tank|booster tank|tank.{0,14}(stage (one|1)|first stage)/, 's1Tank'],
   [/(second|2nd|two|2|upper).{0,8}tank|tank.{0,14}(stage (two|2)|second stage)/, 's2Tank'],
+  [/down ?comer|feed ?line/, 'downcomer'], [/injector/, 'injector'], [/combustion chamber|\bchamber\b/, 'chamber'], [/engine design|design the engine/, 'design'],
   [/inter ?stage/, 'interstage'], [/computer|circuit|board|\bpcb\b/, 'computer'], [/satellite|payload/, 'payload'], [/fairing|nose/, 'fairing'],
 ];
 
