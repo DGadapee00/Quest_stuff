@@ -26,11 +26,11 @@ function good(): Lathe {
 test('a careful machinist turns a flange that passes every size', () => {
   const l = good(); assert.ok(!l.broken);
   const m = l.measure() as Record<string, number>;
-  for (const f of part('loxFlange').features) assert.ok(inTolerance(f, m[f.id]), `${f.id} ${m[f.id]}`);
+  for (const f of part('loxFlange').features.filter((q) => q.id !== 'holes')) assert.ok(inTolerance(f, m[f.id]), `${f.id} ${m[f.id]}`);
 });
 test('the raw blank fails', () => {
   const m = new Lathe().measure() as Record<string, number>;
-  assert.ok(part('loxFlange').features.filter((f) => f.id !== 'finish').every((f) => !inTolerance(f, m[f.id])));
+  assert.ok(part('loxFlange').features.filter((f) => f.id !== 'finish' && f.id !== 'holes').every((f) => !inTolerance(f, m[f.id])));
 });
 test('feeding too fast leaves chatter, and a light pass cleans it up', () => {
   const l = new Lathe(); l.running = true;

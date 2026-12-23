@@ -11,6 +11,8 @@ export type Target =
   | { kind: 'dial'; pivot: THREE.Object3D; turn: (radians: number, dt: number) => void }
   /** Moves without turning, like a load on a hoist. `move` gets the distance since it was grabbed. */
   | { kind: 'slide'; grab: () => void; move: (delta: THREE.Vector3) => void; drop: () => void }
+  /** Held in the hand and moved and turned every way. Two hands hold it steadier. With a mouse, `first` says what a plain drag does; Shift does the other. */
+  | { kind: 'free'; first: 'move' | 'turn'; grab: () => void; drop: () => void }
   /** Picked up and carried in the hand, pointing where the hand points. */
   | { kind: 'tool'; grab: () => void; drop: () => void };
 
@@ -19,7 +21,7 @@ const NEAR = 0.11; // meters: close enough to grab without pointing
 interface Hand {
   /** Where the hand is, or for a mouse, the camera. Its -z is where it points. */
   object: THREE.Object3D; mouse: boolean; source?: XRInputSource;
-  held?: { object: THREE.Object3D; target: Target; near: boolean; start: THREE.Vector3; angle: number; depth: number };
+  held?: { object: THREE.Object3D; target: Target; near: boolean; start: THREE.Vector3; angle: number; depth: number; /** The object, as seen from the hand or hands. */ grip?: THREE.Matrix4; at?: THREE.Vector3 };
   line?: THREE.Line; dot: THREE.Mesh;
 }
 
@@ -33,6 +35,7 @@ export class Interaction {
   private readonly mouse: Hand;
   private readonly pointer = new THREE.Vector2();
   private looking = false;
+  private shift = false;
   private readonly pulse = new Map<Hand, number>();
 
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly camera: THREE.Camera, private readonly rig: THREE.Object3D, scene: THREE.Scene) {
@@ -56,7 +59,7 @@ export class Interaction {
     const el = renderer.domElement;
     const aim = (e: PointerEvent) => { const r = el.getBoundingClientRect(); this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2); };
     el.addEventListener('pointerdown', (e) => { if (renderer.xr.isPresenting) return; el.setPointerCapture(e.pointerId); aim(e); this.looking = !this.grab(this.mouse); });
-    el.addEventListener('pointermove', (e) => { aim(e); if (this.looking) this.onLook(e.movementX, e.movementY); });
+    el.addEventListener('pointermove', (e) => { aim(e); this.shift = e.shiftKey; if (this.looking) this.onLook(e.movementX, e.movementY); });
     for (const s of ['pointerup', 'pointercancel'] as const) el.addEventListener(s, () => { this.looking = false; this.release(this.mouse); });
   }
 
@@ -127,13 +130,15 @@ export class Interaction {
     const hit = this.pick(h);
     if (!hit) return false;
     const { object, target } = hit;
-    if (this.hands.some((o) => o.held?.object === object)) return true;
+    const other = this.hands.find((o) => o.held?.object === object);
+    if (other && target.kind !== 'free') return true;
     if (target.kind === 'panel') { if (hit.uv && target.panel.press(hit.uv)) this.shake(h, 0.3, 20); return true; }
     this.shake(h, 0.35, 30);
     if (target.kind === 'button') { target.press(); return true; }
     h.held = { object, target, near: hit.near, start: hit.point.clone(), angle: 0, depth: hit.distance };
     if (target.kind === 'dial') h.held.angle = this.angle(h) ?? 0;
     if (target.kind === 'slide') target.grab();
+    if (target.kind === 'free') { if (!other) target.grab(); if (!h.held) return true; h.held.at = hit.point.clone(); this.regrip(object); }
     if (target.kind === 'tool') { target.grab(); if (!h.mouse) { h.object.add(object); object.position.set(0, 0, -0.03); object.quaternion.identity(); } }
     return true;
   }
@@ -141,7 +146,32 @@ export class Interaction {
     const held = h.held;
     if (!held) return;
     h.held = undefined;
+    if (held.target.kind === 'free') { if (this.hands.some((o) => o.held?.object === held.object)) this.regrip(held.object); else held.target.drop(); }
     if (held.target.kind === 'slide' || held.target.kind === 'tool') held.target.drop();
+  }
+
+  /** The frame an object is carried in: one hand, or the line between two. */
+  private frame(object: THREE.Object3D): THREE.Matrix4 {
+    const by = this.hands.filter((o) => o.held?.object === object), m = by.map((h) => { h.object.updateWorldMatrix(true, false); return h.object.matrixWorld; });
+    if (m.length < 2) return m[0].clone();
+    const [a, b] = m.map((q) => new THREE.Vector3().setFromMatrixPosition(q)), x = b.clone().sub(a).normalize(), up = new THREE.Vector3(0, 1, 0).transformDirection(m[0]).add(new THREE.Vector3(0, 1, 0).transformDirection(m[1])), z = x.clone().cross(up).normalize(), y = z.clone().cross(x);
+    return new THREE.Matrix4().makeBasis(x, y, z).setPosition(a.add(b).multiplyScalar(0.5));
+  }
+  private regrip(object: THREE.Object3D): void { object.updateWorldMatrix(true, false); const grip = this.frame(object).invert().multiply(object.matrixWorld); for (const h of this.hands) if (h.held?.object === object) h.held.grip = grip.clone(); }
+  private carry(object: THREE.Object3D, world: THREE.Matrix4): void { object.parent!.updateWorldMatrix(true, false); object.parent!.matrixWorld.clone().invert().multiply(world).decompose(object.position, object.quaternion, object.scale); }
+  /** Bring what the mouse is holding nearer, or push it away. False if it holds nothing like that. */
+  reach(wheel: number): boolean {
+    const held = this.mouse.held; if (held?.target.kind !== 'free') return false;
+    const eye = this.camera.getWorldPosition(new THREE.Vector3()), p = held.object.getWorldPosition(new THREE.Vector3()), k = Math.exp(wheel * 0.0008), w = held.object.matrixWorld.clone(); if (eye.distanceTo(p) * k > 0.25) { this.carry(held.object, w.setPosition(p.sub(eye).multiplyScalar(k).add(eye))); held.at!.sub(eye).multiplyScalar(k).add(eye); } return true;
+  }
+  /** Drag this far with the mouse, in the view's own sideways and up. */
+  private haul(h: Hand): void {
+    const held = h.held!, t = held.target as Extract<Target, { kind: 'free' }>, look = this.camera.getWorldDirection(new THREE.Vector3()), p = this.ray.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(look, held.at!), new THREE.Vector3()); if (!p) return;
+    const d = p.clone().sub(held.at!); held.at!.copy(p); if (!d.lengthSq()) return;
+    held.object.updateWorldMatrix(true, false); const w = held.object.matrixWorld.clone();
+    if ((t.first === 'move') !== this.shift) { this.carry(held.object, w.setPosition(new THREE.Vector3().setFromMatrixPosition(w).add(d))); return; }
+    // Like rolling a ball under the finger.
+    const c = new THREE.Vector3().setFromMatrixPosition(w), axis = look.clone().cross(d).negate(), turn = new THREE.Matrix4().makeRotationAxis(axis.clone().normalize(), Math.min(1, d.length() * 9)); this.carry(held.object, w.setPosition(0, 0, 0).premultiply(turn).setPosition(c));
   }
 
   private angle(h: Hand): number | undefined {
@@ -163,6 +193,13 @@ export class Interaction {
     const held = h.held!;
     const { target } = held;
     if (target.kind === 'hold') target.hold(dt);
+    if (target.kind === 'free') {
+      if (h.mouse) { this.aim(h); this.haul(h); return; }
+      if (this.hands.find((o) => o.held?.object === held.object) !== h) return; // the first hand carries, the second one steers through it
+      // Something picked up from across the bench comes to the hand.
+      const from = new THREE.Vector3().setFromMatrixPosition(held.grip!), far = from.length(); if (far > 0.3) held.grip!.setPosition(from.multiplyScalar(Math.max(0.3 / far, Math.exp(-6 * dt))));
+      this.carry(held.object, this.frame(held.object).multiply(held.grip!)); return;
+    }
     if (target.kind === 'dial') {
       const now = this.angle(h);
       if (now === undefined) return;

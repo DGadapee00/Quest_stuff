@@ -62,6 +62,26 @@ wrong.push(
   ['gnc', 'gyros', ['gyros', { kind: 'Fiber optic', count: 2 }], /no third/], ['gnc', 'mount', ['mount', { way: 'Toward the engines', fit: 'Tap it down', soft: 'Damped rubber mounts' }], /upside down/], ['gnc', 'still', null, /drifted/], ['gnc', 'notch', ['notch', { hz: 9 }], /ringing/], ['gnc', 'gains', ['gains', { kp: 0.2, kd: 1 }], /hold it up/], ['gnc', 'gains', ['gains', { kp: 0.6, kd: 1 }], /leaned/], ['gnc', 'gains', ['gains', { kp: 1.2, kd: 3 }], /noise/], ['gnc', 'units', ['units', { units: 'Whatever each team uses' }], /newtons/], ['gnc', 'word', ['word', { bits: '16 bits, reused from the old rocket' }], /16 bits/], ['gnc', 'stage', ['stage', { on: 'By the clock' }], /clock/], ['gnc', 'vote', ['vote', { how: 'Average them' }], /believed it/],
   ['fairing', 'skin', ['skin', { kind: 'Carbon and epoxy', plies: 1 }], /stiffness/], ['fairing', 'skin', ['skin', { kind: 'Carbon and epoxy', plies: 10 }], /weighed|stiffness/], ['fairing', 'core', ['core', { kind: 'Aluminum honeycomb, solid walls', mm: 25 }], /core cells/], ['fairing', 'glass', null, /corroded/], ['fairing', 'thaw', ['thaw', { hours: 2, out: 2 }], /never bonded/], ['fairing', 'bag', null, /never bonded/], ['fairing', 'cure', ['cure', { temp: 270, psi: 90, ramp: 4 }], /crushed/], ['fairing', 'cork', null, /180/], ['fairing', 'vents', ['vents', { count: 10, where: 'At the shoulder', flap: 'Filter' }], /shoulder/], ['fairing', 'quiet', null, /cracked its solar/], ['fairing', 'latch', ['latch', { kind: 'Pneumatic, one supply', push: 4 }], /gas supply/], ['fairing', 'open', null, /cable/],
 );
+const put = (...map: number[]): Hand => ({ cover: 1, pace: 0, steady: 1, turn: 0, map });
+wrong.push(
+  ['valves', 'stack', ['stack', {}, put(1, -2, -3, 4)], /upside down/], ['valves', 'stack', ['stack', {}, put(-1, -2, 3, 4)], /upside down/], ['valves', 'stack', ['stack', {}, put(-1, 2, -3, 4)], /back to front/],
+  ['pump', 'stack', ['stack', {}, put(1, 2, 3, 4, 5, 6)], /face away/], ['pump', 'stack', ['stack', {}, put(-1, 2, 3, -4, 5, 6)], /face away/], ['pump', 'stack', ['stack', {}, put(-1, 2, 4, 5, 6)], /skidded/], ['pump', 'stack', ['stack', {}, put(-1, 2, 3, 4, -5, 6)], /polished face/], ['pump', 'stack', ['stack', {}, put(6, -1, 2, 3, 4, 5)], /in pieces/],
+  ['fuelLine', 'bend', ['bend', { radius: 3, fill: 'Mandrel' }, { ...put(), turn: 90 }], /spring it into place/], ['fuelLine', 'bend', ['bend', { radius: 3, fill: 'Mandrel' }, { ...put(), turn: 110 }], /not 90/],
+);
+test('pieces that cannot physically go together stop the next step', () => {
+  const p = new Program(4), stack = (id: RecipeId, next: string, ...maps: number[][]) => { for (const m of maps) { p.step(id, 'stack', {}, put(...m)); assert.ok(RECIPES[id].ops.find((o) => o.id === next)!.blocked!(p.state.work[id]!.n), `${id} ${m}`); } };
+  p.step('valves', 'body', { metal: '347 stainless' }); p.step('valves', 'ball', { grit: 3 }, { cover: 1, pace: 0, steady: 1 }); p.step('valves', 'seal', { kind: 'Kel-F', squeeze: 0.009, spring: 'Spring behind the seal' });
+  stack('valves', 'build', [-1, -2, -3], [-1, -3, -2, 4], [4, -1, -2, -3]); p.step('valves', 'stack', {}, put(-1, -2, -3, 4)); assert.ok(!RECIPES.valves.ops.find((o) => o.id === 'build')!.blocked!(p.state.work.valves!.n));
+  for (const n of ORDER.filter((n) => FIRST.s2Engine!.includes(n) || n === 'design')) { if (n === 'valves') p.scrap(n); make(p, n); p.accept(n); }
+  stack('s2Engine', 'join', [1, 2, -3], [-1, 2, 3], [3, 2, 1], [1, 2]);
+});
+test('a bend can be crept up on: bend, measure, bend a little more', () => {
+  for (let seed = 1; seed < 12; seed++) {
+    const p = new Program(seed); p.step('fuelLine', 'tube', { metal: '321 stainless', wall: 0.05 });
+    const n = () => p.state.work.fuelLine!.n, pull = (turn: number) => p.step('fuelLine', 'bend', { radius: 3, fill: 'Mandrel' }, { ...put(), turn });
+    let lever = 88; for (let i = 0; i < 6 && Number(n().angle ?? 0) < 89.5; i++) { pull(lever); lever += 90 - Number(n().angle); } const got = Number(n().angle); assert.ok(Math.abs(got - 90) < 1, `${got}`); pull(40); assert.equal(n().angle, got);
+  }
+});
 for (const [id, step, swap, why] of wrong) test(`${id}: ${step} ${swap ? JSON.stringify(swap[1]) : 'skipped'}`, () => {
   const p = new Program(4);
   for (const n of [...(FIRST[id] ?? [])]) { assert.equal(make(p, n), null); p.accept(n); }
@@ -72,7 +92,8 @@ for (const [id, step, swap, why] of wrong) test(`${id}: ${step} ${swap ? JSON.st
   if (!INTO_ENGINE.includes(id)) { const f = fly(rocket(p).state); assert.ok(!f.ok); assert.ok(p.get(id).faults!.some((x) => x.head === f.cause)); }
 });
 
-const badStart: [string, Do | null, RegExp][] = [['timing', ['timing', { first: 'Oxygen', lead: 200, spark: 300 }], /Oxygen got in first/], ['timing', ['timing', { first: 'Fuel', lead: 600, spark: 300 }], /pooled/], ['purge', null, /drifted|bubble/], ['join', ['join', { seal: 'Soft O-ring in a step', order: 'Star pattern, three passes', torque: 200 }], /cannot live/], ['trim', ['trim', { dia: 0.24 }], /mixture ratio/], ['after', null, /Water from the last test/]];
+const badStart: [string, Do | null, RegExp][] = [['timing', ['timing', { first: 'Oxygen', lead: 200, spark: 300 }], /Oxygen got in first/], ['timing', ['timing', { first: 'Fuel', lead: 600, spark: 300 }], /pooled/], ['purge', null, /drifted|bubble/], ['join', ['join', { seal: 'Soft O-ring in a step', order: 'Star pattern, three passes', torque: 200 }], /cannot live/], ['trim', ['trim', { dia: 0.24 }], /mixture ratio/], ['after', null, /Water from the last test/],
+  ['stack', ['stack', {}, put(1, 3)], /no seal ring/], ['stack', ['stack', {}, { ...put(1, 2, 3), turn: 45 }], /3 bolt holes/]];
 for (const [step, swap, why] of badStart) test(`hot fire: ${step} ${swap ? JSON.stringify(swap[1]) : 'skipped'} wrecks the engine and the parts in it`, () => {
   const p = new Program(4); for (const n of ORDER.filter((n) => FIRST.s2Engine!.includes(n) || n === 'design')) { make(p, n); p.accept(n); }
   assert.match(make(p, 's2Engine', { [step]: swap }) ?? 'survived', why);

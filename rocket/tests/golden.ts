@@ -31,11 +31,11 @@ export const GOLDEN: Record<RecipeId, Do[]> = {
   ],
   pump: [
     ['shaft', { metal: 'Inconel 718', dia: 26 }], ['impeller', CAST], ['dye', { views: 8 }], ['wheel', { metal: 'Inconel 718', tip: 0.005, root: 0.03 }], ['spin', { rpm: 55000, state: 'All drilled first' }], ['balance', {}, 'best'], ['balance', {}, 'best'], ['shrink', { fit: 0.0025, heat: 340 }], ['bearing', { cage: 'Glass and Teflon', balls: 'Grade 10', preload: 100, wash: 'Oxygen-grade solvent, then dry nitrogen' }],
-    ['lap', { grit: 15 }], ['lap', { grit: 5 }], ['lap', { grit: 5 }], ['lap', { grit: 5 }], ['lap', { grit: 5 }], ['flat'], ['seal', { how: 'Two seals, helium fed between, drained both sides', back: 'Holes to its back face' }], ['liner', { metal: 'Kel-F plastic', clear: 0.008 }], ['close', {}, STAR], ['lock', { how: 'Bent tabs, new' }], ['feel'],
+    ['lap', { grit: 15 }], ['lap', { grit: 5 }], ['lap', { grit: 5 }], ['lap', { grit: 5 }], ['lap', { grit: 5 }], ['flat'], ['seal', { how: 'Two seals, helium fed between, drained both sides', back: 'Holes to its back face' }], ['stack'], ['liner', { metal: 'Kel-F plastic', clear: 0.008 }], ['close', {}, STAR], ['lock', { how: 'Bent tabs, new' }], ['feel'],
     ['leak', { gas: 'Helium', how: 'Helium mass spectrometer', psi: 1300, min: 5 }], ['cold', { chill: 15, rpm: 45000, secs: 30 }], ...clean,
   ],
   valves: [
-    ['body', { metal: '347 stainless' }], ['ball', { grit: 10 }], ['ball', { grit: 5 }], ['ball', { grit: 5 }], ['vent', { where: 'To the tank side when shut' }], ['burrs', { look: '10x microscope' }], ['seal', { kind: 'Kel-F', squeeze: 0.009, spring: 'Spring behind the seal' }], ['lube', { with: 'Oxygen-safe fluorinated grease' }], ['build', { fail: 'Pushes it shut', push: 'Guide sleeve over the port edges' }], ['cycle', { times: 50 }],
+    ['body', { metal: '347 stainless' }], ['ball', { grit: 10 }], ['ball', { grit: 5 }], ['ball', { grit: 5 }], ['vent', { where: 'To the tank side when shut' }], ['burrs', { look: '10x microscope' }], ['seal', { kind: 'Kel-F', squeeze: 0.009, spring: 'Spring behind the seal' }], ['lube', { with: 'Oxygen-safe fluorinated grease' }], ['stack'], ['build', { fail: 'Pushes it shut', push: 'Guide sleeve over the port edges' }], ['cycle', { times: 50 }],
     ['time', { open: 0.022, close: 0.03 }], ['time', (s) => ({ open: near(0.022 * (Number(s.time.match(/in (\d+) ms/)![1]) / 150) ** (1 / 0.9), 0.002), close: 0.03 })], ['switch', { how: 'The ball stem' }], ['warm', { psi: 500 }], ['cold', { psi: 500, soak: 30 }], ['surge'], ...clean,
   ],
   gasgen: [
@@ -62,7 +62,7 @@ export const GOLDEN: Record<RecipeId, Do[]> = {
     ['proof', { fluid: 'De-ionized water', psi: 1920 }], ['dry', { temp: 200, hours: 6 }], ['leak', { gas: 'Helium', how: 'Helium mass spectrometer', psi: 1440, min: 5 }], ...clean.filter(([o]) => !['count', 'light'].includes(o)),
   ],
   s2Engine: [
-    ['join', { seal: 'Metal seal in a groove', order: 'Star pattern, three passes', torque: 200 }], ['leak', { gas: 'Nitrogen', how: 'Submerge in water', psi: 950, min: 5 }], ['gimbal', { shim: 0 }], ['gimbal', (s) => ({ shim: Math.round(read(s.gimbal) / 12 / 0.005) * 0.005 })], ['cold'],
+    ['stack'], ['join', { seal: 'Metal seal in a groove', order: 'Star pattern, three passes', torque: 200 }], ['leak', { gas: 'Nitrogen', how: 'Submerge in water', psi: 950, min: 5 }], ['gimbal', { shim: 0 }], ['gimbal', (s) => ({ shim: Math.round(read(s.gimbal) / 12 / 0.005) * 0.005 })], ['cold'],
     ['trim', (s) => ({ dia: Math.round(500 * 0.3 * (read(s.cold) / 3.4) ** (1 / 1.6)) / 500 })], ['cold'], ['timing', { first: 'Fuel', lead: 200, spark: 300 }], ['purge', { gas: 'Dry nitrogen', chill: 10 }], ['fire', { secs: 5 }], ['after', { min: 30 }], ['fire', { secs: 80 }], ['look'], ['after', { min: 30 }], ['bag', { how: 'Clean bags, purged with nitrogen' }],
   ],
   tvc: [

@@ -1,17 +1,20 @@
-import { bagOp, dial, fault, leakOp, num, pick, yes, type Notes, type Recipe } from './process';
+import { bagOp, dial, fault, inOrder, leakOp, num, pick, upright, yes, type Notes, type Recipe } from './process';
 
 /** Putting the engine together, setting it, and finding out. */
 const joined = (n: Notes) => !yes(n, 'joined') && 'The injector and chamber are still two pieces.';
-const leaks = (n: Notes) => n.seal !== 'Metal seal in a groove' || !yes(n, 'even');
+const leaks = (n: Notes) => n.seal !== 'Metal seal in a groove' || !yes(n, 'even') || yes(n, 'ringless');
 /** The mixture it really runs at. Bigger fuel orifice, more fuel, lower ratio. */
 export const mixture = (n: Notes): number => num(n, 'raw', 3.6) * (num(n, 'trim', 0.3) === 0 ? 1 : (0.3 / num(n, 'trim', 0.3)) ** 1.6);
 const HOLD = 60;
 
 export const engine: Recipe = {
   id: 's2Engine', title: 'Engine build and test',
-  drawing: ['EN-500 rev A. Engine assembly', 'Fits the injector, chamber, pump, valve and gas generator you made', 'Mixture ratio on the test stand: 3.40 ±0.10', 'Flange bolts: 200 in·lbf, evenly', 'No leaks at 950 psi', 'Start: fuel arrives first. 100 to 300 ms', 'Oxygen side purged with dry nitrogen', 'Prove it: a full burn of 60 s or more', 'Then look inside before you sign'],
+  drawing: ['EN-500 rev A. Engine assembly', 'Fits the injector, chamber, pump, valve and gas generator you made', 'Mixture ratio on the test stand: 3.40 ±0.10', 'Injector and chamber: red mark to red mark', 'Flange bolts: 200 in·lbf, evenly', 'No leaks at 950 psi', 'Start: fuel arrives first. 100 to 300 ms', 'Oxygen side purged with dry nitrogen', 'Prove it: a full burn of 60 s or more', 'Then look inside before you sign'],
   ops: [
-    { id: 'join', name: 'Join injector and chamber', group: 'Build', knobs: [pick('seal', 'Seal', 'Soft O-ring in a step', 'Flat gasket', 'Metal seal in a groove'), pick('order', 'Bolts', 'One after another, round the circle', 'Star pattern, three passes'), dial('torque', 'Torque', 'in·lbf', 50, 350, 10)], run: (n, k) => { n.seal = String(k.seal); n.even = k.order === 'Star pattern, three passes' && Math.abs(Number(k.torque) - 200) <= 30; n.joined = true; return `24 bolts at ${k.torque} in·lbf. The flanges are closed.`; }, tip: 'the seal sees flame on one side and freezing oxygen on the other. The flange has to come down flat.' },
+    { id: 'stack', name: 'Set injector on chamber', group: 'Build', hand: 'stack', knobs: [], blocked: (n) => yes(n, 'joined') && 'They are bolted together.',
+      pieces: [{ name: 'Chamber', shape: 'chamber', tall: 0.13 }, { name: 'Seal ring', shape: 'cring', tall: 0.004 }, { name: 'Injector', shape: 'injector', tall: 0.04, marked: true }],
+      run: (n, _k, h) => { const m = h.map ?? [1, 2, 3], holes = Math.round((h.turn ?? 0) / 15); n.set = false; if (!inOrder(m, 1, 3) || !upright(m, 1) || !upright(m, 3)) return 'It will not go together that way.'; n.set = true; n.ringless = !inOrder(m, 1, 2, 3); n.clock = holes; return `The injector is sitting on the chamber.${yes(n, 'ringless') ? ' The seal ring is not between them.' : ''}`; }, tip: 'the holes line up in 24 ways. One of them is right. Look for the red marks.' },
+    { id: 'join', name: 'Join injector and chamber', group: 'Build', blocked: (n) => !yes(n, 'set') && 'The injector is not on the chamber.', knobs: [pick('seal', 'Seal', 'Soft O-ring in a step', 'Flat gasket', 'Metal seal in a groove'), pick('order', 'Bolts', 'One after another, round the circle', 'Star pattern, three passes'), dial('torque', 'Torque', 'in·lbf', 50, 350, 10)], run: (n, k) => { n.seal = String(k.seal); n.even = k.order === 'Star pattern, three passes' && Math.abs(Number(k.torque) - 200) <= 30; n.joined = true; return `24 bolts at ${k.torque} in·lbf. The flanges are closed.`; }, tip: 'the seal sees flame on one side and freezing oxygen on the other. The flange has to come down flat.' },
     { id: 'leak', ...((({ id: _id, ...rest }) => rest)(leakOp('Build', 950, leaks))) },
     { id: 'gimbal', name: 'Line up the thrust', group: 'Build', blocked: joined, knobs: [dial('shim', 'Shim', 'in', 0, 0.1, 0.005, 3)], run: (n, k, _h, c) => { n.lean = Math.abs(0.02 + 0.06 * c.luck(8) - Number(k.shim)) * 12; return `The laser says the thrust line is ${num(n, 'lean').toFixed(2)}° off.`; }, tip: 'try a shim, read the laser, try again.' },
     { id: 'cold', name: 'Cold flow the valves', group: 'Set', blocked: joined, knobs: [], run: (n, _k, _h, c) => { n.raw = 3.3 + 0.6 * c.luck(9); n.wetFlow = true; return `Mixture ratio as built: ${mixture(n).toFixed(2)}.`; }, tip: 'no two sets of plumbing flow the same. Find out where this one sits.' },
@@ -37,7 +40,8 @@ export const engine: Recipe = {
 function engineFaults(n: Notes): ReturnType<Recipe['faults']> {
   const f = fault('s2Engine'), mr = mixture(n);
   return [
-    ...f(leaks(n), 'Join injector and chamber', 'ignition', 'Hot gas cut through the injector joint', n.seal === 'Metal seal in a groove' ? 'The flange was pulled down unevenly, so the seal was loose on one side.' : 'That seal cannot live there. It froze, shrank and let the flame past.', 5),
+    ...f(leaks(n), 'Join injector and chamber', 'ignition', 'Hot gas cut through the injector joint', n.seal === 'Metal seal in a groove' ? yes(n, 'ringless') ? 'There was no seal ring in it.' : 'The flange was pulled down unevenly, so the seal was loose on one side.' : 'That seal cannot live there. It froze, shrank and let the flame past.', 5),
+    ...f(num(n, 'clock') !== 0, 'Set injector on chamber', 'climb', 'The chamber wall burned through', `The injector sat ${Math.abs(num(n, 'clock'))} bolt hole${Math.abs(num(n, 'clock')) === 1 ? '' : 's'} round from its mark. The film holes missed the spots they were drilled to protect.`, 52),
     ...f(n.first !== 'Fuel' || num(n, 'lead') < 100, 'Set the start', 'ignition', 'The engine burned itself at start', 'Oxygen got in first. For a moment it was burning the copper.', 0.3),
     ...f(n.first === 'Fuel' && (num(n, 'lead') > 300 || num(n, 'spark') < 100), 'Set the start', 'ignition', 'Hard start', 'Fuel pooled in the chamber before it lit, and it all went at once.', 0.2),
     ...f(n.purge !== 'Dry nitrogen', 'Purge and chill', 'ignition', 'The injector popped at start', n.purge === 'Shop air' ? 'Shop air carried water and oil into the oxygen side. It froze in the holes.' : 'Methane had drifted up into the oxygen side.', 0.4),

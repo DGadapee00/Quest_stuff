@@ -5,6 +5,7 @@ import { YOU } from '../sim/program';
 import { INK, Panel } from '../vr/panel';
 import { COLOR, add, bake, box, darkMetal, metal, paint, pipe, rod, turned, type Shop } from './kit';
 import { INCH, flangeGeometry } from './rocket';
+import { detail } from './surface';
 
 const AT = new THREE.Vector3(-7, 0, 6);
 const SPINDLE = new THREE.Vector3(0, 1.18, 0);
@@ -52,7 +53,7 @@ export class LatheStation {
     turned(this.chuck, [[0.0001, 0], [0.06, 0], [0.074, 0.004], [0.075, 0.03], [0.072, 0.034], [0.075, 0.038], [0.075, 0.095], [0.05, 0.1]], metal(), 0.085, 0, 0, 60).rotation.z = -Math.PI / 2; rod(this.chuck, 0.0188, 0.0188, 0.17, -0.07, 0, 0, darkMetal());
     for (let i = 0; i < 3; i++) { const jaw = box(this.chuck, 0.03, 0.03, 0.02, 0.08, 0.045 * Math.cos(i * 2.094), 0.045 * Math.sin(i * 2.094), paint(COLOR.dark)); jaw.rotation.x = -i * 2.094; }
     bake(this.chuck);
-    this.work = add(g, new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0xdadfe3, metalness: 0.95, roughness: 0.22, side: THREE.DoubleSide }), 0, SPINDLE.y, 0);
+    this.work = add(g, new THREE.BufferGeometry(), detail(new THREE.MeshStandardMaterial({ color: 0xdadfe3, metalness: 0.95, roughness: 0.22, side: THREE.DoubleSide }), 'brushed'), 0, SPINDLE.y, 0);
     // The insert's working corner is at each tool's origin.
     const tip = paint(COLOR.gold, 0.4, 0.4);
     box(this.turnTool, 0.05 * INCH, 0.012, 0.012, 0.025 * INCH, 0, 0.006, tip); box(this.turnTool, 0.016, 0.016, 0.12, 0.008, -0.002, 0.07, paint(COLOR.dark)); box(this.turnTool, 0.07, 0.05, 0.07, 0.01, -0.025, 0.14, metal());
@@ -92,14 +93,15 @@ export class LatheStation {
   }
   private canCut(): boolean {
     const p = this.shop.program.get('loxFlange');
+    if (this.shop.program.state.turned) return false;
     return p.status === 'todo' || p.status === 'rework' || (p.status === 'making' && p.maker === YOU);
   }
   private begin(step: number): void { this.step = step; this.power = false; this.lathe.go(STEPS[step].preset); }
   private fresh(): void { this.shop.program.release('loxFlange'); this.lathe.reset(); this.begin(0); }
   private handIn(): void {
-    const { program, news, sound } = this.shop;
-    this.lathe.running = false; this.power = false;
-    if (program.submit('loxFlange', { ...this.lathe.measure() })) { sound.beep(880); news('Flange handed in. Inspect it on the board.'); this.lathe.reset(); this.begin(0); }
+    const { program, news, sound, travel } = this.shop;
+    this.lathe.running = false; this.power = false; if (!program.claim('loxFlange')) return;
+    program.state.turned = { ...this.lathe.measure() }; sound.beep(880); news('Off the lathe. Now it needs six bolt holes.'); this.lathe.reset(); this.begin(0); travel('mill');
   }
 
   private spray(): void {
@@ -144,9 +146,9 @@ export class LatheStation {
   private draw(): void {
     const l = this.lathe, free = this.canCut(), now = l.measure() as Record<string, number>, spec = part('loxFlange'), p = this.shop.program.get('loxFlange');
     const load = l.load / LOAD.chatter, bar = Math.round(Math.min(2.5, load) * 40);
-    this.panel.draw([l.x.toFixed(3), l.z.toFixed(3), l.version, l.running, l.broken, this.step, this.power, bar, p.status, p.maker].join(), (s) => {
+    this.panel.draw([l.x.toFixed(3), l.z.toFixed(3), l.version, l.running, l.broken, this.step, this.power, bar, !!this.shop.program.state.turned, p.status, p.maker].join(), (s) => {
       s.text('Oxygen line flange', 30, 42, 36, INK.text, 440, 'left', true);
-      if (!free) { s.text(p.status === 'making' ? `${p.maker} is making this one.` : 'The flange is made. Follow it on the board.', 30, 100, 28, INK.dim); return; }
+      if (!free) { s.text(this.shop.program.state.turned ? 'It is on the mill, waiting for its holes.' : p.status === 'making' ? `${p.maker} is making this one.` : 'The flange is made. Follow it on the board.', 30, 100, 28, INK.dim); return; }
       s.button(l.running ? 'Stop spindle' : 'Start spindle', 510, 16, 220, 60, () => { l.running = !l.running; this.power = false; }, l.running);
       s.button(this.power ? 'Stop feed' : 'Power feed', 745, 16, 225, 60, l.running && this.step !== 2 ? () => { this.power = !this.power; } : null, this.power);
       s.box(30, 95, 455, 120, '#0b1218');
@@ -163,7 +165,7 @@ export class LatheStation {
       const finish = spec.features.find((f) => f.id === 'finish')!;
       s.text(`Surface finish ${now.finish.toFixed(0)} µin (${limits(finish)})`, 30, 592, 25, inTolerance(finish, now.finish) ? INK.dim : INK.bad);
       s.text('Left wheel moves Z. Right wheel moves X.', 30, 628, 25, INK.dim);
-      s.button('New blank', 560, 580, 190, 64, () => this.fresh()); s.button('Hand it in', 770, 580, 200, 64, l.touched ? () => this.handIn() : null);
+      s.button('New blank', 560, 580, 190, 64, () => this.fresh()); s.button('To the mill', 770, 580, 200, 64, l.touched ? () => this.handIn() : null);
     });
   }
 }

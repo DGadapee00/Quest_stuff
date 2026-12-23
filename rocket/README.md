@@ -16,9 +16,11 @@ VR needs HTTPS or `localhost`. With the headset plugged in and developer mode on
 
 Trigger or grip grabs, presses and turns. Left stick walks, right stick turns.
 
+The part on the workshop bench, and the loose pieces of the valve, pump and engine, can be picked up and turned any way, with one hand or two. With a mouse: drag, Shift-drag, and the wheel to bring it nearer.
+
 ## The loop
 
-1. **Make parts.** Turn the oxygen flange on the lathe, solder the flight computer, or tell a robot to do it. "Ada, go work on the structures" works typed, on the board, or spoken where the browser can listen.
+1. **Make parts.** Turn the oxygen flange on the lathe, then find its middle and drill its six bolt holes on the mill. Solder the flight computer, or tell a robot to do it. "Ada, go work on the structures" works typed, on the board, or spoken where the browser can listen.
 2. **Learn the hard parts.** Sixteen systems are done step by step in the workshop: tanks, oxygen and methane lines, helium pressurization, engine design, injector, chamber, turbopump, main valve, gas generator, engine build, engine steering, interstage, power and wiring, guidance and control, and the fairing. That is 280 steps. There is a drawing, a blank work record and a library, and no checklist. Do steps in any order, or skip them. The game never says a step was wrong: tests can mislead you, and a missed step shows up later in a test, on the pad or in flight, traced back to where it happened. "Ask Ada" gives one hint. Once you hand a part in, the robots copy how you made it, mistakes included.
    The **test lab** breaks samples of twelve materials cold, hot, welded, in salt water and in liquid oxygen, before you choose one.
 3. **Inspect.** Robots miss a size about one time in ten. Accept the part, send it back, or accept it anyway and take the risk.
@@ -54,6 +56,8 @@ In the workshop, the library marks each page as NASA or as our own shop numbers.
 | Separation and venting | SP-8056 (19710019510), SP-8060 (19710018690) |
 | Loading and countdown | Saturn V flight manual SA-503 (19750063889) |
 
+The mill's drill feeds, the tube bender's spring-back, and which way round the valve, pump and injector pieces go are our own shop design, not from a NASA drawing.
+
 Weld heat, spring-back, bellows travel, plating limits, start timing, how long each fault takes to show, and the gas properties behind the engine design are our estimates. So are all prices, the lab's numbers (round, handbook-style), and most of engine steering, wiring, guidance and composite work, which come from common practice and not from a NASA document. The cooling sums use textbook formulas (Bartz and Dittus-Boelter) and are good to maybe 15 percent. This is a game to learn from, not a work instruction.
 
 ## Where things are
@@ -64,7 +68,7 @@ Weld heat, spring-back, bellows travel, plating limits, start timing, how long e
 | `src/sim/shop/` | Step-by-step work. One file per part lists its steps, settings and hidden faults. `library.ts` holds the reference pages. |
 | `src/sim/space/` | Missions, the path to the Moon and the landing. |
 | `src/vr/` | Hands, mouse and in-world screens. |
-| `src/world/` | The hangar, the stations, the pad. Each station draws one piece of `sim`. |
+| `src/world/` | The hangar, the stations, the pad. Each station draws one piece of `sim`. `surface.ts` adds the fine scratches and brush marks. |
 
 ## Pictures
 
@@ -72,4 +76,4 @@ The Earth, cloud and Moon maps in `public/space/` are NASA imagery in the public
 
 ## Next
 
-- Try it on a real Quest: comfort, reach, text size, frame rate, hand tracking. None of that is checked yet.
+- Try it on a real Quest: comfort, reach, text size, frame rate, hand tracking. None of that is checked yet. If it runs slowly, the game turns off shadows and fine surface detail by itself.

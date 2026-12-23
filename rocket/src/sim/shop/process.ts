@@ -21,7 +21,9 @@ export const isChoice = (k: Knob): k is Choice => 'choices' in k;
  * in degrees. `map` is which socket each plug went in, or the order bolts were tightened.
  */
 export interface Hand { cover: number; pace: number; steady: number; turn?: number; map?: number[] }
-export type HandWork = 'weld' | 'sweep' | 'turn' | 'plug' | 'bolts';
+export type HandWork = 'weld' | 'sweep' | 'turn' | 'plug' | 'bolts' | 'bend' | 'stack';
+/** Something to pick up and put on the stand. `top` says what is different about its top side. */
+export interface Piece { name: string; shape: string; /** Meters. */ tall: number; /** It matters how far round it is turned. */ marked?: boolean }
 
 export interface Context { luck: (n: number) => number; inherited: Fault[] }
 export interface Result { saw: string; scrap?: string; /** Destroys the parts built into this one too. */ destroys?: boolean }
@@ -33,6 +35,8 @@ export interface Op {
   gauge?: (k: Settings, pace: number) => [label: string, reading: string];
   /** For `plug`: what gets plugged into what. */
   ends?: (n: Notes, luck: (n: number) => number) => { plugs: string[]; sockets: string[] };
+  /** For `stack`: what lies on the table. */
+  pieces?: Piece[];
   /** Physical impossibility only, like welding a tube that is not there. Never "you should do X first". */
   blocked?: (n: Notes) => string | false;
   run: (n: Notes, k: Settings, hand: Hand, c: Context) => string | Result;
@@ -94,6 +98,9 @@ export function crossed(order: number[] = []): boolean {
   if (order.length < 16 || new Set(order).size !== 8) return false;
   return order.every((b, i) => { if (!i || i % 8 === 0) return true; const d = Math.abs(b - order[i - 1]); return Math.min(d, 8 - d) >= 3 || (i % 2 === 0 && Math.min(d, 8 - d) >= 1); });
 }
+/** What went on the stand, from the bottom up: piece number from 1, below zero if it is upside down. */
+export const upright = (map: number[], piece: number): boolean => map.includes(piece);
+export const inOrder = (map: number[], ...pieces: number[]): boolean => { const at = pieces.map((p) => map.findIndex((m) => Math.abs(m) === p)); return at.every((a, i) => a >= 0 && (!i || a > at[i - 1])); };
 /** Weld heat from the current and how fast the torch really moved. */
 export const heat = (amps: number, hand: Hand): number => amps / Math.max(0.5, hand.pace);
 export const beadLook = (h: number, low: number, high: number, o2: number): string => `${h < low ? 'A narrow, ropy bead' : h > high ? 'A wide, sunken bead' : 'An even bead'}, ${o2 > 500 ? 'gray and crusted at the edges' : o2 > 50 ? 'straw to blue in color' : 'bright silver'}.`;

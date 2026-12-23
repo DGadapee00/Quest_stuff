@@ -4,17 +4,18 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Program } from '../sim/program';
 import type { Interaction } from '../vr/interaction';
 import type { Sound } from './sound';
+import { detail } from './surface';
 
 /** What every station is handed. */
 export interface Shop { scene: THREE.Scene; camera: THREE.Camera; program: Program; hands: Interaction; sound: Sound; news: (text: string, bad?: boolean) => void; travel: (place: Place) => void }
-export type Place = 'lathe' | 'bench' | 'joint' | 'process' | 'hangar' | 'pad' | 'space' | 'moon';
+export type Place = 'lathe' | 'bench' | 'joint' | 'process' | 'mill' | 'hangar' | 'pad' | 'space' | 'moon';
 
 export const COLOR = { white: 0xf4f2ec, dark: 0x262d34, steel: 0xc3cad0, orange: 0xf47b2a, blue: 0x2f6f9f, gold: 0xd9a441, green: 0x14653f, rubber: 0x15181b };
 const cache = new Map<string, THREE.MeshStandardMaterial>();
 export function paint(color: number, metal = 0, rough = 0.42): THREE.MeshStandardMaterial {
   const key = `${color}/${metal}/${rough}`;
   let m = cache.get(key);
-  if (!m) cache.set(key, m = new THREE.MeshStandardMaterial({ color, metalness: metal, roughness: rough }));
+  if (!m) cache.set(key, m = detail(new THREE.MeshStandardMaterial({ color, metalness: metal, roughness: rough })));
   return m;
 }
 export const metal = () => paint(COLOR.steel, 0.95, 0.26);

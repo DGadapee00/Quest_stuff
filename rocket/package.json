@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "test": "tsx --test tests/*.test.ts",
-    "smoke": "vite build && (node tests/smoke.mjs mouse & a=$!; node tests/smoke.mjs mission & c=$!; node tests/smoke.mjs headset & b=$!; wait $a && wait $b && wait $c)"
+    "smoke": "vite build && (node tests/smoke.mjs mouse & a=$!; node tests/smoke.mjs mission & c=$!; node tests/smoke.mjs headset & b=$!; node tests/smoke.mjs hands & d=$!; wait $a && wait $b && wait $c && wait $d)"
   },
   "dependencies": {
     "three": "^0.180.0"

@@ -46,7 +46,7 @@ function faults(s: ProgramState): Record<'maxq' | 'separation' | 'stage2' | 'fai
   const thin = (id: PartId) => over(id, 'wall') && s.parts[id].measured.wall < part(id).features[0].nominal;
   const show = (id: PartId, f: string) => { const spec = part(id).features.find((x) => x.id === f)!; return `${spec.label.toLowerCase()} ${(s.parts[id].measured[f] ?? 0).toFixed(spec.digits)} ${spec.unit}`; };
   const flange = s.parts.loxFlange.measured;
-  const leak = leakRate(flange.groove ?? 0, flange.finish ?? 999, s.bolts);
+  const leak = leakRate(flange.groove ?? 0, flange.finish ?? 999, s.bolts, flange.holes);
   const burst = (id: PartId): [string, string] | undefined => thin(id) || over(id, 'flaw') ? [`${part(id).name} burst`, show(id, thin(id) ? 'wall' : 'flaw')] : undefined;
   const engine = (id: PartId): [string, string] | undefined => over(id, 'throat') || over(id, 'mix') ? [`${part(id).name} burned through`, show(id, over(id, 'throat') ? 'throat' : 'mix')] : undefined;
   const joints = s.parts.computer.measured.joints ?? 0;

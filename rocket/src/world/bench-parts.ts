@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { num, yes, type Notes, type RecipeId } from '../sim/shop/process';
+import { detail } from './surface';
 import { COLOR, add, box, canvasTexture, darkMetal, metal, paint, pipe, rod } from './kit';
 
 /** The newer parts on the bench, drawn from what has been done to them. Same rules as process-models.ts. */
 type G = THREE.Object3D;
-const two = (m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial => { const c = m.clone(); c.side = THREE.DoubleSide; return c; };
+const two = (m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial => { const c = m.clone(); c.side = THREE.DoubleSide; return detail(c); };
 const alu = () => paint(0xd3d8dc, 0.9, 0.34), brass = () => paint(COLOR.gold, 0.9, 0.3), red = () => paint(0xc22a22, 0, 0.5), copper = () => paint(0xb06a3a, 0.9, 0.3), ink = () => paint(COLOR.dark, 0.2, 0.45);
 const ring = (g: G, r: number, t: number, x: number, m: THREE.Material, y = 0, z = 0, arc = Math.PI * 2, from = 0) => { const o = add(g, new THREE.TorusGeometry(r, t, 14, 72, arc).rotateZ(from).rotateY(Math.PI / 2), m, x, y, z); return o; };
 /** A tube with its front cut away, so you can see in. */

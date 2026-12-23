@@ -1,6 +1,6 @@
 import { paper } from './design';
 import { ENGINE, work } from './engine-math';
-import { bagOp, cleanOp, countOp, crossed, dial, dirt, dryOp, fault, leakOp, lightOp, num, pick, yes, type Notes, type Recipe } from './process';
+import { inOrder, upright, bagOp, cleanOp, countOp, crossed, dial, dirt, dryOp, fault, leakOp, lightOp, num, pick, yes, type Notes, type Recipe } from './process';
 
 /** One shaft: oxygen pump, methane pump, and the turbine that drives both. */
 export const RPM = 45000;
@@ -38,6 +38,9 @@ export const pump: Recipe = {
     { id: 'lap', name: 'Lap the seal faces', group: G.fit, hand: 'sweep', knobs: [dial('grit', 'Paste', 'micron', 1, 30, 1)], run: (n, k, h, c) => { const was = num(n, 'bands', 14 + 8 * c.luck(36)), floor = 0.4 + Number(k.grit) * 0.45; n.bands = Math.max(floor, was - (was - floor) * h.cover * Math.min(1, 0.25 + Number(k.grit) / 14)); return 'Wiped clean. It looks like a mirror.'; }, tip: 'coarse to get there, fine to finish. Everything looks like a mirror. Use the optical flat.' },
     { id: 'flat', name: 'Check with the optical flat', group: G.fit, knobs: [], run: (n, _k, _h, c) => `${num(n, 'bands', 14 + 8 * c.luck(36)).toFixed(1)} light bands across the face.`, tip: 'each band is about 12 millionths of an inch.' },
     { id: 'seal', name: 'Fit the shaft seals', group: G.fit, blocked: (n) => !n.shaft && 'There is no shaft yet.', knobs: [pick('how', 'Between oxygen and methane', 'One carbon seal', 'Two carbon seals', 'Two seals, helium fed between, drained both sides'), pick('back', 'Seal housing', 'Solid', 'Holes to its back face')], run: (n, k) => { n.seals = String(k.how); n.pops = k.back === 'Solid'; return 'The faces touch all the way round.'; }, tip: 'every seal leaks. The F-1 did not try to stop it. It decided where the leak would go. Read about the H-1 as well.' },
+    { id: 'stack', name: 'Stack the bearing cartridge', group: G.fit, hand: 'stack', blocked: (n) => (!n.cage && 'There are no bearings.') || (!n.seals && 'There are no seals.'), knobs: [],
+      pieces: [{ name: 'Front bearing', shape: 'bearing', tall: 0.02 }, { name: 'Spacer', shape: 'tube', tall: 0.045 }, { name: 'Preload spring', shape: 'wave', tall: 0.012 }, { name: 'Rear bearing', shape: 'bearing', tall: 0.02 }, { name: 'Carbon seal', shape: 'carbon', tall: 0.016 }, { name: 'Lock nut', shape: 'nut', tall: 0.018 }],
+      run: (n, _k, h) => { const m = h.map ?? [-1, 2, 3, 4, 5, 6], left = 6 - m.length; n.stacked = false; if (Math.abs(m.at(-1) ?? 0) !== 6) return 'The nut has to go on last, or nothing holds the rest.'; n.stacked = true; n.closed = false; n.paired = inOrder(m, 1, 2, 4) && !upright(m, 1) && upright(m, 4); n.sprung = m.some((p) => Math.abs(p) === 3) && inOrder(m, 1, 3, 4); n.faced = inOrder(m, 4, 5) && upright(m, 5); return left ? `The nut is tight. ${left} ${left === 1 ? 'piece is' : 'pieces are'} still on the table.` : 'The nut is tight and the table is empty.'; }, tip: 'the oxygen end goes at the bottom. Each bearing takes a push from one side only, and the maker marked which.' },
     { id: 'liner', name: 'Fit the wear rings', group: G.fit, knobs: [pick('metal', 'Oxygen side', 'Stainless steel', 'Aluminum', 'Kel-F plastic'), dial('clear', 'Clearance', 'in', 0.001, 0.03, 0.001, 3)], run: (n, k) => { n.ring = String(k.metal); n.clear = Number(k.clear); return `${Number(k.clear).toFixed(3)} in all round.`; }, tip: 'one day it will touch. Decide now what it touches.' },
     { id: 'close', name: 'Bolt the housing shut', group: G.build, hand: 'bolts', blocked: fitted, knobs: [], run: (n, _k, h) => { n.closed = true; n.even = crossed(h.map); return `${new Set(h.map ?? []).size} bolts pulled, ${Math.floor((h.map ?? []).length / 8)} full rounds.`; }, tip: 'across, not around. Twice over: once snug, once to torque.' },
     { id: 'lock', name: 'Lock the fasteners', group: G.build, blocked: closed, knobs: [pick('how', 'Inside the pump', 'Nothing, they are tight', 'Lockwire', 'Bent tabs, used before', 'Bent tabs, new')], run: (n, k) => { n.lock = String(k.how); return 'All of them checked twice.'; }, tip: 'NASA had a rule about lockwire inside a pump, and another about using a lock twice.' },
@@ -57,12 +60,15 @@ export const pump: Recipe = {
       }, tip: 'nitrogen is as cold as oxygen and cannot burn. Creep up on full speed. Do not stay long: NASA found it wears bearings and seals.' },
     dryOp(G.clean), cleanOp(G.clean), countOp(G.clean), lightOp(G.clean), bagOp(G.clean),
   ],
-  missing: (n) => rotor(n) || fitted(n) || (!n.cage && 'It has no bearings.') || (!n.seals && 'It has no shaft seals.') || (!n.ring && 'It has no wear rings.') || closed(n),
+  missing: (n) => rotor(n) || fitted(n) || (!n.cage && 'It has no bearings.') || (!n.seals && 'It has no shaft seals.') || (!n.ring && 'It has no wear rings.') || (!yes(n, 'stacked') && 'The bearing cartridge is in pieces.') || closed(n),
   measured: (n) => { const w = wanted(n); return { ox: (100 * rise(num(n, 'ox'), ENGINE.rhoLox) * (num(n, 'clear') > 0.012 ? 0.9 : 1)) / w.ox, fuel: (100 * rise(num(n, 'fuel'), FUEL)) / w.fuel, left: Math.hypot(num(n, 'ux', 90), num(n, 'uy', 0)) }; },
   faults: (n) => {
     const f = fault('pump'), m = pump.measured(n), crit = critical(n), dn = num(n, 'shaft') * RPM;
     return [
       ...f(n.impeller === 'Titanium' || n.shaftMetal === 'Titanium', n.impeller === 'Titanium' ? 'Cast the impellers' : 'Turn the shaft', 'ignition', 'The oxygen pump exploded', 'Titanium touched the housing in liquid oxygen. It burns there like a flare.', 0.7),
+      ...f(!yes(n, 'paired'), 'Stack the bearing cartridge', 'climb', 'The pump bearings came apart', 'The two bearings have to face away from each other. One was in the wrong way round and took the whole thrust on its thin side.', 12),
+      ...f(!yes(n, 'sprung'), 'Stack the bearing cartridge', 'climb', 'The pump bearings overheated', 'The preload spring was not between them. The balls skidded instead of rolling.', 26),
+      ...f(!yes(n, 'faced'), 'Stack the bearing cartridge', 'ignition', 'The oxygen pump exploded', 'The carbon seal was in the wrong place or upside down, so its polished face touched nothing. Methane reached the oxygen side.', 2),
       ...f(n.impeller === 'Bronze', 'Cast the impellers', 'ignition', 'The methane impeller burst', 'Bronze is too heavy and too weak for that tip speed.', 0.9),
       ...f(n.shaftMetal === '4340 steel', 'Turn the shaft', 'ignition', 'The pump shaft snapped', '4340 steel goes brittle in the cold.', 0.6),
       ...f(num(n, 'fillet') < 1.5 * BLADE - 0.01, 'Cast the impellers', 'climb', 'An impeller blade cracked off', `The radius at the blade root was ${num(n, 'fillet').toFixed(1)} mm. NASA recommends 1.5 times the blade thickness.`, 38),

@@ -1,11 +1,11 @@
-/** Plays the built game in a browser. `mouse` and `mission` use a flat screen, `headset` an emulated Quest 3 with two controllers. */
+/** Plays the built game in a browser. `mouse`, `hands` and `mission` use a flat screen, `headset` an emulated Quest 3 with two controllers. */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const which = process.argv[2]; if (!['mouse', 'mission', 'headset'].includes(which)) throw new Error('Say mouse, mission or headset');
+const which = process.argv[2]; if (!['mouse', 'hands', 'mission', 'headset'].includes(which)) throw new Error('Say mouse, hands, mission or headset');
 const shots = process.env.SHOTS; if (shots) mkdirSync(shots, { recursive: true });
 const server = await preview({ preview: { port: 0 }, logLevel: 'silent' });
 const url = `http://localhost:${server.httpServer.address().port}/`;
@@ -21,7 +21,7 @@ const open = async (emulate) => {
   }
   await page.goto(url); await page.waitForFunction(() => window.shop);
   // This checks what things do, not how they look, so draw cheaply. Machines without a graphics card need it.
-  await page.evaluate(() => { shop.renderer.setPixelRatio(0.4); shop.renderer.shadowMap.enabled = false; });
+  await page.evaluate((all) => { shop.renderer.setPixelRatio(0.4); if (all) shop.renderer.shadowMap.enabled = false; else shop.plain(); }, which === 'mission');
   return page;
 };
 const snap = async (page, name) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
@@ -29,6 +29,8 @@ const snap = async (page, name) => { if (shots) await page.screenshot({ path: `$
 const spot = (page, find) => page.evaluate((src) => { const o = new Function('shop', `return ${src}`)(window.shop), p = o.getWorldPosition(o.position.clone()).project(window.shop.camera); const r = document.querySelector('canvas').getBoundingClientRect(); return [r.x + (p.x + 1) / 2 * r.width, r.y + (1 - p.y) / 2 * r.height]; }, find);
 const skip = (page, seconds) => page.evaluate((s) => { for (let i = 0; i < s * 20; i++) window.shop.frame(0.05); }, seconds);
 
+/** Click the workshop screen, in its own pixels. */
+const presser = (page) => async (x, y) => { const at = await page.evaluate(([x, y]) => { const m = shop.process.console.mesh, p = m.localToWorld(m.position.clone().set((x / 1000 - 0.5) * 0.83, (0.5 - y / 860) * 0.83 * 0.86, 0)).project(shop.camera), r = document.querySelector('canvas').getBoundingClientRect(); return [r.x + (p.x + 1) / 2 * r.width, r.y + (1 - p.y) / 2 * r.height]; }, [x, y]); await page.mouse.click(...at); await page.waitForTimeout(120); };
 try {
   let page;
   if (which === 'mouse') {
@@ -57,9 +59,9 @@ try {
   await snap(page, '4-bench');
   assert.equal(await page.evaluate(() => shop.bench.board.state(3)), 'good');
 
+  const press = presser(page);
   // One weld on the downcomer, with the steps before it pressed on the real panel.
   await page.click('nav [data-place=process]'); await page.evaluate(() => shop.process.open('downcomer')); await page.waitForTimeout(200); await snap(page, '4b-workshop');
-  const press = async (x, y) => { const at = await page.evaluate(([x, y]) => { const m = shop.process.console.mesh, p = m.localToWorld(m.position.clone().set((x / 1000 - 0.5) * 0.83, (0.5 - y / 860) * 0.83 * 0.86, 0)).project(shop.camera), r = document.querySelector('canvas').getBoundingClientRect(); return [r.x + (p.x + 1) / 2 * r.width, r.y + (1 - p.y) / 2 * r.height]; }, [x, y]); await page.mouse.click(...at); await page.waitForTimeout(120); };
   await press(955, 273); await press(955, 273); await press(955, 273); await press(700, 659);
   assert.equal(await page.evaluate(() => shop.program.state.work.downcomer.n.tube), '321 stainless');
   await page.evaluate(() => { const p = shop.program; p.step('downcomer', 'roll', { dia: 4.5 }); p.step('downcomer', 'purge', { min: 15 }); shop.process.op.downcomer = 'seam'; shop.process.set['downcomer/seam'] = { amps: 45 }; }); await page.waitForTimeout(150);
@@ -131,6 +133,36 @@ try {
   await page.evaluate(() => shop.launch.revert()); assert.equal(await page.evaluate(() => shop.program.state.onPad), false);
   await page.waitForTimeout(2500); await page.reload(); await page.waitForFunction(() => window.shop);
   assert.ok(await page.evaluate(() => shop.program.complete()), 'the rocket was still there after a reload');
+  } else if (which === 'hands') {
+  page = await open(false); const press = presser(page); await page.evaluate(() => { shop.command('stop'); shop.program.state.books.cash = 1e6; });
+  // The mill: the lathe hands the flange over, a wheel moves the table, the lever feeds the quill.
+  await page.evaluate(() => { shop.process.trace = null; shop.lathe.handIn(); }); await page.waitForTimeout(200); assert.ok(await page.evaluate(() => !!shop.program.state.turned && !shop.program.state.parts.loxFlange.measured.od), 'the flange still needs its holes');
+  const crank = async (find, turns) => { const [x, y] = await spot(page, find); await page.mouse.move(x + 26, y); await page.mouse.down(); for (let i = 1; i <= 24 * Math.abs(turns); i++) { const a = i * 0.2618 * Math.sign(turns); await page.mouse.move(x + 26 * Math.cos(a), y + 26 * Math.sin(a)); } await page.mouse.up(); };
+  const x0 = await page.evaluate(() => shop.mill.mill.x); await crank('shop.mill.wheels.x.parent', 1); const slid = await page.evaluate((x) => shop.mill.mill.x - x, x0); assert.ok(slid > 0.17 && slid < 0.23, `one turn moved the table ${slid}`);
+  await crank('shop.mill.wheels.z.parent', 0.25); assert.ok(await page.evaluate(() => shop.mill.mill.z > 0.2), 'the lever lowers the quill'); await snap(page, '4h-mill');
+  await page.evaluate(() => { const m = shop.mill.mill, { middle: c } = m; Object.assign(m, { z: 0 }); for (let i = 0; i < 6; i++) m.holes.push({ x: c.x + 1.5 * Math.cos(i * Math.PI / 3), y: c.y + 1.5 * Math.sin(i * Math.PI / 3), deep: 0.6, spotted: true }); shop.mill.handIn(); });
+  assert.ok(await page.evaluate(() => shop.program.state.parts.loxFlange.measured.holes < 0.001 && !shop.program.state.turned), 'handed in from the mill'); await page.evaluate(() => { const f = shop.program.state.parts.loxFlange; f.status = 'todo'; f.maker = ''; f.measured = {}; });
+  // Picking things up: a plain drag turns the part, Shift moves it, and it goes back.
+  await page.evaluate(() => { shop.program.step('valves', 'body', { metal: '347 stainless' }); Object.assign(shop.program.state.work.valves.n, { ball: true, finish: 4, seal: 'Kel-F', squeeze: 0.009 }); shop.travel('process'); shop.process.open('valves'); }); await page.waitForTimeout(250);
+  const pose = () => page.evaluate(() => { const { position: p, quaternion: q } = shop.process.stage; return [p.x, p.y, q.w]; }), pull = async (from, dx, dy) => { await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(from[0] + dx, from[1] + dy, { steps: 8 }); await page.waitForTimeout(80); await page.mouse.up(); };
+  const rest = await pose(), hold = await spot(page, 'shop.process.stage'); await pull(hold, 60, 25); const spunRound = await pose(); assert.ok(Math.abs(spunRound[2]) < 0.99 && Math.abs(spunRound[0] - rest[0]) < 0.01, `turned ${spunRound}`);
+  await page.keyboard.down('Shift'); await pull(hold, 50, -40); await page.keyboard.up('Shift'); const carried = await pose(); assert.ok(carried[0] > rest[0] + 0.03 && carried[1] > rest[1] + 0.02 && Math.abs(carried[2] - spunRound[2]) < 1e-6, `moved ${carried}`); await snap(page, '4i-inspect');
+  await press(642, 824); assert.deepEqual((await pose()).map((v) => +v.toFixed(3)), rest.map((v) => +v.toFixed(3)), 'the button puts it back');
+  // Stack the valve: the bottom seal has to be turned over by hand first if it lies the wrong way.
+  await page.evaluate(() => { shop.process.op.valves = 'stack'; shop.process.begin(shop.process.chosen); }); await page.waitForTimeout(400);
+  for (let i = 0; i < 4; i++) {
+    const from = await spot(page, `shop.process.stand.loose[${i}].body`), to = await page.evaluate(() => { const g = shop.process.stand, p = g.root.localToWorld(g.at.clone().setY(1.2)).project(shop.camera), r = document.querySelector('canvas').getBoundingClientRect(); return [r.x + (p.x + 1) / 2 * r.width, r.y + (1 - p.y) / 2 * r.height]; });
+    await page.evaluate((i) => { const g = shop.process.stand, l = g.loose[i]; const put = g.put.bind(g); g.put = (q) => { if (q === l) l.body.position.set(g.at.x, 1.25, g.at.z); put(q); g.put = put; }; }, i); // the mouse moves in a flat plane, so finish the reach
+    await page.mouse.move(...from); await page.mouse.down(); await page.waitForTimeout(60); assert.ok(await page.evaluate((i) => shop.process.stand.loose[i].held, i), `picked up piece ${i}`); await page.mouse.move(...to, { steps: 6 }); await page.waitForTimeout(60); await page.mouse.up(); await page.waitForTimeout(350);
+  }
+  const stacked = await page.evaluate(() => shop.process.stand.map); assert.deepEqual(stacked.map(Math.abs), [1, 2, 3, 4], String(stacked)); await snap(page, '4j-stack');
+  await press(480, 656); assert.equal(await page.evaluate(() => shop.program.state.work.valves.n.stacked), true, await page.evaluate(() => JSON.stringify([shop.process.says, shop.process.trace?.op.id, shop.program.state.work.valves])));
+  // The bender's lever.
+  await page.evaluate(() => { shop.program.step('fuelLine', 'tube', { metal: '321 stainless', wall: 0.05 }); shop.process.open('fuelLine'); shop.process.op.fuelLine = 'bend'; shop.process.set['fuelLine/bend'] = { radius: 3, fill: 'Mandrel' }; shop.process.begin(shop.process.chosen); }); await page.waitForTimeout(250);
+  const [lx, ly] = await spot(page, 'shop.process.bender.root'); await page.mouse.move(lx + 90, ly); await page.mouse.down(); for (let i = 1; i <= 20; i++) await page.mouse.move(lx + 90 * Math.cos(i * 0.082), ly - 90 * Math.sin(i * 0.082)); await page.mouse.up(); await snap(page, '4k-bend');
+  const lever = await page.evaluate(() => shop.process.trace.turn); assert.ok(lever > 85 && lever < 103, `the lever read ${lever}`); await press(480, 656); assert.ok(await page.evaluate((l) => { const a = shop.program.state.work.fuelLine.n.angle; return a < l && a > l - 8; }, lever), 'it sprang back');
+  await page.evaluate(() => { shop.program.scrap('valves'); shop.program.scrap('fuelLine'); });
+
   } else if (which === 'mission') {
   page = await open(false);
   /** Click a spot on a screen in the world, in that screen's own pixels. */
@@ -142,7 +174,7 @@ try {
   await page.mouse.move(...mid); await page.waitForTimeout(80); await page.mouse.down(); for (let i = 1; i <= 8; i++) { await page.mouse.move(mid[0] + i * 12, mid[1]); await page.waitForTimeout(30); } await page.mouse.up(); assert.ok(await page.evaluate((y) => Math.abs(shop.space.yaw - y) > 0.1, turned), 'dragging turns the model');
   // A good plan, a good lander and a finished rocket.
   await page.evaluate(() => { const { program: p } = shop, d = p.state.deal; shop.command('stop'); Object.assign(d.plan, { fuel: 2400, size: 13, dv1: 3110, lead: 116.75, spare: 40 }); d.plan.fuel = 2500; Object.assign(d.gear, { altimeter: 'Both, compared', jump: 'Check it against the map', cap: 'Pulled, and signed for', gyros: 'Two, swap without stopping', valve: 'Two in line, shaken first', eyes: 'Laser scanner', touch: 'A leg feels a bump under 30 m', legs: 4, brake: 520, gate: 140, drop: 1.5 });
-    const nom = { wall: 2, flaw: 0.1, throat: 52, mix: 3.4, od: 4, hub: 1.75, thickness: 0.5, groove: 0.1, finish: 32, holes: 0.1, joints: 8, mass: 150, gap: 0.1, drift: 0 }; for (const [id, part] of Object.entries(p.state.parts)) { part.measured = { ...nom, ...(id === 's2Tank' ? { wall: 1.5 } : {}) }; part.status = 'installed'; } p.state.bolts.fill(100); });
+    const nom = { wall: 2, flaw: 0.1, throat: 52, mix: 3.4, od: 4, hub: 1.75, thickness: 0.5, groove: 0.1, finish: 32, holes: 0.1, joints: 8, mass: 150, gap: 0.1, drift: 0 }; for (const [id, part] of Object.entries(p.state.parts)) { part.measured = { ...nom, ...(id === 's2Tank' ? { wall: 1.5 } : id === 'loxFlange' ? { holes: 0.004 } : {}) }; part.status = 'installed'; } p.state.bolts.fill(100); });
   await page.waitForTimeout(300); await tap('console', 255, 813); assert.equal(await page.evaluate(() => shop.space.phase), 'fly'); await skip(page, 17); assert.equal(await page.evaluate(() => shop.space.phase), 'land'); await snap(page, 'm1-landing'); await skip(page, 150);
   assert.ok(await page.evaluate(() => shop.space.result?.ok), JSON.stringify(await page.evaluate(() => shop.space.result))); await snap(page, 'm2-rehearsed'); await page.evaluate(() => shop.space.settle());
   // For real: off the pad, after the ship, one nudge, down.
@@ -198,6 +230,19 @@ try {
     device.controllers.right.updateButtonValue('trigger', 0); await wait(100); return shop.program.state.work.downcomer.log.at(-1);
   });
   assert.equal(vrSeam.op, 'seam'); assert.match(vrSeam.saw, /^An even bead/, JSON.stringify(vrSeam)); await snap(page, '15-vr-weld');
+  // Hold a part in one hand, then two.
+  const vrHold = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), s = shop.process, { left, right } = device.controllers, V = s.stage.position, at = () => world(s.stage);
+    s.trace = null; s.back(); await wait(250); const seen = s.root.position.clone(); let start = null; s.stage.traverse((o) => { if (!start && o.isMesh) { o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox; start = world(o, (b.min.x + b.max.x) / 2, b.max.y, (b.min.z + b.max.z) / 2); start.y -= 0.004; } }); void seen; hand('right', start.clone().setZ(start.z + 0.25)); await wait(250); right.updateButtonValue('trigger', 1); await wait(250);
+    const first = at(); const up = start.clone().setZ(start.z + 0.25); up.y += 0.2; up.x += 0.1; hand('right', up); await wait(250); const moved = at().sub(first);
+    // Roll the wrist a quarter turn: the part rolls with it.
+    const before = s.stage.quaternion.clone(); right.quaternion.set(0, 0, Math.SQRT1_2, Math.SQRT1_2); await wait(250); const rolled = 2 * Math.acos(Math.min(1, Math.abs(before.dot(s.stage.quaternion)))) * 57.3; right.quaternion.set(0, 0, 0, 1); await wait(250);
+    // The second hand takes hold too, and swinging it round turns the part.
+    const p = up.clone(); p.x -= 0.3; const near = world(s.stage), l = start.clone().sub(first).add(near); l.x -= 0.1; hand('left', l); await wait(250); left.updateButtonValue('trigger', 1); await wait(250); const both = s.shop.hands.hands.filter((h) => h.held?.object === s.stage).length, q = s.stage.quaternion.clone(), jump = at().distanceTo(near); l.y += 0.15; hand('left', l); await wait(250); const steered = 2 * Math.acos(Math.min(1, Math.abs(q.dot(s.stage.quaternion)))) * 57.3;
+    left.updateButtonValue('trigger', 0); await wait(150); const still = at(); await wait(150); const drift = at().distanceTo(still); right.updateButtonValue('trigger', 0); await wait(150); void V;
+    return { x: moved.x, y: moved.y, rolled, both, jump, steered, drift };
+  });
+  assert.ok(Math.abs(vrHold.x - 0.1) < 0.02 && Math.abs(vrHold.y - 0.2) < 0.02, `carried ${JSON.stringify(vrHold)}`); assert.ok(vrHold.rolled > 80 && vrHold.rolled < 100, `rolled ${JSON.stringify(vrHold)}`); assert.equal(vrHold.both, 2, JSON.stringify(vrHold)); assert.ok(vrHold.jump < 0.03 && vrHold.steered > 15 && vrHold.drift < 0.01, JSON.stringify(vrHold)); await snap(page, '16-vr-hold');
   }
   assert.deepEqual(problems, []);
   console.log(`${which} play-through passed.`);

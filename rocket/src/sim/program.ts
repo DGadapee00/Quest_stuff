@@ -18,14 +18,14 @@ export interface PartState { id: PartId; status: Status; maker: string; measured
 export interface Lesson { measured: Record<string, number>; faults: Fault[]; carry: Record<string, number> }
 export interface Job { part: PartId; kind: 'make' | 'rework' | 'install'; t: number; total: number }
 export interface Robot { id: string; name: string; order: Order | null; job: Job | null }
-export interface ProgramState { seed: number; parts: Record<PartId, PartState>; robots: Robot[]; bolts: number[]; flights: number; onPad: boolean; work: Partial<Record<RecipeId, Article>>; taught: Partial<Record<RecipeId, Lesson>>; books: Books; /** What the test lab has found, newest last. */ lab: Reading[]; /** What this rocket is for. Nothing signed means the 150 kg satellite. */ deal: Deal | null; /** Missions flown and paid for. */ done: string[] }
+export interface ProgramState { seed: number; parts: Record<PartId, PartState>; robots: Robot[]; bolts: number[]; flights: number; onPad: boolean; work: Partial<Record<RecipeId, Article>>; taught: Partial<Record<RecipeId, Lesson>>; books: Books; /** What the test lab has found, newest last. */ lab: Reading[]; /** What this rocket is for. Nothing signed means the 150 kg satellite. */ deal: Deal | null; /** Sizes of a flange that is off the lathe and still needs its holes. */ turned: Record<string, number> | null; /** Missions flown and paid for. */ done: string[] }
 
 export const YOU = 'You';
 const INSTALL_SECONDS = 8;
 
 export function freshState(seed: number): ProgramState {
   return {
-    seed, bolts: Array(BOLTS).fill(0), flights: 0, onPad: false, work: {}, taught: {}, books: openBooks(), lab: [], deal: null, done: [],
+    seed, bolts: Array(BOLTS).fill(0), flights: 0, onPad: false, work: {}, taught: {}, books: openBooks(), lab: [], deal: null, done: [], turned: null,
     parts: Object.fromEntries(PARTS.map(({ id }) => [id, { id, status: 'todo', maker: '', measured: {}, waived: false, history: [] }])) as unknown as Record<PartId, PartState>,
     robots: ['Ada', 'Bolt', 'Kit'].map((name) => ({ id: name.toLowerCase(), name, order: null, job: null })),
   };
@@ -259,9 +259,9 @@ export function load(store: Storage | undefined): ProgramState | undefined {
   try {
     const s = JSON.parse(store?.getItem(KEY) ?? 'null') as ProgramState | null;
     if (!s || !Number.isFinite(s.seed) || !Array.isArray(s.robots) || !s.work || !s.taught || !Number.isFinite(s.books?.cash) || !Array.isArray(s.lab) || s.bolts?.length !== BOLTS || !PARTS.every((p) => s.parts?.[p.id]?.status)) return undefined;
-    s.deal ??= null; s.done ??= [];
+    s.deal ??= null; s.turned ??= null; const flange = s.parts.loxFlange.measured; if (flange.od !== undefined) flange.holes ??= 0; /* made before there was a mill */ if (s.parts.loxFlange.maker !== YOU || s.parts.loxFlange.status !== 'making') s.turned = null; s.done ??= [];
     // Chips and solder on the bench are not saved, so those start over. Step-by-step work is kept, mistakes included.
-    for (const p of Object.values(s.parts)) if (p.status === 'making' && p.maker === YOU && !s.work[p.id as RecipeId]) { p.status = 'todo'; p.maker = ''; }
+    for (const p of Object.values(s.parts)) if (p.status === 'making' && p.maker === YOU && !s.work[p.id as RecipeId] && !(p.id === 'loxFlange' && s.turned)) { p.status = 'todo'; p.maker = ''; }
     return s;
   } catch { return undefined; }
 }

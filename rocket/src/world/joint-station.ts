@@ -90,7 +90,7 @@ export class JointStation {
         if (kind === 'broken' || kind === 'tight') s.button('New bolt', 560, y, 174, 52, () => { state.bolts[i] = 0; this.leak = null; this.choose(i); }); else s.text(t.toFixed(0), 560, y + 27, 28, INK.text, 100);
       });
       s.button('Leak test', 26, 500, 220, 60, () => {
-        const m = program.get('loxFlange').measured; this.leak = leakRate(m.groove, m.finish, state.bolts);
+        const m = program.get('loxFlange').measured; this.leak = leakRate(m.groove, m.finish, state.bolts, m.holes);
         const ok = this.leak <= LEAK_LIMIT; sound.beep(ok ? 990 : 200, 0.2); news(ok ? 'The joint is tight.' : 'The joint leaks.', !ok);
       });
       if (this.leak !== null) { const ok = this.leak <= LEAK_LIMIT; s.text(`${this.leak.toExponential(1)} sccs of helium`, 270, 518, 26, ok ? INK.good : INK.bad, 460, 'left', true); s.text(`Limit ${LEAK_LIMIT.toExponential(0)}. ${ok ? 'It passes.' : 'Check the bolts and the groove.'}`, 270, 550, 23, INK.dim, 460); }

@@ -59,7 +59,7 @@ export const PARTS: PartSpec[] = [
     features: [tol('wall', 'Wall thickness', 'mm', 1.5, 0.08, 2), max('flaw', 'Worst weld flaw', 'mm', 0.64, 2)] },
   { id: 'loxFlange', name: 'Oxygen line flange', department: 'structures', hours: 16, price: 20, at: 12.9, length: 0.0254, needs: ['s2Tank'], byHand: true,
     // The same part as Flux's site/rocket flange, so its numbers can be checked there.
-    features: [tol('od', 'Outside diameter', 'in', 4, 0.01, 3), tol('hub', 'Hub diameter', 'in', 1.75, 0.005, 3), tol('thickness', 'Thickness', 'in', 0.5, 0.01, 3), tol('groove', 'Seal groove depth', 'in', 0.1, 0.003, 3), max('finish', 'Surface finish', 'µin', 63, 0)] },
+    features: [tol('od', 'Outside diameter', 'in', 4, 0.01, 3), tol('hub', 'Hub diameter', 'in', 1.75, 0.005, 3), tol('thickness', 'Thickness', 'in', 0.5, 0.01, 3), tol('groove', 'Seal groove depth', 'in', 0.1, 0.003, 3), max('finish', 'Surface finish', 'µin', 63, 0), max('holes', 'Worst bolt hole, off by', 'in', 0.01, 3)] },
   { id: 's2Engine', name: 'Stage 2 engine', department: 'engines', hours: 50, price: 400, at: 11.5, length: 1.4, needs: ['loxFlange'], byHand: true,
     features: [tol('throat', 'Throat diameter', 'mm', 52, 0.1, 2), tol('mix', 'Oxygen to fuel ratio', '', 3.4, 0.1, 2)] },
   { id: 'interstage', name: 'Interstage', department: 'structures', hours: 24, price: 350, at: 11, length: 2, needs: ['s1Tank', 's2Engine'], byHand: true,
