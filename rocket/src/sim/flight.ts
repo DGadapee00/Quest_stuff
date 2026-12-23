@@ -1,4 +1,5 @@
 import type { Go } from './countdown';
+import { mission, siteOf, spin, stack } from './space/missions';
 import { part, used, ROCKET, type PartId } from './catalog';
 import { LEAK_LIMIT, leakRate } from './joint';
 import type { ProgramState } from './program';
@@ -11,7 +12,7 @@ import type { When } from './shop/process';
 const MU = 3.986004418e14;
 const RE = 6.371e6;
 const G0 = 9.80665;
-const SPIN = 408; // m/s eastward from the turning Earth, at 28.5° latitude
+const EAST = 408; // m/s eastward from the turning Earth, at 28.5° latitude
 export const TARGET = 300e3;
 /** How far to tip over just after liftoff, in radians. More is a flatter climb. */
 const LEAN = 0.13;
@@ -35,7 +36,7 @@ export function stages(s: ProgramState): { s1: Stage; s2: Stage; payload: number
   return {
     s1: { dry: 950 + 420 * (value('s1Tank', 'wall') / 2 - 1), prop: 9400, ...engine('s1Engines', 325, 295, 230e3) },
     s2: { dry: 240 + 90 * (value('s2Tank', 'wall') / 1.5 - 1), prop: 2050, ...engine('s2Engine', 345, 100, 26e3) },
-    payload: value('payload', 'mass'), fairing: Math.min(45, value('fairing', 'mass')),
+    payload: s.deal && s.deal.id !== 'watcher' ? stack(s.deal.plan, mission(s.deal.id)) / s.deal.plan.size : value('payload', 'mass'), fairing: Math.min(45, value('fairing', 'mass')),
   };
 }
 
@@ -87,6 +88,7 @@ export function fly(s: ProgramState, dt = 0.1, go: Go = { faults: [], prop: 1, h
   const broken = faults(s); broken.separation ??= all.find((h) => h.when === 'staging')?.fault; broken.fairing ??= all.find((h) => h.when === 'jettison')?.fault;
   /** When the stage 2 engine lit. Its own faults count from there. */
   let lit = Infinity;
+  const SPIN = s.deal ? spin(siteOf(s.deal.plan), mission(s.deal.id).kind === 'polar') : EAST;
   const area = (Math.PI * ROCKET.diameter ** 2) / 4;
   let [x, y, vx, vy] = [0, RE, SPIN, 0];
   let stage: 1 | 2 = 1;

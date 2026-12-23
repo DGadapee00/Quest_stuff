@@ -32,8 +32,8 @@ export class CrewBoard {
     const jobs = state.robots.map((r) => [r.order, r.job?.part, r.job?.kind, r.job && Math.floor((r.job.t / r.job.total) * 20)]);
     const chosen = program.get(this.pick);
     this.panel.draw(JSON.stringify([state.books, here, this.pick, this.latest, this.listening, state.onPad, jobs, PARTS.map((p) => program.get(p.id).status), chosen]), (s) => {
-      const places: [string, Place][] = [['Lathe', 'lathe'], ['Electronics', 'bench'], ['Oxygen joint', 'joint'], ['Workshop', 'process'], ['Assembly', 'hangar'], ['Launch pad', 'pad']];
-      places.forEach(([label, place], i) => s.button(label, 20 + i * 195, 16, 187, 60, () => travel(place), here === place));
+      const places: [string, Place][] = [['Lathe', 'lathe'], ['Electronics', 'bench'], ['Oxygen joint', 'joint'], ['Workshop', 'process'], ['Assembly', 'hangar'], ['Flight room', 'space'], ['Launch pad', 'pad']];
+      places.forEach(([label, place], i) => s.button(label, 20 + i * 167, 16, 160, 60, () => travel(place), here === place));
 
       const hall = part(this.pick).department;
       HALLS.forEach(([d, label], i) => { const own = PARTS.filter((p) => p.department === d), look = own.filter((p) => program.get(p.id).status === 'inspect').length; s.button(look ? `${label}, ${look} to inspect` : label, 20 + i * 191, 92, 185, 50, () => { this.pick = (own.find((p) => program.get(p.id).status === 'inspect') ?? own[0]).id; }, hall === d); });

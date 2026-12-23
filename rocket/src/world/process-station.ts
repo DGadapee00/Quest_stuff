@@ -264,7 +264,10 @@ export class ProcessStation {
   }
   private lox(): number { const d = this.shop.program.get('design'), m = d.measured, mr = d.carry!.mr; return ((m.thrust * 1000) / (m.isp * 9.80665)) * (mr / (1 + mr)); }
 
-  private knob(s: Panel, k: Knob, set: Settings, x: number, y: number, w: number): void {
+  private knob(s: Panel, k: Knob, set: Settings, x: number, y: number, w: number): void { drawKnob(s, k, set, x, y, w); }
+}
+/** One setting on a screen: a list to step through, or a slider with a readout. */
+export function drawKnob(s: Panel, k: Knob, set: Record<string, string | number>, x: number, y: number, w: number): void {
     s.text(k.label, x, y + 14, 23, INK.dim);
     if (isChoice(k)) {
       const i = k.choices.indexOf(String(set[k.id])), go = (d: number) => () => { set[k.id] = k.choices[(i + d + k.choices.length) % k.choices.length]; };
@@ -274,5 +277,4 @@ export class ProcessStation {
     const v = Number(set[k.id]), put = (to: number) => { set[k.id] = Number(Math.min(k.max, Math.max(k.min, k.min + Math.round((to - k.min) / k.step) * k.step)).toFixed(6)); };
     s.text(showKnob(k, v), x + w, y + 14, 27, '#7dffb0', 300, 'right', true);
     s.button('−', x, y + 31, 56, 46, () => put(v - k.step)); s.slider(x + 84, y + 31, w - 168, 46, (v - k.min) / (k.max - k.min), (at) => put(k.min + at * (k.max - k.min))); s.button('+', x + w - 56, y + 31, 56, 46, () => put(v + k.step));
-  }
 }

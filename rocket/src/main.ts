@@ -14,6 +14,7 @@ import { LatheStation } from './world/lathe-station';
 import { Launch } from './world/launch';
 import { ProcessStation } from './world/process-station';
 import { CRADLE, Site } from './world/site';
+import { Space } from './world/space';
 import { Sound } from './world/sound';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -26,7 +27,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.xr.enabled = tru
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
 $('view').append(renderer.domElement);
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.03, 3000), rig = new THREE.Group();
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.03, 7000), rig = new THREE.Group();
 camera.rotation.order = 'YXZ'; rig.add(camera); scene.add(rig);
 
 /** Where the player stands. `look`, `fov` and `back` only frame the view on a flat screen: tilt, zoom and a step back. */
@@ -39,6 +40,8 @@ const STANDS: Record<Place, Stand> = {
   process: { at: v(1.6, 0, 6.9), yaw: 0, look: -0.1, fov: 62, back: 0.14 },
   hangar: { at: v(0, 0, 5.4), yaw: 0, look: 0.05, fov: 70 },
   pad: { at: v(74, 0, 34), yaw: Math.atan2(74 - 90, 34), look: 0.12, fov: 62 },
+  space: { at: v(0, 0, 0.35), yaw: 0, look: -0.13, fov: 64, back: 0.42 },
+  moon: { at: v(0, 0, 17), yaw: 0, look: 0.14, fov: 58 },
 };
 let here: Place = 'hangar', shownX = 0;
 
@@ -51,10 +54,15 @@ const shop: Shop = { scene, camera, program, hands, sound, news, travel };
 const site = new Site(scene, program, renderer), board = new CrewBoard(shop), hoist = new Hoist(shop);
 const lathe = new LatheStation(shop), bench = new BenchStation(shop), joint = new JointStation(shop), process = new ProcessStation(shop);
 const launch = new Launch(shop, site, STANDS.pad.at, STANDS.pad.yaw);
+const space = new Space(shop, scene.environment);
 program.onNews = news;
+launch.onFollow = () => { travel('space'); space.follow(); };
+space.onSettled = (how) => launch.settle(how);
 
 function stand(place: Place, x = STANDS[place].at.x): void {
   const { at, yaw, look, fov, back = 0 } = STANDS[place];
+  // The flight room and the Moon are a world of their own.
+  const world = place === 'space' || place === 'moon' ? space.scene : scene; if (rig.parent !== world) { world.add(rig); hands.enter(world); }
   shownX = x; site.light(place, x); rig.rotation.y = yaw; rig.position.set(x, 0, at.z);
   if (renderer.xr.isPresenting) {
     // Put the player's head, not the middle of their room, on the spot.
@@ -64,7 +72,10 @@ function stand(place: Place, x = STANDS[place].at.x): void {
   board.place(reach.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).add(v(x, 0, at.z)), yaw + turn);
 }
 function travel(place: Place): void {
-  if (launch.flying && place !== 'pad' && !launch.result) return;
+  if (launch.flying && place !== 'pad' && place !== 'space' && place !== 'moon' && !launch.result) return;
+  if (space.busy && place !== 'space' && place !== 'moon') { news('It is still up there. See it through.', true); return; }
+  if (place === 'pad') STANDS.pad.at.copy(site.spot);
+  if (place === 'moon') STANDS.moon.at.z = space.standAt;
   hands.releaseAll(); here = place; stand(place);
   document.querySelectorAll<HTMLButtonElement>('nav button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.place === place)));
   $('how').textContent = {
@@ -74,10 +85,12 @@ function travel(place: Place): void {
     process: 'Pick a step, set it up, do it. Nobody will tell you what you forgot.',
     hangar: 'Drag the next part into the orange outline and let go.',
     pad: 'Load it, count it down, launch it. The flight manual is on the screen.',
+    space: 'Pick a customer, plan the trip, rehearse it. Drag the model to turn it.',
+    moon: 'Stand clear.',
   }[place];
 }
 board.onMake = (id) => process.open(id);
-board.onRollOut = () => { if (program.rollOut()) { site.rollOut(); travel('pad'); news('Rolling out.'); } };
+board.onRollOut = () => { if (program.grounded) news(program.grounded, true); else if (program.rollOut()) { site.rollOut(); travel('pad'); news('Rolling out.'); } };
 board.onNewRocket = () => { if (sure !== 'new') { sure = 'new'; news('Press it again to scrap this rocket and start over. What the crew has learned, they keep.', true); setTimeout(() => { sure = ''; }, 4000); return; } sure = ''; program.restart(seed()); lathe.lathe.reset(); bench.board.reset(); save(store, program.state); news('A clean hangar. What first?'); };
 let sure = '';
 
@@ -146,12 +159,12 @@ function frame(dt: number): void {
   site.update(dt, launch.flying); hoist.update(here === 'hangar' && !program.state.onPad);
   // Stand in front of whatever is on the hook.
   if (here === 'hangar' && hoist.next && Math.abs(hoist.standAt - shownX) > 0.01) stand('hangar', hoist.standAt);
-  lathe.update(dt, here === 'lathe'); bench.update(dt, here === 'bench'); joint.update(here === 'joint'); process.update(dt, here === 'process'); launch.update(dt, here === 'pad'); board.update(here);
+  lathe.update(dt, here === 'lathe'); bench.update(dt, here === 'bench'); joint.update(here === 'joint'); process.update(dt, here === 'process'); space.update(dt, here === 'space' || here === 'moon' ? here : null); launch.update(dt, here === 'pad'); board.update(here);
   if ((sinceSave += dt) > 2) { sinceSave = 0; save(store, program.state); }
 }
 addEventListener('pagehide', () => save(store, program.state));
 travel(program.state.onPad ? 'pad' : 'hangar');
-renderer.setAnimationLoop(() => { const dt = clock.getDelta(); watch(dt); frame(Math.min(0.05, dt)); renderer.render(scene, camera); });
+renderer.setAnimationLoop(() => { const dt = clock.getDelta(); watch(dt); frame(Math.min(0.05, dt)); renderer.render(rig.parent as THREE.Scene, camera); });
 
 // For the browser test, and for poking at things from the console.
-Object.assign(window, { shop: { program, lathe, bench, joint, process, hoist, site, launch, hands, board, camera, rig, renderer, travel, command, frame } });
+Object.assign(window, { shop: { program, lathe, bench, joint, process, hoist, site, launch, hands, board, space, camera, rig, renderer, travel, command, frame } });

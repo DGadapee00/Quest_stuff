@@ -1,6 +1,6 @@
 # Orbital Shop
 
-Build an orbital rocket in a hangar, by hand and with a robot crew, then roll it out and fly it. Runs in a browser on a flat screen or a Meta Quest.
+Build an orbital rocket in a hangar, by hand and with a robot crew, then fly it to Earth orbit or to the Moon. Runs in a browser on a flat screen or a Meta Quest.
 
 ```sh
 npm ci
@@ -26,10 +26,15 @@ Trigger or grip grabs, presses and turns. Left stick walks, right stick turns.
 5. **Roll out, load and launch.** Every valve and switch at the pad is yours. Chill, fill, bubble, pressurize, go to batteries, arm, and choose how long to hold down. The flight is worked out from the parts as built, and a failure names the size that caused it.
 6. **Revert to the hangar,** take the bad part out, and try again.
 7. **Mind the money.** You start with $40M. A rocket is about $12M, and a test is a few thousand. Lose two or three rockets and the program closes.
+8. **Fly for customers.** In the flight room, sign for one of seven jobs, from a 150 kg satellite to landers in the class of Peregrine, Griffin and Blue Moon Mark 1. Choose the launch site, the size of the rocket, the propellant, the burns and how the lander is set up. Rehearse for $25k. Then fly it: the guidance you built decides how far off course the ship starts, you nudge it once on the way, and you watch the landing from the ground.
 
 ## What is real and what is not
 
 Real: sizes, tolerances, the order things go together, one-to-one scale, and the flight (gravity, air, two stages, steering to a 300 km orbit). The flange is the same part as in Flux's `site/rocket`.
+
+The trip to the Moon is worked out from the pull of the Earth and the Moon at true sizes and distances, in one flat plane, with the Moon on a circle. The last 15 km down are flown by the lander's own computer, at 1.62 m/s² and with no air. Peregrine's launch mass (1283 kg), Griffin's cargo (625 kg) and Blue Moon's mass, cargo and height (21,350 kg, 3000 kg, 8 m) are published figures. Griffin's launch mass, all empty weights and engine figures, the landing sites and every price are our guesses.
+
+A size 1 rocket lifts about 340 kg, so Moon jobs need a bigger one. A bigger rocket is the same drawings, scaled up. You build the small one in the hangar, and the pad shows the full size. That is a shortcut: real engines do not scale that simply.
 
 Made up or simplified: the rocket is our own design, shop hours run at half a second each, how hard a cut can be and how leaks grow are tuned for play, and most parts are made only by robots. A size fails in flight at 1.25 times its tolerance.
 
@@ -57,8 +62,13 @@ Weld heat, spring-back, bellows travel, plating limits, start timing, how long e
 |---|---|
 | `src/sim/` | The rules. No graphics, all tested. `catalog.ts` lists every part and is the place to add one. |
 | `src/sim/shop/` | Step-by-step work. One file per part lists its steps, settings and hidden faults. `library.ts` holds the reference pages. |
+| `src/sim/space/` | Missions, the path to the Moon and the landing. |
 | `src/vr/` | Hands, mouse and in-world screens. |
 | `src/world/` | The hangar, the stations, the pad. Each station draws one piece of `sim`. |
+
+## Pictures
+
+The Earth, cloud and Moon maps in `public/space/` are NASA imagery in the public domain, shrunk. They came by way of the npm packages `three-globe` and `globe.gl`.
 
 ## Next
 

@@ -60,6 +60,8 @@ export class Interaction {
     for (const s of ['pointerup', 'pointercancel'] as const) el.addEventListener(s, () => { this.looking = false; this.release(this.mouse); });
   }
 
+  /** Take the pointers along to another scene. */
+  enter(scene: THREE.Scene): void { for (const h of this.hands) scene.add(h.dot); }
   /** The controllers, for sticks and buttons. */
   sources(): XRInputSource[] { return this.hands.flatMap((h) => h.source ? [h.source] : []); }
   /** Shake the hand holding this object, or both hands if there is none. */

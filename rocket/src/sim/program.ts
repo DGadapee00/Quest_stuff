@@ -3,6 +3,8 @@ import { BOLTS, TORQUE } from './joint';
 import { ABORT, CONTRACT, PAD_REPAIR, SCRUB, fee, isTest, openBooks, type Books, type Column } from './money';
 import { COPIES, FIRST, INTO_ENGINE, RECIPES, isRecipe, keep } from './shop';
 import { FEE, sample, type Reading, type Test } from './shop/lab';
+import { bill, mission, refusal } from './space/missions';
+import { deal, slipOf, type Deal, type Slip } from './space/voyage';
 import { newArticle, perform, type Article, type Fault, type Hand, type RecipeId, type Result, type Settings } from './shop/process';
 
 /**
@@ -16,14 +18,14 @@ export interface PartState { id: PartId; status: Status; maker: string; measured
 export interface Lesson { measured: Record<string, number>; faults: Fault[]; carry: Record<string, number> }
 export interface Job { part: PartId; kind: 'make' | 'rework' | 'install'; t: number; total: number }
 export interface Robot { id: string; name: string; order: Order | null; job: Job | null }
-export interface ProgramState { seed: number; parts: Record<PartId, PartState>; robots: Robot[]; bolts: number[]; flights: number; onPad: boolean; work: Partial<Record<RecipeId, Article>>; taught: Partial<Record<RecipeId, Lesson>>; books: Books; /** What the test lab has found, newest last. */ lab: Reading[] }
+export interface ProgramState { seed: number; parts: Record<PartId, PartState>; robots: Robot[]; bolts: number[]; flights: number; onPad: boolean; work: Partial<Record<RecipeId, Article>>; taught: Partial<Record<RecipeId, Lesson>>; books: Books; /** What the test lab has found, newest last. */ lab: Reading[]; /** What this rocket is for. Nothing signed means the 150 kg satellite. */ deal: Deal | null; /** Missions flown and paid for. */ done: string[] }
 
 export const YOU = 'You';
 const INSTALL_SECONDS = 8;
 
 export function freshState(seed: number): ProgramState {
   return {
-    seed, bolts: Array(BOLTS).fill(0), flights: 0, onPad: false, work: {}, taught: {}, books: openBooks(), lab: [],
+    seed, bolts: Array(BOLTS).fill(0), flights: 0, onPad: false, work: {}, taught: {}, books: openBooks(), lab: [], deal: null, done: [],
     parts: Object.fromEntries(PARTS.map(({ id }) => [id, { id, status: 'todo', maker: '', measured: {}, waived: false, history: [] }])) as unknown as Record<PartId, PartState>,
     robots: ['Ada', 'Bolt', 'Kit'].map((name) => ({ id: name.toLowerCase(), name, order: null, job: null })),
   };
@@ -152,19 +154,30 @@ export class Program {
   /** Ask to look at an accepted part again. */
   reopen(id: PartId): boolean { const p = this.get(id); if (p.status !== 'ready') return false; p.status = 'inspect'; return true; }
 
-  rollOut(): boolean { if (!this.complete() || this.state.onPad || this.broke) return false; this.state.onPad = true; for (const r of this.state.robots) r.order = null; return true; }
+  rollOut(): boolean { if (!this.complete() || this.state.onPad || this.broke || this.grounded) return false; this.state.onPad = true; for (const r of this.state.robots) r.order = null; return true; }
+  /** Take a customer on, or change your mind. */
+  sign(id: string): void { if (!this.state.onPad) this.state.deal = id === 'watcher' ? null : deal(id); }
+  /** Why the plan cannot fly, if anyone would say so in advance. */
+  get grounded(): string | null { const { deal: d } = this.state; return d && refusal(d.plan, mission(d.id)); }
+  /** How far off the rocket's guidance will leave the ship. Nobody knows until it is up there. */
+  get slip(): Slip { return slipOf(this.get('gnc').measured.drift ?? 0.05, this.voyageSeed); }
+  get voyageSeed(): number { return this.state.seed + 7919 * this.state.flights; }
+  /** What going again costs you: the parts, scaled up, less what the customer pays in advance. */
+  get cost(): number { const { deal: d } = this.state; return d ? Math.max(0, bill(d.plan, mission(d.id), this.value)) : this.value; }
   /** What the whole rocket costs to build again. */
   get value(): number { return PARTS.reduce((a, p) => a + p.price, 0); }
   /** After a flight. The crew builds the same rocket again from your drawings, mistakes included, and sends the bill. */
-  revert(how: 'orbit' | 'lost' | 'aborted' | 'scrubbed' | 'not flown' = 'not flown'): void {
+  revert(how: 'orbit' | 'missed' | 'lost' | 'aborted' | 'scrubbed' | 'not flown' = 'not flown'): void {
     this.state.onPad = false; const { books } = this.state; if (how === 'not flown') return;
     if (how === 'scrubbed') { this.pay(SCRUB, 'test'); return; }
     this.state.flights++;
-    if (how === 'aborted') this.pay(ABORT, 'test'); else this.pay(this.value + (how === 'lost' ? PAD_REPAIR : 0), how === 'lost' ? 'lost' : 'build');
-    if (how === 'orbit') { books.cash += this.value + CONTRACT; books.won += this.value + CONTRACT; }
+    if (how === 'aborted') this.pay(ABORT, 'test'); else this.pay(this.cost + (how === 'lost' ? PAD_REPAIR : 0), how === 'orbit' ? 'build' : 'lost');
+    if (how !== 'orbit') return;
+    const { deal: d } = this.state, won = d ? mission(d.id).pay : this.value + CONTRACT; books.cash += won; books.won += won;
+    if (!this.state.done.includes(d?.id ?? 'watcher')) this.state.done.push(d?.id ?? 'watcher'); this.state.deal = null;
   }
   /** A new program, with new money. What the crew has learned, they keep. */
-  restart(seed: number): void { const { flights, taught, books, lab } = this.state, broke = this.broke; this.state = { ...freshState(seed), flights, taught, lab, books: broke ? openBooks() : books }; }
+  restart(seed: number): void { const { flights, taught, books, lab, done } = this.state, broke = this.broke; this.state = { ...freshState(seed), flights, taught, lab, done, books: broke ? openBooks() : books }; }
 
   // ---- robots ----
   tick(dt: number): void {
@@ -246,6 +259,7 @@ export function load(store: Storage | undefined): ProgramState | undefined {
   try {
     const s = JSON.parse(store?.getItem(KEY) ?? 'null') as ProgramState | null;
     if (!s || !Number.isFinite(s.seed) || !Array.isArray(s.robots) || !s.work || !s.taught || !Number.isFinite(s.books?.cash) || !Array.isArray(s.lab) || s.bolts?.length !== BOLTS || !PARTS.every((p) => s.parts?.[p.id]?.status)) return undefined;
+    s.deal ??= null; s.done ??= [];
     // Chips and solder on the bench are not saved, so those start over. Step-by-step work is kept, mistakes included.
     for (const p of Object.values(s.parts)) if (p.status === 'making' && p.maker === YOU && !s.work[p.id as RecipeId]) { p.status = 'todo'; p.maker = ''; }
     return s;

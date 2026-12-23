@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Countdown, RATES, WIND_LIMIT, type Bottles, type Rate } from '../sim/countdown';
 import { failsCold, fly, type Flight, type Sample } from '../sim/flight';
 import { ABORT, CONTRACT, PAD_REPAIR, SCRUB, dollars } from '../sim/money';
+import { mission } from '../sim/space/missions';
 import { PAD_BOOK } from '../sim/shop/library';
 import { INK, Panel } from '../vr/panel';
 import { add, canvasTexture, darkMetal, paint, turned, COLOR, type Shop } from './kit';
@@ -27,6 +28,8 @@ export class Launch {
   private book = false;
   private page = 0;
   private frost = 0;
+  /** The payload has farther to go than the first orbit. */
+  onFollow: () => void = () => {};
 
   constructor(private readonly shop: Shop, private readonly site: Site, at: THREE.Vector3, yaw: number) {
     this.desk.position.copy(at); this.desk.rotation.y = yaw; shop.scene.add(this.desk);
@@ -64,11 +67,12 @@ export class Launch {
     if (c.lost) this.begin(fly(this.shop.program.state, 0.1, { faults: [c.lost], prop: 1, hold: 0 }), -0.05, 0);
     else if (c.g.lox > 45 && failsCold(this.shop.program.state)) this.begin(fly(this.shop.program.state), -0.05, 0);
     // Cold tanks breathe.
-    if (c.g.lox > 2 && c.set.ventLox && (this.frost += dt) > 0.35 && this.puffs.length < 40) { this.frost = 0; this.puffs.push({ p: new THREE.Vector3(PAD.x + 0.6, PAD.y + 5.6, 0.3), v: new THREE.Vector3(1.2 + Math.random(), -0.5 - Math.random() * 0.4, 0.8 * Math.random()), age: 1.5 }); }
+    if (c.g.lox > 2 && c.set.ventLox && (this.frost += dt) > 0.35 && this.puffs.length < 40) { this.frost = 0; this.puffs.push({ p: new THREE.Vector3(PAD.x + 0.6 * this.site.k, (PAD.y + 5.6) * this.site.k, 0.3 * this.site.k), v: new THREE.Vector3(1.2 + Math.random(), -0.5 - Math.random() * 0.4, 0.8 * Math.random()), age: 1.5 }); }
   }
-  revert(): void {
+  settle(how: 'orbit' | 'missed'): void { this.revert(how); }
+  revert(told?: 'orbit' | 'missed'): void {
     const f = this.flight; this.flight = null; this.flash.visible = this.flame.visible = this.smoke.visible = false; this.puffs.length = 0; this.shop.sound.rocket(0);
-    const how = !f ? (this.count?.g.lox ?? 0) > 1 ? 'scrubbed' as const : 'not flown' as const : f.ok ? 'orbit' as const : f.aborted ? 'aborted' as const : 'lost' as const;
+    const how = told ?? (!f ? (this.count?.g.lox ?? 0) > 1 ? 'scrubbed' as const : 'not flown' as const : f.ok ? 'orbit' as const : f.aborted ? 'aborted' as const : 'lost' as const);
     this.shop.program.revert(how); this.count = null; this.site.backInside(); this.shop.travel('hangar');
   }
 
@@ -81,7 +85,7 @@ export class Launch {
 
   update(dt: number, here: boolean): void {
     const { program, sound } = this.shop;
-    this.desk.visible = here;
+    this.desk.visible = here; const { k } = this.site; if (here) this.desk.position.copy(this.site.spot);
     if (this.flight) {
       const before = this.t, end = this.last();
       // Real time off the pad. After that, sixteen times faster.
@@ -90,20 +94,20 @@ export class Launch {
       for (const e of this.flight.events) if (e.t > before && e.t <= this.t) { sound.beep(e.bad ? 150 : 900, 0.25); this.shop.news(`${e.text}.`, e.bad); if (e.bad && !this.flight.aborted) this.burst = 1; }
       if (this.t === end && before < end && !this.flight.ok && !this.flight.aborted && !this.burst) this.burst = 1;
       const s = this.sample(), done = this.t >= end, lost = done && !this.flight.ok && !this.flight.aborted, r = this.site.rocket.root;
-      r.position.set(PAD.x + s.downrange, PAD.y + s.h, 0); r.rotation.z = (s.pitch * Math.PI) / 180;
+      r.position.set(PAD.x + s.downrange, PAD.y * k + s.h, 0); r.rotation.z = (s.pitch * Math.PI) / 180;
       const burning = this.t > -Math.max(1.5, this.hold) && !done; this.flame.visible = burning; this.flame.scale.x = 0.85 + Math.random() * 0.3;
       r.visible = !lost; sound.rocket(burning && here ? 0.7 / (1 + s.h / 1500) : 0);
-      if (burning && this.t < 9 && this.puffs.length < PUFFS) { const a = Math.random() * 6.28; this.puffs.push({ p: new THREE.Vector3(PAD.x + Math.cos(a) * 1.5, 0.8, Math.sin(a) * 1.5), v: new THREE.Vector3(Math.cos(a) * (6 + Math.random() * 7), 0.6 + Math.random() * 2.4, Math.sin(a) * (6 + Math.random() * 7)), age: 0 }); }
+      if (burning && this.t < 9 && this.puffs.length < PUFFS) { const a = Math.random() * 6.28; this.puffs.push({ p: new THREE.Vector3(PAD.x + Math.cos(a) * 1.5 * k, 0.8 * k, Math.sin(a) * 1.5 * k), v: new THREE.Vector3(Math.cos(a) * (6 + Math.random() * 7) * k, (0.6 + Math.random() * 2.4) * k, Math.sin(a) * (6 + Math.random() * 7) * k), age: 0 }); }
       this.model.show((id) => program.installed(id) && !lost && (s.stage === 1 || !LOWER.includes(id)) && (id !== 'fairing' || s.h < 110e3 || !this.flight!.events.some((e) => e.text === 'Fairing off')));
       this.model.root.rotation.z = r.rotation.z;
-      if (this.burst > 0) { this.burst = Math.max(0, this.burst - dt * 0.7); this.flash.visible = this.burst > 0; this.flash.position.copy(r.position); this.flash.scale.setScalar(4 + (1 - this.burst) * 22); (this.flash.material as THREE.MeshBasicMaterial).opacity = this.burst; }
+      if (this.burst > 0) { this.burst = Math.max(0, this.burst - dt * 0.7); this.flash.visible = this.burst > 0; this.flash.position.copy(r.position); this.flash.scale.setScalar((4 + (1 - this.burst) * 22) * k); (this.flash.material as THREE.MeshBasicMaterial).opacity = this.burst; }
     } else { this.tick(dt, here); this.site.rocket.root.visible = true; this.model.show((id) => program.installed(id)); this.model.root.rotation.z = Math.PI / 2; }
     this.smoke.visible = this.puffs.length > 0;
     if (this.puffs.length) {
       // Flat puffs turned to face the player.
       const m = new THREE.Matrix4(), scale = new THREE.Vector3(), facing = this.shop.camera.getWorldQuaternion(new THREE.Quaternion());
       this.puffs.forEach((q) => { q.age += dt; q.v.multiplyScalar(Math.exp(-0.7 * dt)); q.p.addScaledVector(q.v, dt); });
-      for (let i = 0; i < PUFFS; i++) { const q = this.puffs[i], size = q ? Math.max(0, 0.6 + q.age * 1.1) * Math.max(0, 1 - q.age / 7) : 0; if (q) m.compose(q.p, facing, scale.setScalar(size)); else m.makeScale(0, 0, 0); this.smoke.setMatrixAt(i, m); }
+      for (let i = 0; i < PUFFS; i++) { const q = this.puffs[i], size = q ? Math.max(0, 0.6 + q.age * 1.1) * Math.max(0, 1 - q.age / 7) : 0; if (q) m.compose(q.p, facing, scale.setScalar(size * k)); else m.makeScale(0, 0, 0); this.smoke.setMatrixAt(i, m); }
       this.smoke.instanceMatrix.needsUpdate = true;
       if (this.puffs.every((q) => q.age > 7)) this.puffs.length = 0;
     }
@@ -132,7 +136,8 @@ export class Launch {
       if (!done) return;
       s.text(f.ok ? `In orbit: ${km(f.perigee)} by ${km(f.apogee)} km` : f.cause!, 28, 602, 38, f.ok ? INK.good : INK.bad, 1040, 'left', true);
       if (!f.ok) s.text(`Why: ${f.why}.`, 28, 644, 26, INK.dim, 1040);
-      s.text(f.ok ? `The customer pays ${dollars(CONTRACT)} and the next rocket.` : f.aborted ? `The rocket is fine. Going round again costs ${dollars(ABORT)}.` : `Gone: a ${dollars(program.value)} rocket, and ${dollars(PAD_REPAIR)} to put the pad right.`, 28, 688, 26, f.ok ? INK.good : INK.text, 1040);
+      const deal = program.state.deal; if (f.ok && deal) { s.text(`Stage 2 is empty. ${mission(deal.id).name} is on its own now, in the parking orbit.`, 28, 688, 26, INK.text, 1040); s.button('Follow it out', 28, 740, 400, 80, () => this.onFollow(), true); return; }
+      s.text(f.ok ? `The customer pays ${dollars(CONTRACT)} and the next rocket.` : f.aborted ? `The rocket is fine. Going round again costs ${dollars(ABORT)}.` : `Gone. Your share is ${dollars(program.cost)}, and ${dollars(PAD_REPAIR)} to put the pad right.`, 28, 688, 26, f.ok ? INK.good : INK.text, 1040);
       s.button(f.aborted ? 'Back to the hangar' : f.ok ? 'Build the next one' : 'Back to the hangar', 28, 740, 330, 80, () => this.revert(), !f.ok);
     });
   }

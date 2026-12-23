@@ -19,6 +19,9 @@ export class Site {
   private readonly crew: Crew[] = [];
   private readonly spinners: THREE.Object3D[] = [];
   private readonly sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
+  /** The launch mount, tower, masts and tanks. */
+  private readonly stand = new THREE.Group();
+  private slab!: THREE.Mesh;
   private roll = 1; // 0 in the hangar, 1 standing on the pad
   private time = 0;
 
@@ -35,9 +38,9 @@ export class Site {
   /** Keep the sharp shadows where the player is looking. */
   light(place: Place, x: number): void {
     this.grounds.visible = place === 'pad';
-    const [center, reach] = place === 'pad' ? [new THREE.Vector3(88, 6, 8), 34] : [new THREE.Vector3(x, 1, 2.5), 8];
-    this.sun.target.position.copy(center); this.sun.position.copy(center).add(place === 'pad' ? new THREE.Vector3(-34, 50, 40) : new THREE.Vector3(-5, 14, 8));
-    const c = this.sun.shadow.camera; c.left = c.bottom = -reach; c.right = c.top = reach; c.near = 1; c.far = place === 'pad' ? 150 : 32; c.updateProjectionMatrix();
+    const [center, reach] = place === 'pad' ? [new THREE.Vector3(PAD.x - 2, 6 * this.k, 8 * this.k), 34 * this.k] : [new THREE.Vector3(x, 1, 2.5), 8];
+    this.sun.target.position.copy(center); this.sun.position.copy(center).add(place === 'pad' ? new THREE.Vector3(-34, 50, 40).multiplyScalar(this.k) : new THREE.Vector3(-5, 14, 8));
+    const c = this.sun.shadow.camera; c.left = c.bottom = -reach; c.right = c.top = reach; c.near = 1; c.far = place === 'pad' ? 150 * this.k : 32; c.updateProjectionMatrix();
   }
 
   private land(): void {
@@ -124,10 +127,21 @@ export class Site {
     const g = this.grounds; this.scene.add(g);
     const slab = (tone: string, repeat: [number, number]) => new THREE.MeshStandardMaterial({ roughness: 0.85, map: canvasTexture(1024, 1024, (c) => { c.fillStyle = tone; c.fillRect(0, 0, 1024, 1024); grain(c, 1024, ['#7f8486', '#d2d0c8', '#8e8a80'], 120, 12000, 0.2); c.strokeStyle = 'rgba(50,55,58,.55)'; c.lineWidth = 5; c.strokeRect(0, 0, 1024, 1024); }, repeat) });
     const road = add(g, new THREE.PlaneGeometry(72, 5.4).rotateX(-Math.PI / 2), slab('#b9b2a2', [14, 1]), 51, 0.01, 0); road.castShadow = false;
-    const top = add(g, new THREE.CylinderGeometry(15, 15.6, 0.3, 96), slab('#aeb0ae', [8, 8]), 92, 0.05, 0); top.castShadow = false;
+    const top = add(g, new THREE.CylinderGeometry(15, 15.6, 0.3, 96), slab('#aeb0ae', [8, 8]), 92, 0.05, 0); top.castShadow = false; top.userData.live = true; this.slab = top;
     // Scorch marks and a painted ring.
     const burnt = canvasTexture(512, 512, (c) => { const f = c.createRadialGradient(256, 256, 20, 256, 256, 250); f.addColorStop(0, 'rgba(20,20,20,.75)'); f.addColorStop(0.5, 'rgba(35,32,30,.35)'); f.addColorStop(1, 'rgba(40,36,34,0)'); c.fillStyle = f; c.fillRect(0, 0, 512, 512); });
     add(g, new THREE.CircleGeometry(6, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: burnt, transparent: true, depthWrite: false }), 90, 0.215, 0); add(g, new THREE.RingGeometry(8, 8.25, 96).rotateX(-Math.PI / 2), paint(0xe6b32e, 0, 0.7), 90, 0.21, 0).castShadow = false;
+    this.fixtures();
+    // The hangar from outside: a curved roof so it is not just a box.
+    const curve = Array.from({ length: 41 }, (_, i) => { const a = (i / 40) * Math.PI; return new THREE.Vector2(Math.cos(a) * 9.8, 9.05 + Math.sin(a) * 2.6); }), arch = new THREE.Shape([...curve]);
+    const roof = add(g, new THREE.ExtrudeGeometry(arch, { depth: 30.4, bevelEnabled: false }).rotateY(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4d7389, roughness: 0.4, metalness: 0.3 }), -15.2, 0, 0.5); roof.castShadow = false;
+    sign(g, 'ORBITAL SHOP', 7, 15.12, 7.5, 0).rotation.y = Math.PI / 2;
+    bake(g);
+  }
+
+  /** Everything on the pad that grows with a bigger rocket. */
+  private fixtures(): void {
+    const g = new THREE.Group(); g.position.x = -PAD.x; this.stand.position.x = PAD.x; this.stand.add(g); this.stand.userData.live = true; this.grounds.add(this.stand);
     // Launch mount: a ring on six legs.
     add(g, new THREE.TorusGeometry(0.86, 0.13, 24, 72).rotateX(Math.PI / 2), darkMetal(), 90, 1.35, 0); for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3; const leg = add(g, new THREE.CylinderGeometry(0.09, 0.12, 1.3, 24), darkMetal(), 90 + Math.cos(a) * 1.02, 0.78, Math.sin(a) * 1.02); leg.rotation.set(-Math.sin(a) * -0.22, 0, Math.cos(a) * 0.22); }
     // The tower: round legs, cross bracing, decks with rails, and arms reaching to the rocket.
@@ -142,10 +156,6 @@ export class Site {
     for (const [x, z] of [[104, -14], [76, -15], [107, 9]]) { add(g, new THREE.CylinderGeometry(0.06, 0.24, 27, 20), metal(), x, 13.5, z); add(g, new THREE.SphereGeometry(0.16, 20, 14), new THREE.MeshBasicMaterial({ color: 0xff5a48 }), x, 27, z); }
     // Oxygen and methane spheres on legs, piped to the mount.
     for (const [x, z, c] of [[112, -22, COLOR.white], [119, -14, 0xbfe0ec]]) { add(g, new THREE.SphereGeometry(3, 64, 40), paint(c, 0.1, 0.28), x, 4.4, z); add(g, new THREE.TorusGeometry(3.02, 0.07, 14, 80).rotateX(Math.PI / 2), metal(), x, 4.4, z); for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; add(g, new THREE.CylinderGeometry(0.1, 0.1, 4.4, 16), metal(), x + Math.cos(a) * 2.85, 2.2, z + Math.sin(a) * 2.85); } pipe(g, [[x, 1.5, z], [x - 3, 0.5, z + 2], [100, 0.45, -5], [91.4, 0.6, -0.5]], 0.1, metal()); }
-    // The hangar from outside: a curved roof so it is not just a box.
-    const curve = Array.from({ length: 41 }, (_, i) => { const a = (i / 40) * Math.PI; return new THREE.Vector2(Math.cos(a) * 9.8, 9.05 + Math.sin(a) * 2.6); }), arch = new THREE.Shape([...curve]);
-    const roof = add(g, new THREE.ExtrudeGeometry(arch, { depth: 30.4, bevelEnabled: false }).rotateY(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4d7389, roughness: 0.4, metalness: 0.3 }), -15.2, 0, 0.5); roof.castShadow = false;
-    sign(g, 'ORBITAL SHOP', 7, 15.12, 7.5, 0).rotation.y = Math.PI / 2;
     bake(g);
   }
 
@@ -186,16 +196,21 @@ export class Site {
   /** Start the drive out to the pad, or put the rocket straight back. */
   rollOut(): void { this.roll = 0; }
   backInside(): void { this.roll = 0; this.place(0); }
+  /** How many times bigger than the one in the hangar the rocket on the pad is. Twice the size is 1.26 times as tall. */
+  get k(): number { const { onPad, deal } = this.program.state; return onPad && deal ? Math.cbrt(deal.plan.size) : 1; }
+  /** Where to watch from: farther off when it is bigger. */
+  get spot(): THREE.Vector3 { return new THREE.Vector3(PAD.x - 16 * this.k ** 0.75, 0, PAD.z + 34 * this.k ** 0.75); }
   get standing(): boolean { return this.program.state.onPad && this.roll >= 1; }
 
   private place(roll: number): void {
     const drive = Math.min(1, roll / 0.7), tilt = Math.max(0, (roll - 0.7) / 0.3), ease = (t: number) => t * t * (3 - 2 * t);
     const r = this.rocket.root;
-    r.position.lerpVectors(CRADLE, PAD, ease(drive)); r.position.y = CRADLE.y + (PAD.y - CRADLE.y) * ease(tilt);
+    const { k } = this; for (const o of [r, this.mover, this.stand]) o.scale.setScalar(k); this.slab.scale.set(Math.min(k, 4), 1, Math.min(k, 4));
+    r.position.lerpVectors(CRADLE, PAD, ease(drive)); r.position.y = k * (CRADLE.y + (PAD.y - CRADLE.y) * ease(tilt));
     r.rotation.z = (ease(tilt) * Math.PI) / 2;
-    this.mover.position.set(r.position.x, CRADLE.y, 0);
+    this.mover.position.set(r.position.x, CRADLE.y * k, 0);
     // Once the rocket stands on its own the transporter backs away.
-    if (tilt >= 1) this.mover.position.x -= 21;
+    if (tilt >= 1) this.mover.position.x -= 21 * k;
   }
   /** `flying` leaves the rocket to the launch, which moves it itself. */
   update(dt: number, flying = false): void {

@@ -1,11 +1,11 @@
-/** Plays the built game in a browser. `mouse` uses a flat screen, `headset` an emulated Quest 3 with two controllers. */
+/** Plays the built game in a browser. `mouse` and `mission` use a flat screen, `headset` an emulated Quest 3 with two controllers. */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const which = process.argv[2]; if (!['mouse', 'headset'].includes(which)) throw new Error('Say mouse or headset');
+const which = process.argv[2]; if (!['mouse', 'mission', 'headset'].includes(which)) throw new Error('Say mouse, mission or headset');
 const shots = process.env.SHOTS; if (shots) mkdirSync(shots, { recursive: true });
 const server = await preview({ preview: { port: 0 }, logLevel: 'silent' });
 const url = `http://localhost:${server.httpServer.address().port}/`;
@@ -131,6 +131,28 @@ try {
   await page.evaluate(() => shop.launch.revert()); assert.equal(await page.evaluate(() => shop.program.state.onPad), false);
   await page.waitForTimeout(2500); await page.reload(); await page.waitForFunction(() => window.shop);
   assert.ok(await page.evaluate(() => shop.program.complete()), 'the rocket was still there after a reload');
+  } else if (which === 'mission') {
+  page = await open(false);
+  /** Click a spot on a screen in the world, in that screen's own pixels. */
+  const tap = async (name, x, y) => { await page.waitForTimeout(120); const at = await page.evaluate(([n, px, py]) => { const p = shop.space[n], m = p.mesh, { width, height } = m.geometry.parameters, o = m.position.clone().set((px / p.w - 0.5) * width, (0.5 - py / p.h) * height, 0); m.updateWorldMatrix(true, false); shop.camera.updateWorldMatrix(true, false); m.localToWorld(o).project(shop.camera); const r = document.querySelector('canvas').getBoundingClientRect(); return [r.left + (o.x + 1) / 2 * r.width, r.top + (1 - o.y) / 2 * r.height]; }, [name, x, y]); await page.mouse.click(...at); await page.waitForTimeout(120); };
+  await page.click('nav [data-place=space]'); await page.waitForTimeout(300);
+  await tap('console', 300, 372); await tap('console', 795, 581); assert.equal(await page.evaluate(() => shop.program.state.deal?.id), 'peregrine', 'signed by hand');
+  await tap('console', 255, 813); assert.ok(await page.evaluate(() => shop.space.says.length > 0), 'the untouched plan is refused out loud');
+  const turned = await page.evaluate(() => shop.space.yaw), mid = await page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * 0.42]; });
+  await page.mouse.move(...mid); await page.waitForTimeout(80); await page.mouse.down(); for (let i = 1; i <= 8; i++) { await page.mouse.move(mid[0] + i * 12, mid[1]); await page.waitForTimeout(30); } await page.mouse.up(); assert.ok(await page.evaluate((y) => Math.abs(shop.space.yaw - y) > 0.1, turned), 'dragging turns the model');
+  // A good plan, a good lander and a finished rocket.
+  await page.evaluate(() => { const { program: p } = shop, d = p.state.deal; shop.command('stop'); Object.assign(d.plan, { fuel: 2400, size: 13, dv1: 3110, lead: 116.75, spare: 40 }); d.plan.fuel = 2500; Object.assign(d.gear, { altimeter: 'Both, compared', jump: 'Check it against the map', cap: 'Pulled, and signed for', gyros: 'Two, swap without stopping', valve: 'Two in line, shaken first', eyes: 'Laser scanner', touch: 'A leg feels a bump under 30 m', legs: 4, brake: 520, gate: 140, drop: 1.5 });
+    const nom = { wall: 2, flaw: 0.1, throat: 52, mix: 3.4, od: 4, hub: 1.75, thickness: 0.5, groove: 0.1, finish: 32, holes: 0.1, joints: 8, mass: 150, gap: 0.1, drift: 0 }; for (const [id, part] of Object.entries(p.state.parts)) { part.measured = { ...nom, ...(id === 's2Tank' ? { wall: 1.5 } : {}) }; part.status = 'installed'; } p.state.bolts.fill(100); });
+  await page.waitForTimeout(300); await tap('console', 255, 813); assert.equal(await page.evaluate(() => shop.space.phase), 'fly'); await skip(page, 17); assert.equal(await page.evaluate(() => shop.space.phase), 'land'); await snap(page, 'm1-landing'); await skip(page, 150);
+  assert.ok(await page.evaluate(() => shop.space.result?.ok), JSON.stringify(await page.evaluate(() => shop.space.result))); await snap(page, 'm2-rehearsed'); await page.evaluate(() => shop.space.settle());
+  // For real: off the pad, after the ship, one nudge, down.
+  await page.evaluate(() => shop.board.onRollOut()); await skip(page, 18); assert.ok(await page.evaluate(() => shop.site.standing)); await snap(page, 'm3-pad');
+  await page.evaluate(() => { shop.launch.count.launch = () => ({ faults: [], prop: 1, hold: 3 }); shop.launch.go(); }); await skip(page, 70); assert.ok(await page.evaluate(() => shop.launch.result?.ok), JSON.stringify(await page.evaluate(() => shop.launch.result?.cause)));
+  const cash = await page.evaluate(() => { const c = shop.program.state.books.cash; shop.launch.onFollow(); return c; }); await skip(page, 6); assert.equal(await page.evaluate(() => shop.space.phase), 'trim'); await snap(page, 'm4-nudge');
+  await page.evaluate(() => { const s = shop.space, score = () => { const t = s.compute().trip; return t.hit === 'moon' ? 1e6 - t.near : t.missed ? 1e12 : Math.abs(t.near - 11e4); }; let best = score(); for (let step = 16; step > 0.05; step /= 2) for (let k = 0; k < 5; k++) for (const [a, l] of [[step, 0], [-step, 0], [0, step], [0, -step]]) { const was = { ...s.nudge }; s.nudge.along += a; s.nudge.left += l; const n = score(); if (n < best && Math.hypot(s.nudge.along, s.nudge.left) < 40) best = n; else Object.assign(s.nudge, was); } });
+  await page.waitForTimeout(200); await tap('console', 255, 808); assert.equal(await page.evaluate(() => shop.space.phase), 'fly', 'the button carries on'); await skip(page, 180);
+  assert.ok(await page.evaluate(() => shop.space.result?.ok), JSON.stringify(await page.evaluate(() => shop.space.result))); await page.evaluate(() => shop.space.settle());
+  const after = await page.evaluate(() => { const { state } = shop.program; return [state.books.cash, state.done, state.deal, state.onPad]; }); assert.ok(after[0] > cash + 30000, `${cash} to ${after[0]}`); assert.deepEqual(after.slice(1), [['peregrine'], null, false]);
   } else {
   page = await open(true);
   await page.waitForFunction(() => document.querySelector('#VRButton')?.textContent.includes('ENTER VR'));
