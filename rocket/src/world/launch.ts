@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { fly, type Flight, type Sample } from '../sim/flight';
 import { INK, Panel } from '../vr/panel';
-import { add, box, paint, COLOR, type Shop } from './kit';
+import { add, canvasTexture, darkMetal, paint, turned, COLOR, type Shop } from './kit';
 import { LOWER, RocketModel } from './rocket';
 import { PAD, type Site } from './site';
+
+const PUFFS = 130;
 
 /** The pad: countdown, the real climb out of sight, then the rest of the flight on the screen and a desk model. */
 export class Launch {
@@ -21,14 +23,19 @@ export class Launch {
   constructor(private readonly shop: Shop, private readonly site: Site, at: THREE.Vector3, yaw: number) {
     this.desk.position.copy(at); this.desk.rotation.y = yaw; shop.scene.add(this.desk);
     this.panel.mesh.position.set(1.45, 1.6, -1.3); this.panel.mesh.rotation.y = -0.7; this.desk.add(this.panel.mesh); shop.hands.touchable.add(this.panel.mesh);
-    box(this.desk, 0.4, 0.9, 0.4, 0.42, 0.45, -1.5, paint(COLOR.dark));
+    turned(this.desk, [[0.0001, 0], [0.22, 0], [0.22, 0.03], [0.06, 0.09], [0.04, 0.3], [0.04, 0.78], [0.13, 0.86], [0.15, 0.885], [0.0001, 0.885]], paint(COLOR.dark, 0.2, 0.3), 0.42, 0, -1.5); add(this.desk, new THREE.TorusGeometry(0.15, 0.006, 14, 64).rotateX(Math.PI / 2), darkMetal(), 0.42, 0.885, -1.5);
     this.model.root.scale.setScalar(1 / 26); this.model.root.position.set(0.42, 1.3, -1.5);
     // Balance the model on its middle.
     for (const g of Object.values(this.model.parts)) g.position.x -= 9;
     this.desk.add(this.model.root);
-    this.flame = add(site.rocket.root, new THREE.ConeGeometry(0.62, 7, 20, 1, true).rotateZ(Math.PI / 2).translate(-3.4, 0, 0), new THREE.MeshBasicMaterial({ color: 0xffc46b, transparent: true, opacity: 0.85, side: THREE.DoubleSide, toneMapped: false })); this.flame.visible = false;
-    this.smoke = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 1 }), 90); this.smoke.frustumCulled = false; this.smoke.visible = false; shop.scene.add(this.smoke);
-    this.flash = add(shop.scene, new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffb04a, transparent: true, toneMapped: false })); this.flash.visible = false;
+    // Exhaust: a bright core inside a wide soft plume, both fading out toward the tail.
+    const fade = (stops: [number, string][]) => { const t = canvasTexture(4, 256, (g) => { const f = g.createLinearGradient(0, 0, 0, 256); for (const [at, c] of stops) f.addColorStop(at, c); g.fillStyle = f; g.fillRect(0, 0, 4, 256); }); return new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }); };
+    const plume = (r: number, long: number) => new THREE.LatheGeometry(Array.from({ length: 33 }, (_, i) => { const t = i / 32; return new THREE.Vector2(r * (0.8 + 0.6 * Math.sin(t * 2.2)) * Math.sqrt(1 - t * 0.999), -t * long); }), 48).rotateZ(-Math.PI / 2);
+    this.flame = add(site.rocket.root, plume(0.58, 11), fade([[0, 'rgba(255,214,140,.95)'], [0.3, 'rgba(255,150,60,.55)'], [0.7, 'rgba(255,100,40,.16)'], [1, 'rgba(255,80,30,0)']])); this.flame.visible = false;
+    add(this.flame, plume(0.36, 6), fade([[0, 'rgba(255,255,255,1)'], [0.4, 'rgba(255,240,200,.8)'], [1, 'rgba(255,190,110,0)']]));
+    const puff = canvasTexture(256, 256, (g) => { for (let i = 0; i < 60; i++) { const a = Math.random() * 6.28, d = Math.random() * 62, x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d, r = 26 + Math.random() * 36, tone = 255 - Math.round(Math.max(0, y - 90) * 0.42), f = g.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, `rgba(${tone},${tone},${tone},.3)`); f.addColorStop(1, `rgba(${tone},${tone},${tone},0)`); g.fillStyle = f; g.fillRect(0, 0, 256, 256); } });
+    this.smoke = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({ map: puff, transparent: true, depthWrite: false }), PUFFS); this.smoke.frustumCulled = false; this.smoke.visible = false; shop.scene.add(this.smoke);
+    this.flash = add(shop.scene, new THREE.SphereGeometry(1, 48, 32), new THREE.MeshBasicMaterial({ color: 0xffb04a, transparent: true, toneMapped: false })); this.flash.visible = false;
   }
   get flying(): boolean { return this.flight !== null; }
   get result(): Flight | null { return this.flight && this.t >= this.last() ? this.flight : null; }
@@ -49,6 +56,7 @@ export class Launch {
 
   update(dt: number, here: boolean): void {
     const { program, sound } = this.shop;
+    this.desk.visible = here;
     if (this.flight) {
       const before = this.t, end = this.last();
       // Real time off the pad. After that, sixteen times faster.
@@ -60,16 +68,17 @@ export class Launch {
       r.position.set(PAD.x + s.downrange, PAD.y + s.h, 0); r.rotation.z = (s.pitch * Math.PI) / 180;
       const burning = this.t > -1.5 && !done; this.flame.visible = burning; this.flame.scale.x = 0.85 + Math.random() * 0.3;
       r.visible = !lost; sound.rocket(burning && here ? 0.7 / (1 + s.h / 1500) : 0);
-      if (burning && this.t < 9 && this.puffs.length < 90) { const a = Math.random() * 6.28; this.puffs.push({ p: new THREE.Vector3(PAD.x + Math.cos(a) * 1.5, 0.8, Math.sin(a) * 1.5), v: new THREE.Vector3(Math.cos(a) * 9, 1 + Math.random() * 2, Math.sin(a) * 9), age: 0 }); }
+      if (burning && this.t < 9 && this.puffs.length < PUFFS) { const a = Math.random() * 6.28; this.puffs.push({ p: new THREE.Vector3(PAD.x + Math.cos(a) * 1.5, 0.8, Math.sin(a) * 1.5), v: new THREE.Vector3(Math.cos(a) * (6 + Math.random() * 7), 0.6 + Math.random() * 2.4, Math.sin(a) * (6 + Math.random() * 7)), age: 0 }); }
       this.model.show((id) => program.installed(id) && !lost && (s.stage === 1 || !LOWER.includes(id)) && (id !== 'fairing' || s.h < 110e3 || !this.flight!.events.some((e) => e.text === 'Fairing off')));
       this.model.root.rotation.z = r.rotation.z;
       if (this.burst > 0) { this.burst = Math.max(0, this.burst - dt * 0.7); this.flash.visible = this.burst > 0; this.flash.position.copy(r.position); this.flash.scale.setScalar(4 + (1 - this.burst) * 22); (this.flash.material as THREE.MeshBasicMaterial).opacity = this.burst; }
     } else { this.site.rocket.root.visible = true; this.model.show((id) => program.installed(id)); this.model.root.rotation.z = Math.PI / 2; }
     this.smoke.visible = this.puffs.length > 0;
     if (this.puffs.length) {
-      const m = new THREE.Matrix4();
+      // Flat puffs turned to face the player.
+      const m = new THREE.Matrix4(), scale = new THREE.Vector3(), facing = this.shop.camera.getWorldQuaternion(new THREE.Quaternion());
       this.puffs.forEach((q) => { q.age += dt; q.v.multiplyScalar(Math.exp(-0.7 * dt)); q.p.addScaledVector(q.v, dt); });
-      for (let i = 0; i < 90; i++) { const q = this.puffs[i], size = q ? Math.max(0, 0.6 + q.age * 1.1) * Math.max(0, 1 - q.age / 7) : 0; if (q) m.makeScale(size, size, size).setPosition(q.p); else m.makeScale(0, 0, 0); this.smoke.setMatrixAt(i, m); }
+      for (let i = 0; i < PUFFS; i++) { const q = this.puffs[i], size = q ? Math.max(0, 0.6 + q.age * 1.1) * Math.max(0, 1 - q.age / 7) : 0; if (q) m.compose(q.p, facing, scale.setScalar(size)); else m.makeScale(0, 0, 0); this.smoke.setMatrixAt(i, m); }
       this.smoke.instanceMatrix.needsUpdate = true;
       if (this.puffs.every((q) => q.age > 7)) this.puffs.length = 0;
     }

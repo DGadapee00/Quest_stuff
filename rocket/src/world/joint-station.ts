@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { part } from '../sim/catalog';
 import { BOLTS, LEAK_LIMIT, TORQUE, boltState, leakRate, turnBolt } from '../sim/joint';
 import { INK, Panel } from '../vr/panel';
-import { COLOR, add, box, metal, paint, type Shop } from './kit';
+import { COLOR, add, bake, box, metal, paint, type Shop } from './kit';
 import { INCH, RocketModel } from './rocket';
 import { CRADLE } from './site';
 
@@ -24,12 +24,13 @@ export class JointStation {
     const face = new THREE.Group(); face.rotation.y = -Math.PI / 2; face.position.x = -0.006; g.add(face);
     for (let i = 0; i < BOLTS; i++) {
       const a = Math.PI / 2 - (i * 2 * Math.PI) / BOLTS;
-      const head = add(face, new THREE.CylinderGeometry(0.0066, 0.0066, 0.007, 6).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x9aa4ad, metalness: 0.5, roughness: 0.4 }), 1.5 * INCH * Math.cos(a), 1.5 * INCH * Math.sin(a), 0);
+      const head = add(face, new THREE.CylinderGeometry(0.0066, 0.0066, 0.007, 6).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x9aa4ad, metalness: 0.75, roughness: 0.3 }), 1.5 * INCH * Math.cos(a), 1.5 * INCH * Math.sin(a), 0);
       const pick = add(head, new THREE.SphereGeometry(0.014, 8, 6), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
       pick.userData.target = { kind: 'button', press: () => this.choose(i) }; shop.hands.touchable.add(pick); this.heads.push(head);
     }
     const arm = new THREE.Group(); this.wrench.add(arm); face.add(this.wrench); arm.rotation.z = 0.5;
-    add(arm, new THREE.CylinderGeometry(0.009, 0.009, 0.03, 16).rotateX(Math.PI / 2), paint(COLOR.dark, 0.5, 0.4), 0, 0, 0.012); box(arm, 0.24, 0.012, 0.01, 0.12, 0, 0.025, metal()); add(arm, new THREE.CapsuleGeometry(0.013, 0.09, 4, 10).rotateZ(Math.PI / 2), paint(COLOR.orange), 0.21, 0, 0.025);
+    add(arm, new THREE.CylinderGeometry(0.009, 0.009, 0.03, 40).rotateX(Math.PI / 2), paint(COLOR.dark, 0.5, 0.4), 0, 0, 0.012); add(arm, new THREE.CylinderGeometry(0.017, 0.017, 0.016, 40).rotateX(Math.PI / 2), metal(), 0, 0, 0.026); add(arm, new THREE.CapsuleGeometry(0.0058, 0.2, 8, 24).rotateZ(Math.PI / 2), metal(), 0.11, 0, 0.025); add(arm, new THREE.TorusGeometry(0.0085, 0.0025, 12, 32).rotateY(Math.PI / 2), metal(), 0.148, 0, 0.025); add(arm, new THREE.CapsuleGeometry(0.013, 0.09, 10, 32).rotateZ(Math.PI / 2), paint(COLOR.orange), 0.21, 0, 0.025);
+    bake(arm);
     // The pivot stays still while the arm turns, so angles are measured against something fixed.
     arm.userData.target = { kind: 'dial', pivot: this.wrench, turn: (rad: number) => { arm.rotation.z += rad; this.pull(-rad, arm); } };
     shop.hands.touchable.add(arm);

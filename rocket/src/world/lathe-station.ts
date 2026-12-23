@@ -3,7 +3,7 @@ import { inTolerance, limits, part } from '../sim/catalog';
 import { Lathe, LOAD, type Preset } from '../sim/lathe';
 import { YOU } from '../sim/program';
 import { INK, Panel } from '../vr/panel';
-import { COLOR, add, box, metal, paint, rod, type Shop } from './kit';
+import { COLOR, add, bake, box, darkMetal, metal, paint, pipe, rod, turned, type Shop } from './kit';
 import { INCH, flangeGeometry } from './rocket';
 
 const AT = new THREE.Vector3(-7, 0, 6);
@@ -35,16 +35,29 @@ export class LatheStation {
 
   constructor(private readonly shop: Shop) {
     const g = this.root; g.position.copy(AT); shop.scene.add(g);
-    box(g, 1.5, 0.85, 0.55, 0.1, 0.425, -0.02, paint(0x47606f)); box(g, 1.5, 0.1, 0.4, 0.1, 0.9, 0, metal());
-    box(g, 0.45, 0.5, 0.42, 0.45, 1.18, 0, paint(COLOR.blue)); // headstock
+    const body = new THREE.Group(), coat = paint(0x2f5f78, 0.1, 0.36), pale = paint(0xe6e8e6, 0.05, 0.4); g.add(body);
+    // Two pedestals, a chip tray, and the bed with its polished ways.
+    for (const x of [-0.42, 0.55]) { box(body, 0.44, 0.72, 0.5, x, 0.38, -0.02, coat, 0.04); box(body, 0.46, 0.06, 0.52, x, 0.03, -0.02, paint(COLOR.rubber), 0.02); }
+    box(body, 1.56, 0.05, 0.58, 0.07, 0.76, 0, darkMetal(), 0.02); box(body, 1.5, 0.12, 0.3, 0.1, 0.84, -0.02, coat, 0.03);
+    for (const z of [-0.13, 0.09]) { rod(body, 0.016, 0.016, 1.46, -0.62, 0.915, z, metal()); box(body, 1.46, 0.03, 0.05, 0.11, 0.9, z, metal(), 0.008); }
+    rod(body, 0.011, 0.011, 1.4, -0.6, 0.86, 0.17, metal()); rod(body, 0.008, 0.008, 1.4, -0.6, 0.825, 0.17, metal());
+    // Headstock, with its gear levers and stop button.
+    box(body, 0.5, 0.42, 0.42, 0.47, 1.14, -0.01, pale, 0.06); box(body, 0.51, 0.1, 0.43, 0.47, 1.0, -0.01, coat, 0.03); box(body, 0.34, 0.16, 0.02, 0.5, 1.23, 0.2, paint(COLOR.dark), 0.02);
+    for (const x of [0.41, 0.51]) { add(body, new THREE.CylinderGeometry(0.02, 0.022, 0.03, 32).rotateX(Math.PI / 2), metal(), x, 1.23, 0.22); add(body, new THREE.CapsuleGeometry(0.006, 0.05, 6, 16), metal(), x, 1.26, 0.235); add(body, new THREE.SphereGeometry(0.012, 20, 14), paint(COLOR.rubber), x, 1.297, 0.235); }
+    add(body, new THREE.CylinderGeometry(0.022, 0.024, 0.025, 32).rotateX(Math.PI / 2), paint(0xc8322b, 0, 0.3), 0.6, 1.23, 0.222);
+    // Tailstock pushed back out of the way, the apron the wheels are on, and a coolant hose.
+    box(body, 0.16, 0.2, 0.17, -0.52, 1.02, -0.02, coat, 0.03); rod(body, 0.022, 0.022, 0.12, -0.46, 1.1, -0.02, metal()); box(body, 0.46, 0.17, 0.09, -0.18, 0.93, 0.235, pale, 0.025);
+    pipe(body, [[0.24, 1.28, -0.12], [0.18, 1.42, -0.12], [0.06, 1.4, -0.1], [0.012, 1.3, -0.07]], 0.007, paint(COLOR.orange)); bake(body);
     this.chuck.position.set(0.05, SPINDLE.y, 0); g.add(this.chuck);
-    rod(this.chuck, 0.075, 0.075, 0.09, 0.09, 0, 0, metal()); rod(this.chuck, 0.018, 0.018, 0.17, -0.07, 0, 0, paint(COLOR.dark, 0.5, 0.4));
+    turned(this.chuck, [[0.0001, 0], [0.06, 0], [0.074, 0.004], [0.075, 0.03], [0.072, 0.034], [0.075, 0.038], [0.075, 0.095], [0.05, 0.1]], metal(), 0.085, 0, 0, 60).rotation.z = -Math.PI / 2; rod(this.chuck, 0.0188, 0.0188, 0.17, -0.07, 0, 0, darkMetal());
     for (let i = 0; i < 3; i++) { const jaw = box(this.chuck, 0.03, 0.03, 0.02, 0.08, 0.045 * Math.cos(i * 2.094), 0.045 * Math.sin(i * 2.094), paint(COLOR.dark)); jaw.rotation.x = -i * 2.094; }
-    this.work = add(g, new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0xc9d1d8, metalness: 0.5, roughness: 0.32, side: THREE.DoubleSide }), 0, SPINDLE.y, 0);
+    bake(this.chuck);
+    this.work = add(g, new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0xdadfe3, metalness: 0.95, roughness: 0.22, side: THREE.DoubleSide }), 0, SPINDLE.y, 0);
     // The insert's working corner is at each tool's origin.
     const tip = paint(COLOR.gold, 0.4, 0.4);
     box(this.turnTool, 0.05 * INCH, 0.012, 0.012, 0.025 * INCH, 0, 0.006, tip); box(this.turnTool, 0.016, 0.016, 0.12, 0.008, -0.002, 0.07, paint(COLOR.dark)); box(this.turnTool, 0.07, 0.05, 0.07, 0.01, -0.025, 0.14, metal());
     box(this.grooveTool, 0.02, 0.01, 0.25 * INCH, -0.01, 0, 0, tip); box(this.grooveTool, 0.1, 0.016, 0.012, -0.07, 0, 0, paint(COLOR.dark)); box(this.grooveTool, 0.06, 0.07, 0.07, -0.14, -0.02, 0, metal());
+    for (const t of [this.turnTool, this.grooveTool]) bake(t);
     g.add(this.turnTool, this.grooveTool);
     this.wheels = { z: this.wheel(-0.32, 'Z'), x: this.wheel(-0.05, 'X') };
     this.chips = new THREE.InstancedMesh(new THREE.BoxGeometry(0.004, 0.001, 0.0015), paint(0xe8dcc0, 0.5, 0.3), 60); this.chips.frustumCulled = false; g.add(this.chips);
@@ -54,8 +67,8 @@ export class LatheStation {
 
   private wheel(x: number, axis: 'X' | 'Z'): THREE.Group {
     const pivot = new THREE.Group(), face = new THREE.Group(); pivot.position.set(x, 0.94, 0.3); this.root.add(pivot); pivot.add(face);
-    add(face, new THREE.TorusGeometry(0.075, 0.009, 10, 32), metal()); box(face, 0.15, 0.012, 0.008, 0, 0, 0, metal()); box(face, 0.012, 0.15, 0.008, 0, 0, 0, metal());
-    add(face, new THREE.CylinderGeometry(0.011, 0.011, 0.05, 14).rotateX(Math.PI / 2), paint(COLOR.orange), 0.075, 0, 0.03);
+    add(face, new THREE.TorusGeometry(0.075, 0.0085, 18, 72), metal()); for (let i = 0; i < 3; i++) { const a = (i * 2 * Math.PI) / 3; add(face, new THREE.CapsuleGeometry(0.0055, 0.06, 6, 16).rotateZ(a - Math.PI / 2), metal(), 0.038 * Math.cos(a), 0.038 * Math.sin(a), 0); } add(face, new THREE.CylinderGeometry(0.017, 0.02, 0.03, 36).rotateX(Math.PI / 2), darkMetal());
+    add(face, new THREE.CapsuleGeometry(0.011, 0.032, 8, 24).rotateX(Math.PI / 2), paint(COLOR.orange), 0.075, 0, 0.034); bake(face);
     // An unseen disc makes the whole wheel easy to grab with a mouse or a ray.
     const disc = add(pivot, new THREE.CylinderGeometry(0.1, 0.1, 0.03, 20).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })); disc.renderOrder = -1;
     pivot.userData.target = { kind: 'dial', pivot, turn: (rad: number, dt: number) => {
@@ -125,7 +138,7 @@ export class LatheStation {
     }
     this.chips.instanceMatrix.needsUpdate = true;
     for (let i = this.bits.length - 1; i >= 0; i--) if (this.bits[i].life <= 0) this.bits.splice(i, 1);
-    if (here) this.draw();
+    if (here || !this.panel.painted) this.draw();
   }
 
   private draw(): void {

@@ -21,8 +21,9 @@ const seed = () => Math.floor(Math.random() * 2 ** 31);
 const program = new Program(load(store) ?? seed());
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.xr.enabled = true; renderer.xr.setFoveation(1);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.xr.enabled = true; renderer.xr.setFoveation(0.6);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
 $('view').append(renderer.domElement);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.03, 3000), rig = new THREE.Group();
 camera.rotation.order = 'YXZ'; rig.add(camera); scene.add(rig);
@@ -44,15 +45,15 @@ hands.onGesture = () => sound.start();
 hands.onLook = (dx, dy) => { camera.rotation.y += dx * 0.0032; camera.rotation.x = Math.max(-1.3, Math.min(1.4, camera.rotation.x + dy * 0.0032)); };
 
 const news = (text: string, bad = false) => { board.latest = { text, bad }; $('news').textContent = text; $('news').className = bad ? 'bad' : ''; };
-const shop: Shop = { scene, program, hands, sound, news, travel };
-const site = new Site(scene, program), board = new CrewBoard(shop), hoist = new Hoist(shop);
+const shop: Shop = { scene, camera, program, hands, sound, news, travel };
+const site = new Site(scene, program, renderer), board = new CrewBoard(shop), hoist = new Hoist(shop);
 const lathe = new LatheStation(shop), bench = new BenchStation(shop), joint = new JointStation(shop);
 const launch = new Launch(shop, site, STANDS.pad.at, STANDS.pad.yaw);
 program.onNews = news;
 
 function stand(place: Place, x = STANDS[place].at.x): void {
   const { at, yaw, look, fov, back = 0 } = STANDS[place];
-  shownX = x; rig.rotation.y = yaw; rig.position.set(x, 0, at.z);
+  shownX = x; site.light(place, x); rig.rotation.y = yaw; rig.position.set(x, 0, at.z);
   if (renderer.xr.isPresenting) {
     // Put the player's head, not the middle of their room, on the spot.
     const head = camera.position.clone().setY(0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); rig.position.sub(head);
@@ -124,6 +125,15 @@ function sticks(dt: number): void {
   }
 }
 
+/** If a headset cannot keep up for a few seconds, drop the shadows, which cost the most. */
+let slow = 0;
+function watch(dt: number): void {
+  if (!renderer.xr.isPresenting || !renderer.shadowMap.enabled) return;
+  slow = Math.max(0, slow + (dt > 1 / 60 ? dt : -dt));
+  if (slow < 4) return;
+  renderer.shadowMap.enabled = false; scene.traverse((o) => { if (o instanceof THREE.Mesh && o.material instanceof THREE.Material) o.material.needsUpdate = true; });
+}
+
 const clock = new THREE.Clock(); let sinceSave = 0;
 function frame(dt: number): void {
   if (settle && --settle === 0) stand(here);
@@ -137,7 +147,7 @@ function frame(dt: number): void {
 }
 addEventListener('pagehide', () => save(store, program.state));
 travel(program.state.onPad ? 'pad' : 'hangar');
-renderer.setAnimationLoop(() => { frame(Math.min(0.05, clock.getDelta())); renderer.render(scene, camera); });
+renderer.setAnimationLoop(() => { const dt = clock.getDelta(); watch(dt); frame(Math.min(0.05, dt)); renderer.render(scene, camera); });
 
 // For the browser test, and for poking at things from the console.
 Object.assign(window, { shop: { program, lathe, bench, joint, hoist, site, launch, hands, board, camera, rig, renderer, travel, command, frame } });

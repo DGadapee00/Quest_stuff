@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PARTS, ROCKET, type PartId } from '../sim/catalog';
-import { COLOR, add, box, metal, paint, rod } from './kit';
+import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, rod } from './kit';
 
 export const INCH = 0.0254;
 const R = ROCKET.diameter / 2;
@@ -11,40 +11,79 @@ export function flangeGeometry(outline: [z: number, r: number][], groove: number
   const loop: [number, number][] = [[0, 0.75], [0, 0.875], [groove, 0.875], [groove, 1.125], [0, 1.125], [0, first[1]], ...outline, [last[0], 0.75], [0, 0.75]];
   // Doubled points keep the corners sharp.
   const points = loop.flatMap(([z, r]) => { const p = new THREE.Vector2(r * INCH, z * INCH); return [p, p.clone()]; });
-  return new THREE.LatheGeometry(points, 48).rotateZ(-Math.PI / 2);
+  return new THREE.LatheGeometry(points, 96).rotateZ(-Math.PI / 2);
 }
 const FINISHED: [number, number][] = [[0.5, 2], [0.5, 0.875], [1, 0.875]];
 
+/** Rocket skin: ring welds, rivets and a little weathering. Drawn with the rocket's length running up the canvas. */
+const skins = new Map<string, THREE.MeshStandardMaterial>();
+function skin(length: number, color: string, words = ''): THREE.MeshStandardMaterial {
+  const key = `${length}/${color}/${words}`, had = skins.get(key); if (had) return had;
+  const w = 1024, h = Math.min(4096, Math.max(512, Math.round(length * 270))), m = h / length;
+  const map = canvasTexture(w, h, (g) => {
+    g.fillStyle = color; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 70; i++) { g.globalAlpha = 0.018; g.fillStyle = i % 2 ? '#000' : '#fff'; g.fillRect(Math.random() * w, 0, 4 + Math.random() * 50, h); }
+    g.globalAlpha = 0.2; g.fillStyle = '#10161b';
+    for (let y = 0.9; y < length; y += 1.2) { g.fillRect(0, h - y * m, w, 2); for (let x = 4; x < w; x += 16) { g.fillRect(x, h - y * m - 8, 2.5, 2.5); g.fillRect(x, h - y * m + 8, 2.5, 2.5); } }
+    for (const x of [0.12, 0.62]) g.fillRect(x * w, 0, 2, h);
+    g.globalAlpha = 1;
+    // Twice, so the name can be read from either side.
+    if (words) for (const x of [0.25, 0.75]) { g.save(); g.translate(x * w, h * 0.72); g.rotate(-Math.PI / 2); g.fillStyle = '#20303d'; g.font = `800 ${Math.round(m * 0.5)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(words, 0, 0); g.restore(); }
+  });
+  map.wrapS = THREE.RepeatWrapping; map.offset.x = 0.25;
+  const made = new THREE.MeshStandardMaterial({ map, roughness: 0.34, metalness: 0.05, side: THREE.DoubleSide }); skins.set(key, made); return made;
+}
+
 function build(id: PartId): THREE.Group {
   const g = new THREE.Group();
-  const both = new THREE.MeshStandardMaterial({ color: COLOR.white, roughness: 0.6, side: THREE.DoubleSide });
-  const dome = (x: number, face: 1 | -1) => { const m = add(g, new THREE.SphereGeometry(R * 0.98, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2).rotateZ((-face * Math.PI) / 2), metal(), x); m.scale.x = 0.45; };
+  const shell = (length: number, x: number, m: THREE.Material, r = R) => rod(g, r, r, length, x, 0, 0, m, true, 96);
+  const band = (x: number, length: number, color: number) => shell(length, x, paint(color, 0.05, 0.35), R + 0.003);
+  const ring = (x: number, m: THREE.Material = metal(), t = 0.012) => add(g, new THREE.TorusGeometry(R, t, 8, 96).rotateY(Math.PI / 2), m, x);
+  const dome = (x: number, face: 1 | -1) => { const m = add(g, new THREE.SphereGeometry(R * 0.985, 72, 28, 0, Math.PI * 2, 0, Math.PI / 2).rotateZ((-face * Math.PI) / 2), paint(0x7f8b95, 0.8, 0.5), x); m.scale.x = 0.45; };
+  const glow = new THREE.MeshStandardMaterial({ color: 0x6d6660, metalness: 0.9, roughness: 0.3, side: THREE.DoubleSide });
   const bell = (x: number, y: number, z: number, s: number) => {
-    const outline = [[0.1, 0.42], [0.1, 0.32], [0.05, 0.24], [0.11, 0.14], [0.17, 0]].map(([r, h]) => new THREE.Vector2(r * s, h * s));
-    add(g, new THREE.LatheGeometry(outline, 24).rotateZ(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x59636c, metalness: 0.6, roughness: 0.4, side: THREE.DoubleSide }), x, y, z);
-    rod(g, 0.1 * s, 0.07 * s, 0.08 * s, x + 0.42 * s, y, z, metal());
+    const curve = new THREE.CatmullRomCurve3([[0.17, 0], [0.153, 0.05], [0.115, 0.14], [0.066, 0.225], [0.05, 0.255], [0.07, 0.29], [0.098, 0.33], [0.1, 0.42]].map(([r, h]) => new THREE.Vector3(r * s, h * s, 0)));
+    add(g, new THREE.LatheGeometry(curve.getPoints(s > 2 ? 32 : 18).map((p) => new THREE.Vector2(p.x, p.y)), s > 2 ? 64 : 32).rotateZ(-Math.PI / 2), glow, x, y, z);
+    // Hoops around the bell, and the lines that feed the chamber.
+    for (const [r, h] of [[0.171, 0.002], [0.137, 0.09], [0.1, 0.17]]) add(g, new THREE.TorusGeometry(r * s, 0.0045 * s, 6, s > 2 ? 64 : 32).rotateY(Math.PI / 2), darkMetal(), x + h * s, y, z);
+    add(g, new THREE.TorusGeometry(0.1 * s, 0.013 * s, 8, 32).rotateY(Math.PI / 2), metal(), x + 0.33 * s, y, z);
+    rod(g, 0.1 * s, 0.062 * s, 0.07 * s, x + 0.42 * s, y, z, darkMetal());
+    for (const k of [1, -1]) pipe(g, [[x + 0.33 * s, y + k * 0.1 * s, z], [x + 0.38 * s, y + k * 0.145 * s, z], [x + 0.45 * s, y + k * 0.1 * s, z], [x + 0.48 * s, y + k * 0.03 * s, z]], 0.011 * s, k > 0 ? metal() : paint(0xb06a3a, 0.9, 0.3));
   };
   if (id === 's1Tank') {
-    rod(g, R, R, 10, 0, 0, 0, both, true, 48); dome(0.35, -1); dome(9.65, 1);
-    rod(g, R + 0.004, R + 0.004, 0.5, 4.2, 0, 0, paint(COLOR.dark), true, 48); rod(g, R + 0.004, R + 0.004, 0.12, 9.6, 0, 0, paint(COLOR.orange), true, 48);
+    shell(10, 0, skin(10, '#f1efe8', 'ORBITAL')); dome(0.35, -1); dome(9.65, 1);
+    band(5.6, 0.5, COLOR.dark); band(9.55, 0.14, COLOR.orange); ring(0.01); ring(9.99);
+    // The raceway that carries wiring past the tanks.
+    box(g, 9.2, 0.05, 0.09, 5, R + 0.015, 0, paint(0xdad8d0, 0, 0.4), 0.02);
   }
   if (id === 's2Tank') {
-    rod(g, R, R, 2.6, 0, 0, 0, both, true, 48); dome(0.32, -1); dome(2.3, 1);
-    rod(g, 0.875 * INCH, 0.875 * INCH, 0.12, -0.075, 0, 0, metal()); rod(g, R + 0.004, R + 0.004, 0.12, 0.1, 0, 0, paint(COLOR.orange), true, 48);
+    shell(2.6, 0, skin(2.6, '#f1efe8')); dome(0.32, -1); dome(2.3, 1);
+    rod(g, 0.875 * INCH, 0.875 * INCH, 0.12, -0.075, 0, 0, metal()); band(0.1, 0.12, COLOR.orange); ring(0.01); ring(2.59);
+    // Six stringers inside the skirt, seen from the joint.
+    for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6 + 0.26; box(g, 0.3, 0.02, 0.05, 0.16, (R - 0.02) * Math.cos(a), (R - 0.02) * Math.sin(a), darkMetal()).rotation.x = -a; }
   }
   if (id === 's1Engines') {
-    rod(g, R, R, 0.42, 0.58, 0, 0, paint(COLOR.dark), false, 48);
+    rod(g, R * 0.985, R * 0.985, 0.03, 0.56, 0, 0, darkMetal(), false, 96); shell(0.42, 0.58, paint(COLOR.dark, 0.1, 0.4)); ring(0.58, darkMetal(), 0.018); ring(0.99);
     bell(0, 0, 0, 1.2); for (let i = 0; i < 8; i++) bell(0, 0.41 * Math.cos((i * Math.PI) / 4), 0.41 * Math.sin((i * Math.PI) / 4), 1.2);
   }
   if (id === 's2Engine') { bell(0, 0, 0, 2.9); rod(g, 2 * INCH, 2 * INCH, 0.0127, 1.387, 0, 0, metal()); rod(g, 0.03, 0.03, 0.12, 1.27, 0, 0, metal()); }
   if (id === 'loxFlange') add(g, flangeGeometry(FINISHED, 0.1), metal());
-  if (id === 'interstage') { rod(g, R, R, 2, 0, 0, 0, new THREE.MeshStandardMaterial({ color: COLOR.dark, roughness: 0.6, side: THREE.DoubleSide }), true, 48); }
-  if (id === 'computer') { box(g, 0.12, 0.16, 0.24, 0.06, 0.2, 0, paint(COLOR.green)); box(g, 0.05, 0.03, 0.05, 0.06, 0.29, 0, paint(COLOR.dark)); }
-  if (id === 'payload') { box(g, 0.6, 0.55, 0.55, 0.45, 0, 0, paint(COLOR.gold, 0.5, 0.4)); box(g, 0.55, 0.02, 0.55, 0.45, 0.32, 0, paint(0x26406e, 0.3, 0.4)); box(g, 0.55, 0.02, 0.55, 0.45, -0.32, 0, paint(0x26406e, 0.3, 0.4)); rod(g, 0.35, 0.2, 0.15, 0, 0, 0, metal()); }
-  if (id === 'fairing') {
-    const nose = Array.from({ length: 17 }, (_, i) => { const t = i / 16; return new THREE.Vector2(R * Math.sqrt(1 - t ** 2.2) + (i === 16 ? 0.0001 : 0), 0.8 + 1.6 * t); });
-    add(g, new THREE.LatheGeometry([new THREE.Vector2(R, 0), ...nose], 48).rotateZ(-Math.PI / 2), both); rod(g, R + 0.004, R + 0.004, 0.1, 0.1, 0, 0, paint(COLOR.orange), true, 48);
+  if (id === 'interstage') { shell(2, 0, skin(2, '#262d34')); ring(0.01); ring(1.99); for (let i = 0; i < 24; i++) { const a = (i * Math.PI) / 12; for (const x of [0.05, 1.95]) add(g, new THREE.SphereGeometry(0.014, 8, 6), metal(), x, R * Math.cos(a), R * Math.sin(a)); } }
+  if (id === 'computer') { box(g, 0.12, 0.16, 0.24, 0.06, 0.2, 0, paint(0x39434c, 0.7, 0.35)); box(g, 0.1, 0.012, 0.2, 0.06, 0.286, 0, paint(COLOR.green)); for (const z of [-0.06, 0, 0.06]) rod(g, 0.015, 0.015, 0.03, -0.02, 0.2, z, paint(COLOR.gold, 0.9, 0.3)); }
+  if (id === 'payload') {
+    const foil = paint(COLOR.gold, 0.95, 0.32), cells = paint(0x1a2f5c, 0.4, 0.18);
+    box(g, 0.6, 0.55, 0.55, 0.45, 0, 0, foil, 0.03); for (const y of [0.3, -0.3]) { box(g, 0.55, 0.018, 0.55, 0.45, y, 0, cells, 0.005); for (let i = -2; i <= 2; i++) box(g, 0.55, 0.02, 0.006, 0.45, y, i * 0.1, metal(), 0.002); }
+    rod(g, 0.35, 0.2, 0.15, 0, 0, 0, metal()); const dish = add(g, new THREE.SphereGeometry(0.17, 40, 16, 0, Math.PI * 2, 0, 1.05).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: COLOR.white, roughness: 0.35, side: THREE.DoubleSide }), 0.94); dish.rotation.y = 0.15;
   }
+  if (id === 'fairing') {
+    const nose = Array.from({ length: 41 }, (_, i) => { const t = i / 40; return new THREE.Vector2(Math.max(0.0001, R * Math.sqrt(1 - t ** 2.2)), 0.8 + 1.6 * t); });
+    add(g, new THREE.LatheGeometry([new THREE.Vector2(R, 0), new THREE.Vector2(R, 0.4), ...nose], 96).rotateZ(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: COLOR.white, roughness: 0.3, side: THREE.DoubleSide }));
+    band(0.1, 0.1, COLOR.orange); ring(0.01);
+    // The seam where the two halves split.
+    const seam = nose.map((p) => [p.y, p.x + 0.001, 0] as [number, number, number]);
+    for (const k of [1, -1]) pipe(g, [[0, k * R, 0], ...seam.filter((_, i) => i % 4 === 0).map(([x, y]) => [x, k * y, 0] as [number, number, number])], 0.005, darkMetal());
+  }
+  bake(g);
   return g;
 }
 

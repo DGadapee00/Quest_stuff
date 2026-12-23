@@ -1,6 +1,6 @@
 # Orbital Shop
 
-Build an orbital rocket in a hangar, by hand and with a robot crew, then roll it out and fly it. Runs in a browser on a flat screen or a Meta Quest. Version 0.1 is the whole loop, kept rough on purpose: mechanics first, looks later.
+Build an orbital rocket in a hangar, by hand and with a robot crew, then roll it out and fly it. Runs in a browser on a flat screen or a Meta Quest. Version 0.1 is the whole loop, kept simple on purpose.
 
 ```sh
 npm ci
@@ -42,4 +42,3 @@ Made up or simplified: the rocket is our own design, shop hours run at half a se
 
 - Try it on a real Quest: comfort, reach, text size, frame rate, hand tracking. None of that is checked yet.
 - More work by hand: weld the tanks, build an engine, place parts on the circuit board.
-- Then the looks.

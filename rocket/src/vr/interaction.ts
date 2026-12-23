@@ -36,13 +36,14 @@ export class Interaction {
   private readonly pulse = new Map<Hand, number>();
 
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly camera: THREE.Camera, private readonly rig: THREE.Object3D, scene: THREE.Scene) {
-    const dot = () => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.006, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff8a3d, depthTest: false })); m.renderOrder = 9; m.visible = false; scene.add(m); return m; };
+    const dot = () => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.005, 24, 16), new THREE.MeshBasicMaterial({ color: 0xff8a3d, depthTest: false })); m.renderOrder = 9; m.visible = false; scene.add(m); return m; };
     this.mouse = { object: camera, mouse: true, dot: dot() };
     this.hands.push(this.mouse);
     for (const i of [0, 1]) {
       const object = renderer.xr.getController(i);
       const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 }));
-      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.07, 4, 10).rotateX(Math.PI / 2).translate(0, 0, 0.05), new THREE.MeshStandardMaterial({ color: 0xe9eef2, roughness: 0.6 }));
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.0155, 0.075, 12, 32).rotateX(Math.PI / 2 - 0.35).translate(0, -0.012, 0.055), new THREE.MeshStandardMaterial({ color: 0xf1f3f4, roughness: 0.35 }));
+      body.add(new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.0045, 16, 48).rotateX(-0.35), new THREE.MeshStandardMaterial({ color: 0xf47b2a, roughness: 0.35 })));
       object.add(line, body); object.visible = false; rig.add(object);
       const hand: Hand = { object, mouse: false, line, dot: dot() };
       this.hands.push(hand);
