@@ -16,11 +16,13 @@ export const TASKS: Task[] = [
 export const task = (id: string): Task => TASKS.find((t) => t.id === id)!;
 export interface Bar { id: string; from: number; to: number }
 /** One crew does one thing at a time, in the order you give. Buying runs by itself. */
-export function plan(order: string[]): { bars: Bar[]; weeks: number; stuck: string[]; critical: string[] } {
+export function plan(order: string[], late?: string): { bars: Bar[]; weeks: number; stuck: string[]; critical: string[] } {
   const bars = new Map<string, Bar>(), left = [...order], free: Partial<Record<Crew, number>> = {}, before = new Map<string, string | undefined>(), last: Partial<Record<Crew, string>> = {}; let moved = true;
-  while (left.length && moved) { moved = false; const blocked = new Set<Crew>(); for (const id of [...left]) { const t = task(id); if (blocked.has(t.crew) && t.crew !== 'buy') continue; if (t.after.some((a) => !bars.has(a))) { blocked.add(t.crew); continue; } let from = 0, by: string | undefined; for (const a of t.after) if (bars.get(a)!.to > from) { from = bars.get(a)!.to; by = a; } if (t.crew !== 'buy' && (free[t.crew] ?? 0) > from) { from = free[t.crew]!; by = last[t.crew]; } bars.set(id, { id, from, to: from + t.weeks }); before.set(id, by); if (t.crew !== 'buy') { free[t.crew] = from + t.weeks; last[t.crew] = id; } left.splice(left.indexOf(id), 1); moved = true; } }
+  while (left.length && moved) { moved = false; const blocked = new Set<Crew>(); for (const id of [...left]) { const t = task(id), weeks = t.weeks + (id === late ? 1 : 0); if (blocked.has(t.crew) && t.crew !== 'buy') continue; if (t.after.some((a) => !bars.has(a))) { blocked.add(t.crew); continue; } let from = 0, by: string | undefined; for (const a of t.after) if (bars.get(a)!.to > from) { from = bars.get(a)!.to; by = a; } if (t.crew !== 'buy' && (free[t.crew] ?? 0) > from) { from = free[t.crew]!; by = last[t.crew]; } bars.set(id, { id, from, to: from + weeks }); before.set(id, by); if (t.crew !== 'buy') { free[t.crew] = from + weeks; last[t.crew] = id; } left.splice(left.indexOf(id), 1); moved = true; } }
   const all = [...bars.values()], weeks = Math.max(0, ...all.map((b) => b.to)), critical: string[] = []; for (let at: string | undefined = all.find((b) => b.to === weeks)?.id; at; at = before.get(at)) critical.unshift(at); return { bars: all, weeks, stuck: left, critical };
 }
+/** The jobs where one lost week moves the finish. */
+export const holdUps = (order: string[]): string[] => { const { weeks } = plan(order); return order.filter((id) => plan(order, id).weeks > weeks); };
 /** As a newcomer would write it down: in no order that works. */
 export const FIRST_DRAFT = ['nose', 'tanks', 'stack', 'engine', 'harness', 'ship', 'nine', 'injector', 'buyPlate', 'press', 'chamber', 'gnc', 'valves', 'lines', 'tvc', 'pump', 'design', 'buyCopper', 'buyGyro'];
 /** The board wants the shortest plan there is. */

@@ -41,5 +41,5 @@ export function signTest(s: ProgramState, id: TestId, ok: boolean): string | nul
 /** Whether the numbers really say so. Nobody is told; the tests use it, and so does the second look at the readiness review. */
 export const trulyMet = (s: ProgramState, id: TestId): boolean => { const l = s.stand.last[id]; return !!l && l.out.ran && !l.out.wreck && !l.out.found && l.out.secs >= article(id).secs - 0.01 && article(id).meets(l.out.data, truth(s)); };
 /** The next thing the campaign is waiting for that can be done now. */
-export const nextTest = (s: ProgramState): Article | undefined => ARTICLES.find((a) => !s.stand.signed[a.id]?.ok && !waits(s, a));
+export const nextTest = (s: ProgramState, mine: (id: TestId) => boolean = () => true): Article | undefined => ARTICLES.find((a) => mine(a.id) && !s.stand.signed[a.id]?.ok && !waits(s, a));
 export type { Data };

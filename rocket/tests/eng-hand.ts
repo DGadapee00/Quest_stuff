@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { CASES, JOB, LINES, ROWS, boats, clashes, close, edit, jointSums, license, load, logRun, partSums, rangeWork, redraw, release, risk, run, LIMIT, test, type Drawing, type Topic } from '../src/sim/eng';
+import { CASES, JOB, LINES, ROWS, WORKS, boats, clashes, close, edit, jointSums, license, load, logRun, partSums, rangeWork, redraw, release, risk, run, LIMIT, test, type Drawing, type Topic } from '../src/sim/eng';
 import type { ProgramState } from '../src/sim/program';
 
 /** A bracket that passes everything: 7075, with a real radius. */
-export const GOOD: Drawing = { metal: 1, root: 60, tip: 28, thick: 10, radius: 8, hole: 0, at: 50 };
+export const GOOD: Drawing = WORKS;
 /** Do the engineering the way a careful person would. */
 export function engineer(s: ProgramState, which: Topic[] = ['part', 'joints', 'code', 'range']): void {
   const e = s.eng, put = (t: string, list: { id: string; answer: number; digits: number }[]) => { e.sums[t] = { ...e.sums[t], ...Object.fromEntries(list.map((q) => [q.id, +q.answer.toFixed(q.digits)])) }; };

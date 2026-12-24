@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOLT, CASES, CHECK, COAST, DELAY, DOCS, HOLDS, JOB, KNOBS, LEVELS, LIMIT, LINES, METALS, PADAT, ROWS, SIGMA, TOPICS, TOWNS, Watch, analyse, boats, close, done, edit, falls, from, jointSums, license, limits, load, logRun, meshing, partSums, questions, rangeWork, redraw, releasing, report, risk, sci, test, theirs, weigh, type Drawing, type Hold, type Risk, type Run, type Topic, type Town, type Trouble, type Where } from '../sim/eng';
+import { BOLT, CASES, CHECK, WORKS, COAST, DELAY, DOCS, HOLDS, JOB, KNOBS, LEVELS, LIMIT, LINES, METALS, PADAT, ROWS, SIGMA, TOPICS, TOWNS, Watch, analyse, boats, close, done, edit, falls, from, jointSums, license, limits, load, logRun, meshing, partSums, questions, rangeWork, redraw, releasing, report, risk, sci, test, theirs, weigh, type Drawing, type Hold, type Risk, type Run, type Topic, type Town, type Trouble, type Where } from '../sim/eng';
 import type { Answer, Mesh } from '../sim/eng/fem';
 import { INK, Panel } from '../vr/panel';
 import { paint, type Shop } from './kit';
@@ -85,7 +85,8 @@ export class EngStation {
     METALS.forEach((m, i) => s.button(m.name, x + (i % 2) * 357, 442 + Math.floor(i / 2) * 54, 353, 48, () => { if (!this.job) redraw(e, { metal: i }); }, d.metal === i)); const m = METALS[d.metal]; s.text(`Yields ${m.yield}, breaks ${m.ultimate} MPa. ${m.note}`, x, 566, 21, INK.dim, 710);
     s.text('How the model is held', x, 600, 21, INK.dim); HOLDS.forEach(([h, name], i) => s.button(name, x + i * 238, 614, 234, 48, () => { this.hold = h; }, this.hold === h)); s.text('Smallest triangle', x, 684, 21, INK.dim); LEVELS.forEach((l, i) => s.button(`${l} mm`, x + i * 178, 698, 174, 48, () => { this.level = i; }, this.level === i));
     s.button(this.job ? `${this.job.name}…` : 'Solve', x, 762, 470, 74, this.job ? null : () => this.solve(), true); s.button(this.fine ? 'Hide triangles' : 'Show triangles', x + 480, 762, 230, 74, () => { this.fine = !this.fine; }, this.fine);
-    s.button(e.released ? 'Released' : this.s.office.mode === 'train' ? 'Put it before the other engineers' : 'Release it to the shop', x, 850, 710, 74, e.released || this.job ? null : () => this.begin('Checking', releasing(this.s), (no) => this.tell(no, 'Released. The shop makes 14 of them.')), !e.released && e.solved.length > 1);
+    if (!e.released) s.button('Stuck? Show me', x + 480, 850, 230, 74, this.job ? null : () => { redraw(e, WORKS); this.hold = 'bolts'; this.level = 1; this.tell('This drawing passes. Write the load on the Sums page first. Then press Solve here, pick 1.25 mm and press Solve again. Fill in the other two sums, and put it before the others.'); });
+    s.button(e.released ? 'Released' : this.s.office.mode === 'train' ? 'Put it before the other engineers' : 'Release it to the shop', x, 850, e.released ? 710 : 470, 74, e.released || this.job ? null : () => this.begin('Checking', releasing(this.s), (no) => this.tell(no, 'Released. The shop makes 14 of them.')), !e.released && e.solved.length > 1);
     this.foot(s, `This holds the oxygen line to the tank. It carries ${JOB.mass} kg shaken at ${JOB.g} g, and the cold pulls it outward. It must weigh under ${JOB.heavy * 1000} g and ring above ${JOB.hz} Hz.`, 980, 1540);
   }
 

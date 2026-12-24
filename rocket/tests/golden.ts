@@ -1,3 +1,4 @@
+import { DESIGN } from '../src/sim/shop/design';
 import type { Program } from '../src/sim/program';
 import { RECIPES } from '../src/sim/shop';
 import { luck, type Hand, type RecipeId, type Settings } from '../src/sim/shop/process';
@@ -14,7 +15,7 @@ export const STAR: Hand = { cover: 1, pace: 0, steady: 1, map: [0, 4, 2, 6, 1, 5
 const CAST = { metal: 'A357 aluminum', ox: 50.5, fuel: 87.5, fillet: 2.5 };
 const read = (s: string) => Number(s.match(/-?\d+\.\d+/)![0]);
 const clean: Do[] = [['clean', { with: 'Filtered oxygen-grade solvent', rinse: 120 }], ['count'], ['light'], ['dry', { temp: 200, hours: 6 }], ['bag', { how: 'Clean bags, purged with nitrogen' }]];
-export const DESIGN = { size: { pc: 65, mr: 3.4, film: 2 }, inject: { drop: 15 }, cool: { count: 100, width: 0.7, depth: 3, wall: 0.7 }, quiet: { cavity: 39 } };
+export { DESIGN };
 export const GOLDEN: Record<RecipeId, Do[]> = {
   s1Tank: [
     ['plate', { metal: '2219-T87 aluminum' }], ['mill', { wall: 3, land: 2.2, wide: 1.5 }], ['gauge'], ['mill', (s) => ({ wall: near(2 - (read(s.gauge) - 3), 0.05), land: 2.2, wide: 1.5 })], ['gauge'], ['domes', { how: 'Form it soft, then age it' }], ['bulkhead', { how: 'Honeycomb sandwich, pumped down and sealed' }],
