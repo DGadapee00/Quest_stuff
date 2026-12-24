@@ -115,7 +115,7 @@ The engineering office calculates for real:
 | `src/sim/stand/` | The test stand: `articles.ts` lists the tests and their sums, `pid.ts` is the drawing, `day.ts` runs one test. |
 | `src/sim/space/` | Missions, the path to the Moon and the landing. |
 | `src/vr/` | Hands, mouse and in-world screens. |
-| `src/world/` | The hangar, the stations, the pad. Each station draws one piece of `sim`. `surface.ts` adds the fine scratches and brush marks. |
+| `src/world/` | The hangar, the stations, the pad. Each station draws one piece of `sim`. `surface.ts` adds scratches, chipped paint, dirt and the wet floor. `lamps.ts` works out the building's light and shade once at the start. `post.ts` is the camera lens on flat screens. |
 
 ## Pictures
 
@@ -123,4 +123,4 @@ The Earth, cloud and Moon maps in `public/space/` are NASA imagery in the public
 
 ## Next
 
-- Try it on a real Quest: comfort, reach, text size, frame rate, hand tracking. None of that is checked yet. If it runs slowly, the game turns off shadows and fine surface detail by itself.
+- Try it on a real Quest: comfort, reach, text size, frame rate, hand tracking. None of that is checked yet. The night lighting has not been timed on a real headset or graphics card either. If the game runs slowly it gives things up by itself: first the mirror in the floor, then the lens effects, then shadows and fine wear. The lamps stay. In a headset there is no floor mirror and no lens effect.

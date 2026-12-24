@@ -24,6 +24,7 @@ import { EngStation } from './world/eng-station';
 import { StandStation } from './world/stand-station';
 import type { TestId } from './sim/stand';
 import { ProcessStation, WHERE } from './world/process-station';
+import { Lens } from './world/post';
 import { Guide, blinkers, doorway } from './world/guide';
 import { Floor, RUN, WALK, YARD } from './sim/walk';
 import { RigStation } from './world/rig-station';
@@ -84,7 +85,7 @@ const specks = new Specks(scene);
 const proving = new StandStation(shop, renderer);
 const launch = new Launch(shop, site, STANDS.pad.at, STANDS.pad.yaw);
 const space = new Space(shop, scene.environment);
-program.onNews = news; const ground = new Floor(); measure([site.facility.root, ...machines.still], (x, y, z) => ground.mark(x, y, z)); ground.close(); settleAll(scene);
+program.onNews = news; const ground = new Floor(); measure([site.facility.root, ...machines.still], (x, y, z) => ground.mark(x, y, z)); ground.close(); settleAll(scene); site.reflect(renderer);
 /** Take the player to whatever comes next. */
 function go(to: Go): void {
   if (to.place === 'stand') proving.open(to.test as TestId); else if (to.place === 'eng') engineering.open(to.topic); else if (to.place === 'office') office.open(to.page); else if (to.place === 'sign') office.open('sign', to.id); else if (to.place === 'part') work(to.id); else if (to.place === 'board') { board.show(to.id); travel('hangar'); camera.rotation.y = 0.75; } else travel(to.place);
@@ -263,7 +264,8 @@ for (const [type, on] of [['keydown', 1], ['keyup', 0]] as const) addEventListen
 for (const type of ['keydown', 'keyup'] as const) addEventListener(type, (e) => { if (type === 'keydown' && (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey)) return; if (type === 'keydown') held.add(e.code); else held.delete(e.code); if (type === 'keydown' && !e.repeat && e.code === 'KeyE') stepOff(); if (type === 'keydown' && !e.repeat && e.code === 'KeyM') showMap(); });
 addEventListener('blur', () => { held.clear(); letGo(); bench.feeding = false; hands.releaseAll(); });
 renderer.domElement.addEventListener('wheel', (e) => { if (hands.reach(e.deltaY)) return; camera.fov = Math.max(12, Math.min(80, camera.fov + e.deltaY * 0.03)); camera.updateProjectionMatrix(); }, { passive: true });
-const fit = () => { const { clientWidth: w, clientHeight: h } = $('view'); renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+const lens = new Lens(renderer, scene, camera), draw = () => { if (renderer.xr.isPresenting || !lens.level) renderer.render(rig.parent as THREE.Scene, camera); else lens.render(rig.parent as THREE.Scene, camera); };
+const fit = () => { const { clientWidth: w, clientHeight: h } = $('view'); renderer.setSize(w, h); lens.size(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
 new ResizeObserver(() => { if (!renderer.xr.isPresenting) fit(); }).observe($('view')); fit();
 $('view').append(VRButton.createButton(renderer, { optionalFeatures: ['local-floor', 'hand-tracking'] }));
 let settle = 0;
@@ -288,7 +290,12 @@ function sticks(dt: number): void {
 /** If a headset cannot keep up for a few seconds, drop the shadows and the fine surface detail, which cost the most. */
 let slow = 0;
 function watch(dt: number): void {
-  if (!renderer.xr.isPresenting || !renderer.shadowMap.enabled) return;
+  if (!renderer.xr.isPresenting) {
+    // On a screen: below 28 frames a second for three seconds, give up one thing. One long wait counts as a second at most.
+    if (document.hidden || !fine.on) return; slow = Math.max(0, slow + (dt > 1 / 28 ? Math.min(1, dt) : -dt)); if (slow < 3) return; slow = 0;
+    if (lens.level) { lens.level--; renderer.setPixelRatio(1); fit(); } else plain(); return;
+  }
+  if (!renderer.shadowMap.enabled) return;
   slow = Math.max(0, slow + (dt > 1 / 60 ? dt : -dt));
   if (slow < 4) return;
   plain();
@@ -317,7 +324,7 @@ function frame(dt: number): void {
 }
 addEventListener('pagehide', () => save(store, program.state));
 travel(program.state.onPad ? 'pad' : program.state.office.mode === 'new' ? 'office' : 'hangar', true);
-renderer.setAnimationLoop(() => { const dt = clock.getDelta(); watch(dt); frame(Math.min(0.05, dt)); renderer.render(rig.parent as THREE.Scene, camera); });
+renderer.setAnimationLoop(() => { const dt = clock.getDelta(); watch(dt); frame(Math.min(0.05, dt)); draw(); });
 
 // For the browser test, and for poking at things from the console.
-Object.assign(window, { shop: { at: shop.at, program, lathe, mill, bench, joint, process, machines, haul, office, engineering, inquiry, proving, specks, hoist, site, launch, hands, board, space, camera, rig, renderer, ground, guide, zones, walk: (on: boolean) => { feet = on; }, travel, command, frame, plain } });
+Object.assign(window, { shop: { at: shop.at, program, lathe, mill, bench, joint, process, machines, haul, office, engineering, inquiry, proving, specks, hoist, site, launch, hands, board, space, camera, rig, renderer, ground, guide, zones, walk: (on: boolean) => { feet = on; }, travel, command, frame, plain, draw, lens } });

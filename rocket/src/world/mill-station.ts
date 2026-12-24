@@ -30,7 +30,7 @@ export class MillStation {
   private had: unknown = null;
 
   constructor(private readonly shop: Shop) {
-    const g = this.root, coat = paint(0x2f5f78, 0.1, 0.36), pale = paint(0xe6e8e6, 0.05, 0.4); g.position.copy(AT); shop.scene.add(g); const body = new THREE.Group(); g.add(body);
+    const g = this.root, coat = paint(0x2f5f78, 0.1, 0.36), pale = paint(0xa9aea6, 0.05, 0.4); g.position.copy(AT); shop.scene.add(g); const body = new THREE.Group(); g.add(body);
     // Base, column with its dovetail, the knee, and the head on its ram.
     box(body, 0.7, 0.12, 0.8, 0, 0.06, -0.16, coat, 0.03); box(body, 0.34, 1.5, 0.34, 0, 0.85, -0.42, coat, 0.05); box(body, 0.2, 1.2, 0.04, 0, 0.95, -0.235, metal(), 0.008); box(body, 0.3, 0.34, 0.42, 0, 0.76, -0.04, coat, 0.04); rod(body, 0.03, 0.03, 0.55, 0, 0.1, 0, metal()).rotation.z = Math.PI / 2;
     box(body, 0.24, 0.18, 0.62, 0, 1.68, -0.24, pale, 0.05); box(body, 0.22, 0.34, 0.24, 0, 1.6, 0.0, pale, 0.05); turned(body, [[0.0001, 0], [0.085, 0], [0.09, 0.02], [0.09, 0.2], [0.075, 0.24], [0.0001, 0.245]], coat, 0, 1.77, 0); for (let i = 0; i < 5; i++) add(body, new THREE.TorusGeometry(0.0905, 0.003, 10, 64).rotateX(Math.PI / 2), darkMetal(), 0, 1.81 + i * 0.028, 0); add(body, new THREE.CylinderGeometry(0.05, 0.056, 0.05, 56), darkMetal(), 0, 1.41, 0);

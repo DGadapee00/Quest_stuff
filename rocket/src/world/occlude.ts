@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HALL } from '../sim/plan';
+import { AIR, HAZE, LIT, air, shine } from './lamps';
 import { fine } from './surface';
 
 /**
@@ -9,7 +10,9 @@ import { fine } from './surface';
  */
 const CELL = 0.25, HIGH = 7, FROM = new THREE.Vector3(HALL.x0 - 1, -0.5, HALL.z0 - 1), N = [Math.ceil((HALL.x1 - HALL.x0 + 2) / CELL), Math.ceil((HIGH + 0.5) / CELL), Math.ceil((HALL.z1 - HALL.z0 + 2) / CELL)] as const;
 export const EYE = new THREE.Vector3(-20, 2.6, 1); // where the reflections were taken from
-const shared = { hVol: { value: null as THREE.Data3DTexture | null }, hFrom: { value: FROM }, hSize: { value: new THREE.Vector3(...N).multiplyScalar(CELL) }, hBase: { value: new THREE.Vector2() }, hOn: { value: 1 }, hLo: { value: new THREE.Vector3(HALL.x0, 0, HALL.z0) }, hHi: { value: new THREE.Vector3(HALL.x1, HALL.high, HALL.z1) }, hEye: { value: EYE } };
+const shared = { hVol: { value: null as THREE.Data3DTexture | null }, hFrom: { value: FROM }, hSize: { value: new THREE.Vector3(...N).multiplyScalar(CELL) }, hBase: { value: new THREE.Vector2() }, hOn: { value: 1 }, hLo: { value: new THREE.Vector3(HALL.x0, 0, HALL.z0) }, hHi: { value: new THREE.Vector3(HALL.x1, HALL.high, HALL.z1) }, hEye: { value: EYE }, hPool: { value: new THREE.Vector3(0, 0, 1e6) } };
+/** Where the lamp over the work shines, and how wide. */
+export const pool = (x: number, z: number, r: number): void => { shared.hPool.value.set(x, z, r); };
 /** Off in the flight room and on the Moon, which are other worlds. */
 export const indoors = (on: boolean): void => { shared.hOn.value = on ? 1 : 0; };
 
@@ -38,6 +41,7 @@ export function measure(things: THREE.Object3D[], seen: (x: number, y: number, z
     }
   }); }
   const floor = Math.floor((-0.01 - FROM.y) / CELL); for (let k = 0; k < Z; k++) for (let i = 0; i < X; i++) full[(k * Y + floor) * X + i] = 1;
+  shine((x, y, z) => { const i = Math.floor((x - FROM.x) / CELL), j = Math.floor((y - FROM.y) / CELL), k = Math.floor((z - FROM.z) / CELL); return i >= 0 && j >= 0 && k >= 0 && i < X && j < Y && k < Z && full[(k * Y + j) * X + i] > 0; });
   const near = smear(full, 1), far = smear(near, 3), data = new Uint8Array(full.length * 2); for (let i = 0; i < full.length; i++) { data[i * 2] = Math.min(255, near[i] * 255); data[i * 2 + 1] = Math.min(255, far[i] * 255); }
   // What an open stretch of floor reads, so that counts as fully lit.
   const usual = (from: Float32Array, y: number) => { const j = Math.floor((y - FROM.y) / CELL), all: number[] = []; for (let k = 0; k < Z; k += 3) for (let i = 0; i < X; i += 3) all.push(from[(k * Y + j) * X + i]); all.sort((p, q) => p - q); return all[Math.floor(all.length * 0.3)]; };
@@ -49,16 +53,22 @@ const done = new WeakSet<THREE.Material>();
 export function settle(m: THREE.Material): void {
   if (!(m instanceof THREE.MeshStandardMaterial) || done.has(m)) return; done.add(m); const before = m.onBeforeCompile, key = m.customProgramCacheKey, had = before !== THREE.Material.prototype.onBeforeCompile, name = had ? key.bind(m) : () => ''; m.needsUpdate = true;
   m.onBeforeCompile = (s, r) => {
-    before.call(m, s, r); if (!fine.on) return; Object.assign(s.uniforms, shared);
+    before.call(m, s, r); Object.assign(s.uniforms, shared, air);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 hPos;').replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 hW = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nhW = instanceMatrix * hW;\n#endif\nhPos = (modelMatrix * hW).xyz; }');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 hPos; uniform mediump sampler3D hVol; uniform vec3 hFrom, hSize, hLo, hHi, hEye; uniform vec2 hBase; uniform float hOn;
+      varying vec3 hPos; uniform mediump sampler3D hVol; uniform vec3 hFrom, hSize, hLo, hHi, hEye; uniform vec2 hBase; uniform vec3 hPool; uniform float hOn;
+      ${AIR}
+      bool hIn() { return hOn > .5 && all(greaterThan(hPos, hLo - .3)) && all(lessThan(hPos, hHi + .3)); }
       vec3 hBend(vec3 d) { if (hOn < .5 || any(lessThan(hPos, hLo - .1)) || any(greaterThan(hPos, hHi))) return d; vec3 s = mix(vec3(-1.), vec3(1.), step(0., d)) * max(abs(d), vec3(1e-4)), t = max((hHi - hPos) / s, (hLo - hPos) / s); return hPos + d * max(.5, min(t.x, min(t.y, t.z))) - hEye; }`)
       .replace('#include <envmap_physical_pars_fragment>', THREE.ShaderChunk.envmap_physical_pars_fragment.replace('reflectVec = inverseTransformDirection( reflectVec, viewMatrix );', 'reflectVec = normalize(hBend(inverseTransformDirection( reflectVec, viewMatrix )));'))
-      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-        if (hOn > .5) { vec3 hN = inverseTransformDirection(normal, viewMatrix), hA = (hPos + hN * .3 - hFrom) / hSize, hB = (hPos + hN * .6 - hFrom) / hSize; if (all(greaterThan(hA, vec3(0.))) && all(lessThan(hA, vec3(1.)))) {
+      .replace('#include <aomap_fragment>', `if (hOn > .5) { float hW = mix(.03, 1., smoothstep(1.5, .45, length(hPos.xz - hPool.xy) / hPool.z)); reflectedLight.directDiffuse *= hW; reflectedLight.directSpecular *= hW; }
+ if (hIn()) ${LIT}
+#include <aomap_fragment>
+        if (hOn > .5 && ${fine.on}) { vec3 hN = inverseTransformDirection(normal, viewMatrix), hA = (hPos + hN * .3 - hFrom) / hSize, hB = (hPos + hN * .6 - hFrom) / hSize; if (all(greaterThan(hA, vec3(0.))) && all(lessThan(hA, vec3(1.)))) {
           float hFade = smoothstep(6.4, 3.5, hPos.y); float hO = max(0., texture(hVol, hA).r - hBase.x) * 1.5 + max(0., texture(hVol, hB).g - hBase.y) * 3.2, hL = mix(.24, 1., exp(-hO * 2.2)); hL = mix(1., hL, hFade); hL *= 1. - .12 * smoothstep(.6, -.6, hN.y);
-          reflectedLight.indirectDiffuse *= hL; reflectedLight.indirectSpecular *= hL; reflectedLight.directDiffuse *= mix(1., hL, .6); reflectedLight.directSpecular *= mix(1., hL, .4); } }`);
+          reflectedLight.indirectDiffuse *= hL; reflectedLight.indirectSpecular *= hL; reflectedLight.directDiffuse *= mix(1., hL, .6); reflectedLight.directSpecular *= mix(1., hL, .4); } }`)
+      .replace('#include <tonemapping_fragment>', `if (hIn()) ${HAZE}
+#include <tonemapping_fragment>`);
   };
   m.customProgramCacheKey = () => `${name()}/hall${fine.on}/${had}`;
 }

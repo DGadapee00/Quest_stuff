@@ -27,8 +27,8 @@ const open = async (emulate) => {
     await page.addInitScript(() => { const device = new IWER.XRDevice(IWER.metaQuest3); device.installRuntime({ forceInstall: true }); device.stereoEnabled = false; window.device = device; });
   }
   await page.goto(url); await page.waitForFunction(() => window.shop);
-  // Most of these check what happens at a place, so they jump. `walk` goes everywhere on foot.
-  if (which !== 'walk') await page.evaluate(() => { document.querySelector('#map').click(); shop.walk(false); });
+  // Most of these check what happens at a place, so they jump, and leave out the camera effects, which take a second a frame without a graphics card. `walk` keeps those and goes everywhere on foot.
+  if (which !== 'walk') await page.evaluate(() => { document.querySelector('#map').click(); shop.walk(false); shop.lens.level = 0; });
   // A new game starts in the program office. Most of these want the shop with nothing locked.
   if (which !== 'office') await page.evaluate(() => { shop.program.state.office.mode = 'open'; shop.travel('hangar'); });
   // This checks what things do, not how they look, so draw cheaply. Machines without a graphics card need it.
@@ -152,7 +152,7 @@ try {
   await skip(page, 45); await page.evaluate(() => { shop.camera.rotation.set(0, -0.6, 0); }); await snap(page, '12-orbit');
   assert.ok(await page.evaluate(() => shop.launch.result?.ok), 'reached orbit');
   await page.evaluate(() => shop.launch.revert()); assert.equal(await page.evaluate(() => shop.program.state.onPad), false);
-  await page.waitForTimeout(2500); await page.reload(); await page.waitForFunction(() => window.shop); await page.evaluate(() => { document.querySelector('#map').click(); shop.walk(false); });
+  await page.waitForTimeout(2500); await page.reload(); await page.waitForFunction(() => window.shop); await page.evaluate(() => { document.querySelector('#map').click(); shop.walk(false); shop.lens.level = 0; });
   assert.ok(await page.evaluate(() => shop.program.complete()), 'the rocket was still there after a reload');
   } else if (which === 'stand') {
   // One test the whole way: load sums, valves, chill, red lines, fire, data, signature. Then one that is done wrong.
@@ -232,7 +232,7 @@ try {
   assert.equal(await page.evaluate(() => shop.office.page), 'sign'); for (const q of SIGN_ON.design) await said(q.a[0]); await snap(page, 'o5-sum');
   const d = drill('design', 0); await page.keyboard.type((d.answer * 1.4).toFixed(1)); await page.keyboard.press('Enter'); const e = drill('design', 1); assert.notDeepEqual(d.given, e.given); await page.keyboard.type(e.answer.toFixed(1)); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
   assert.ok(await page.evaluate(() => shop.office.o.signed.design)); await said('Go and do it'); assert.deepEqual(await page.evaluate(() => [shop.at(), shop.process.id]), ['process', 'design']);
-  await page.waitForTimeout(2300); await page.reload(); await page.waitForFunction(() => window.shop); await page.evaluate(() => { document.querySelector('#map').click(); shop.walk(false); }); assert.ok(await page.evaluate(() => shop.office.o.planned && shop.office.o.signed.design), 'the paperwork is kept');
+  await page.waitForTimeout(2300); await page.reload(); await page.waitForFunction(() => window.shop); await page.evaluate(() => { document.querySelector('#map').click(); shop.walk(false); shop.lens.level = 0; }); assert.ok(await page.evaluate(() => shop.office.o.planned && shop.office.o.signed.design), 'the paperwork is kept');
   // The press, run on its own levers, by the same careful person the tests use.
   await page.evaluate(() => { shop.office.o.mode = 'open'; shop.command('stop'); shop.program.state.books.cash = 1e6; }); await page.evaluate(readFileSync(process.env.OPERATORS, 'utf8'));
   const job = await page.evaluate(() => { shop.process.open('pump'); let out; shop.machines.open('press', 'pump', 'Shrink the impellers on', { fit: 0.0015, heat: 400 }, 7, (hand) => { out = hand; }); for (let i = 0; i < 4; i++) shop.frame(0.05); const g = shop.machines.rig, st = {}, G = (l) => g.gauges().find((x) => x.label === l).value; let ok = false; for (let t = 0; t < 600 && !ok; t += 0.05) { ok = OPS.CAREFUL.press(g, G, st); shop.frame(0.05); } window.__out = () => out; return [ok, shop.at(), g.wreck]; });

@@ -37,7 +37,7 @@ export class LatheStation {
 
   constructor(private readonly shop: Shop) {
     const g = this.root; g.position.copy(AT); shop.scene.add(g);
-    const body = new THREE.Group(), coat = paint(0x2f5f78, 0.1, 0.36), pale = paint(0xe6e8e6, 0.05, 0.4); g.add(body);
+    const body = new THREE.Group(), coat = paint(0x2f5f78, 0.1, 0.36), pale = paint(0xa9aea6, 0.05, 0.4); g.add(body);
     // Two pedestals, a chip tray, and the bed with its polished ways.
     for (const x of [-0.42, 0.55]) { box(body, 0.44, 0.72, 0.5, x, 0.38, -0.02, coat, 0.04); box(body, 0.46, 0.06, 0.52, x, 0.03, -0.02, paint(COLOR.rubber), 0.02); }
     box(body, 1.56, 0.05, 0.58, 0.07, 0.76, 0, darkMetal(), 0.02); box(body, 1.5, 0.12, 0.3, 0.1, 0.84, -0.02, coat, 0.03);
