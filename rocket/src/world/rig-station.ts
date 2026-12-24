@@ -1,16 +1,20 @@
 import * as THREE from 'three';
 import { SPOTS, type Spot } from '../sim/plan';
 import { part } from '../sim/catalog';
-import { startRig, type Control, type Rig, type RigKind } from '../sim/rigs';
-import type { Hand, RecipeId, Settings } from '../sim/shop/process';
+import { LESSONS, practise, review, type Review } from '../sim/practice';
+import { startRig, type Control, type Extra, type Rig, type RigKind } from '../sim/rigs';
+import type { Hand, Notes, RecipeId, Settings } from '../sim/shop/process';
 import { INK, Panel } from '../vr/panel';
 import { dress } from './dress';
+import { MORE, hum, type More } from './rig-models';
+import { EXTRA, murmur } from './rig-shop-models';
 import { bolts, stick, stop } from './sticker';
 import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, turned, type Shop } from './kit';
 
-const AT: Record<RigKind, Spot> = { press: 'press', furnace: 'furnace', autoclave: 'autoclave', hydro: 'hydro', pit: 'pit', roll: 'roll', printer: 'printer', slots: 'slots', booth: 'booth', crimper: 'crimper', shaker: 'shaker' };
-const DESK: Partial<Record<RigKind, number>> = { autoclave: 1.9, furnace: 1.15 }; // how far in front of the machine its desk stands, if not the usual
-interface Machine { root: THREE.Group; /** Make the machine look like what it is doing. `rig` is null when nobody is using it. */ show: (rig: Rig | null, dt: number) => void }
+const AT: Record<RigKind, Spot> = { press: 'press', furnace: 'furnace', autoclave: 'autoclave', hydro: 'hydro', pit: 'pit', roll: 'roll', printer: 'printer', slots: 'slots', booth: 'booth', crimper: 'crimper', shaker: 'shaker', grinder: 'grinder', balancer: 'balancer', stirrer: 'stirrer', xray: 'xray', plater: 'plater', winder: 'tow', eroder: 'eroder', sniffer: 'sniffer', saw: 'saw', jet: 'jet', brake: 'brake', bender: 'bender', spinner: 'spinner', puller: 'puller', flow: 'flow', scanner: 'scanner' };
+export const KINDS = Object.keys(AT) as RigKind[];
+const DESK: Partial<Record<RigKind, number>> = { autoclave: 1.9, furnace: 1.15, stirrer: 1.35, xray: 1.05, plater: 1.05, jet: 1.05, scanner: 1.05, spinner: 1.0 }; // how far in front of the machine its desk stands, if not the usual
+export interface Machine { root: THREE.Group; /** Make the machine look like what it is doing. `rig` is null when nobody is using it. */ show: (rig: Rig | null, dt: number) => void }
 const PALE = () => paint(0xa9aea6, 0.05, 0.38), BLUE = () => paint(0x2f5f78, 0.1, 0.36), YELLOW = () => paint(0xd8960f, 0.05, 0.45), BLACK = () => paint(COLOR.rubber, 0, 0.7);
 const glass = () => new THREE.MeshStandardMaterial({ color: 0xbfe0ea, transparent: true, opacity: 0.2, roughness: 0.05, metalness: 0.3, depthWrite: false });
 const cyl = (p: THREE.Object3D, r: number, h: number, m: THREE.Material, x = 0, y = 0, z = 0, sides = 48) => add(p, new THREE.CylinderGeometry(r, r, h, sides), m, x, y, z);
@@ -53,6 +57,11 @@ export class Controls {
 }
 
 /** The big machines, each in its own bay, and one kind of desk to run them from. */
+/** The desk every machine is run from. It is always there. Its screens wake up when you do. */
+function console_(root: THREE.Object3D, z: number): void {
+  const d = new THREE.Group(); d.position.z = z; root.add(d); box(d, 1.16, 0.9, 0.34, 0, 0.45, -0.03, PALE(), 0.03); const top = box(d, 1.16, 0.05, 0.44, 0, 0.95, 0, paint(0x39434c, 0.3, 0.45), 0.012); top.rotation.x = 0.42; box(d, 1.18, 0.1, 0.36, 0, 0.05, -0.03, BLACK(), 0.01); add(d, new THREE.CylinderGeometry(0.022, 0.022, 0.03, 24), paint(0xc0392b, 0, 0.35), 0.53, 0.995, -0.13); stop(d, 0.45, 0.72, 0.14); stick(d, 'keys', 0.2, -0.4, 0.68, 0.141); stick(d, 'louver', 0.26, 0.12, 0.6, 0.141); stick(d, 'plateB', 0.14, -0.12, 0.76, 0.141); stick(d, 'check', 0.15, -0.14, 0.52, 0.142);
+  for (const s of [-1, 1]) pipe(d, [[s * 0.5, 0.86, -0.1], [s * 0.72, 1.0, -0.26], [s * 0.78, 1.18, -0.31]], 0.016, darkMetal());
+}
 export class RigStation {
   private readonly machines = {} as Record<RigKind, Machine>;
   private readonly desk = new THREE.Group();
@@ -62,14 +71,15 @@ export class RigStation {
   rig: Rig | null = null;
   kind: RigKind = 'press';
   private touched = false;
-  private job: { id: RecipeId; name: string; done: (hand: Hand | null) => void } | null = null;
+  private job: { id: RecipeId | null; name: string; done: (hand: Hand | null) => void } | null = null;
   private sure = false;
+  /** Set when a practice piece has been taken out and talked over. */ private verdict: Review | null = null; private go = 1; private hole = false;
 
   constructor(private readonly shop: Shop) {
-    const make: Record<RigKind, () => Machine> = { press: press_, furnace, autoclave, hydro, pit, roll, printer, slots, booth, crimper, shaker };
-    for (const k of Object.keys(make) as RigKind[]) { const m = this.machines[k] = make[k](), [x, z] = SPOTS[AT[k]]; dress(k, m.root); bake(m.root); m.root.position.set(x, 0, z); shop.scene.add(m.root); m.show(null, 0); }
-    const d = this.desk; box(d, 1.16, 0.9, 0.34, 0, 0.45, -0.03, PALE(), 0.03); const top = box(d, 1.16, 0.05, 0.44, 0, 0.95, 0, paint(0x39434c, 0.3, 0.45), 0.012); top.rotation.x = 0.42; box(d, 1.18, 0.1, 0.36, 0, 0.05, -0.03, BLACK(), 0.01); add(d, new THREE.CylinderGeometry(0.022, 0.022, 0.03, 24), paint(0xc0392b, 0, 0.35), 0.53, 0.995, -0.13); stop(d, 0.45, 0.72, 0.14); stick(d, 'keys', 0.2, -0.4, 0.68, 0.141); stick(d, 'louver', 0.26, 0.12, 0.6, 0.141); stick(d, 'plateB', 0.14, -0.12, 0.76, 0.141); stick(d, 'check', 0.15, -0.14, 0.52, 0.142); bake(d); this.controls = new Controls(shop); this.controls.root.position.y = 0.978; d.add(this.controls.root); shop.scene.add(d);
-    this.gauges.mesh.position.set(-0.78, 1.5, -0.28); this.gauges.mesh.rotation.set(0, 0.6, 0); this.card.mesh.position.set(0.78, 1.5, -0.28); this.card.mesh.rotation.set(0, -0.6, 0); for (const s of [-1, 1]) pipe(d, [[s * 0.5, 0.86, -0.1], [s * 0.72, 1.0, -0.26], [s * 0.78, 1.24, -0.31]], 0.016, darkMetal()); bake(d);
+    const make: Record<RigKind, () => Machine> = { press: press_, furnace, autoclave, hydro, pit, roll, printer, slots, booth, crimper, shaker, ...MORE, ...EXTRA };
+    for (const k of Object.keys(make) as RigKind[]) { const m = this.machines[k] = make[k](), [x, z] = SPOTS[AT[k]]; if (!(k in MORE) && !(k in EXTRA)) dress(k as Exclude<RigKind, More | Extra>, m.root); console_(m.root, DESK[k] ?? 0.92); bake(m.root); m.root.position.set(x, 0, z); shop.scene.add(m.root); m.show(null, 0); }
+    const d = this.desk; this.controls = new Controls(shop); this.controls.root.position.y = 0.978; d.add(this.controls.root); shop.scene.add(d);
+    this.gauges.mesh.position.set(-0.78, 1.5, -0.28); this.gauges.mesh.rotation.set(0, 0.6, 0); this.card.mesh.position.set(0.78, 1.5, -0.28); this.card.mesh.rotation.set(0, -0.6, 0);
     for (const p of [this.gauges, this.card]) { d.add(p.mesh); shop.hands.touchable.add(p.mesh); } d.visible = false;
   }
   /** The bodies, for working out what shades what. */
@@ -80,23 +90,31 @@ export class RigStation {
   private get reach(): number { return DESK[this.kind] ?? 0.92; }
   get center(): readonly [number, number] { return SPOTS[AT[this.kind]]; }
 
-  open(kind: RigKind, id: RecipeId, name: string, plan: Settings, serial: number, done: (hand: Hand | null) => void): void {
-    this.kind = kind; this.rig = startRig(kind, plan, serial); this.job = { id, name, done }; this.touched = this.sure = false; this.controls.set(this.rig.controls, (c, v) => this.use(c, v)); const [x, z] = SPOTS[AT[kind]]; this.desk.position.set(x, 0, z + this.reach); this.desk.visible = true; this.desk.updateMatrixWorld(true); this.shop.travel('rig');
+  open(kind: RigKind, id: RecipeId, name: string, plan: Settings, serial: number, there: Notes, done: (hand: Hand | null) => void): void { this.start(kind, startRig(kind, plan, serial, there), { id, name, done }); }
+  /** Run it on a scrap piece. Nothing you do here reaches the rocket. */
+  practice(kind: RigKind = this.kind): void { const rig = practise(kind, this.go++); this.hole = !!rig.hides; this.start(kind, rig, { id: null, name: LESSONS[kind].name, done: () => {} }); }
+  /** The next one along, for people who jump from place to place. */
+  private next(): void { this.practice(KINDS[(KINDS.indexOf(this.kind) + 1) % KINDS.length]); }
+  spotOf(kind: RigKind): [number, number] { const [x, z] = SPOTS[AT[kind]]; return [x, z + (DESK[kind] ?? 0.92) + 0.62]; }
+  get practicing(): boolean { return !!this.rig && !this.job?.id; }
+  private start(kind: RigKind, rig: Rig, job: NonNullable<RigStation['job']>): void {
+    this.shop.hands.releaseAll(); this.verdict = null; this.kind = kind; this.rig = rig; this.job = job; this.touched = this.sure = false; this.controls.set(this.rig.controls, (c, v) => this.use(c, v)); const [x, z] = SPOTS[AT[kind]]; this.desk.position.set(x, 0, z + this.reach); this.desk.visible = true; this.desk.updateMatrixWorld(true); this.shop.travel('rig');
   }
   /** Something of yours is still on a machine. */
-  get busy(): boolean { return !!this.rig; }
+  get busy(): boolean { return !!this.rig && !!this.job?.id; }
   /** Forget it, when the whole program starts over. */
-  forget(): void { this.rig = null; this.job = null; this.controls.clear(); this.desk.visible = false; }
-  private close(hand: Hand | null): void { const { job } = this; this.coming = false; this.shop.hands.releaseAll(); this.rig = null; this.job = null; this.controls.clear(); this.desk.visible = false; this.shop.travel('process'); job?.done(hand); }
-  private use(c: Control, v: number): void { if (!this.rig || this.rig.wreck) return; this.touched = true; this.rig.put(c.id, v); }
+  forget(): void { this.verdict = null; this.rig = null; this.job = null; this.controls.clear(); this.desk.visible = false; }
+  private close(hand: Hand | null): void { if (this.practicing) { this.judge(hand); return; } const { job } = this; this.coming = false; this.shop.hands.releaseAll(); this.rig = null; this.job = null; this.controls.clear(); this.desk.visible = false; this.shop.travel('process'); job?.done(hand); }
+  private use(c: Control, v: number): void { if (!this.rig || this.rig.wreck || this.verdict) return; this.touched = true; this.rig.put(c.id, v); }
 
   update(dt: number, here: boolean): void {
-    const { rig } = this; if (rig && here) { rig.tick(dt); this.noise(rig); } if (rig && !here && !this.touched && !this.coming) { this.rig = null; this.job = null; this.controls.clear(); this.desk.visible = false; }
+    const { rig } = this; if (rig && here && !this.verdict) { rig.tick(dt); this.noise(rig); } if (rig && !here && (!this.touched || this.practicing) && !this.coming) this.forget();
     const eye = this.shop.camera.getWorldPosition(new THREE.Vector3());
     for (const k of Object.keys(this.machines) as RigKind[]) { const m = this.machines[k]; m.root.visible = m.root.position.distanceTo(eye) < 34 && Math.abs(eye.y) < 20; if (m.root.visible) m.show(k === this.kind ? this.rig : null, dt); }
     if (!rig || !here) return; this.controls.pose(); this.draw(rig);
   }
   private noise(r: Rig): void {
+    hum(this.kind, r, this.shop.sound); murmur(this.kind, r, this.shop.sound);
     const s = this.shop.sound, on = (id: string) => r.at(id), g = (n: string) => r.gauges().find((q) => q.label === n)!.value;
     if (this.kind === 'pit') s.run('rig', { pitch: 30 + g('Speed') / 60, loud: Math.min(0.05, g('Speed') / 9e5), rough: 0.2 + g('Whirl') * 0.2, hiss: on('air') * 0.06, color: 2600 });
     if (this.kind === 'furnace') s.run('rig', { pitch: 58, loud: on('power') / 2500 + on('pump') * 0.02, rough: 0.3, hiss: on('gas') * 0.02 + on('fan') * 0.06, color: 900 });
@@ -109,19 +127,30 @@ export class RigStation {
     if (this.kind === 'press') s.run('rig', { pitch: 48 + 40 * on('ram'), loud: on('ram') * 0.04, rough: 0.6 });
     if (this.kind === 'shaker') s.run('rig', { pitch: on('hz') * 8, loud: 0.02 * on('drive') + Math.min(0.09, g('Sensor') * 0.09), rough: 0.1 });
   }
+  private judge(hand: Hand | null): void { const r = this.rig!; this.shop.hands.releaseAll(); if (!hand) { this.leave(); return; } this.verdict = hand.rig?.scrap && !r.wreck ? { good: false, saw: 'You shut it off and pulled it out.', lines: [['It was never finished', 'That is fine. It is scrap. Have another go.']] } : review(r, this.hole); r.told = true; this.shop.sound.beep(this.verdict.good ? 880 : 330); }
+  private leave(): void { this.forget(); this.shop.leave!(); }
+  /** What the trainer says once the piece is out. */
+  private talk(v: Review): void {
+    this.gauges.draw(`told${this.go}${v.saw}${v.lines.length}`, (s) => {
+      s.text(v.good ? 'That one is good' : 'Here is what happened', 24, 38, 34, v.good ? INK.good : INK.text, 700, 'left', true); let y = s.wrap(v.saw || 'It came out as the card asked.', 24, 84, 25, 712, INK.dim) + 14;
+      for (const [head, why] of v.lines.slice(0, 5)) { s.text(head, 24, y + 14, 27, INK.on, 712, 'left', true); y = s.wrap(why, 24, y + 46, 23, 712, INK.text) + 16; } if (v.good) s.wrap(LESSONS[this.kind].why, 24, y + 14, 26, 712, INK.text);
+      s.button('Another go', 20, 622, 230, 62, () => this.practice(), true); s.button('Next machine', 265, 622, 230, 62, () => this.next()); s.button('Done', 510, 622, 230, 62, () => this.leave());
+    });
+  }
   private draw(r: Rig): void {
+    if (this.verdict) { this.talk(this.verdict); return; }
     const g = r.gauges(), stuck = r.stuck(), lamp = 'tripped' in r && r.tripped;
     this.gauges.draw(JSON.stringify([g.map((q) => q.value.toFixed(q.digits)), stuck, r.wreck, this.sure, this.touched, lamp]), (s) => {
       s.text(this.job!.name, 24, 34, 32, INK.text, 480, 'left', true); s.text(r.name, 736, 34, 24, INK.dim, 240, 'right');
       g.forEach((q, i) => { const y = 72 + i * 84, lo = q.min ?? 0, k = THREE.MathUtils.clamp((q.value - lo) / (q.max - lo), 0, 1); s.box(20, y, 720, 76, INK.card); s.text(q.label, 40, y + 25, 25, INK.text, 330); s.text(`${q.value.toFixed(q.digits)} ${q.unit}`, 722, y + 25, 32, INK.text, 340, 'right', true); s.box(40, y + 53, 680, 11, '#0b1218'); if (lo < 0) { const mid = 40 + (680 * -lo) / (q.max - lo), at = 40 + 680 * k; s.box(Math.min(mid, at), y + 53, Math.max(3, Math.abs(at - mid)), 11, INK.on); } else s.box(40, y + 53, Math.max(3, 680 * k), 11, INK.on); });
       s.text(r.wreck?.saw ?? (lamp ? 'It has stopped by itself.' : stuck || ''), 24, 594, 25, r.wreck || lamp ? INK.bad : INK.dim, 712);
       if (r.wreck) s.button('Clear it away', 20, 622, 350, 62, () => this.close({ cover: 1, pace: 0, steady: 1, rig: r.finish() }), true); else s.button('Take it out', 20, 622, 350, 62, stuck ? null : () => this.close({ cover: 1, pace: 0, steady: 1, rig: r.finish() }), !stuck);
-      if (!r.wreck) s.button(!this.touched ? 'Not now' : this.sure ? 'Press again to scrap it' : 'Give up on it', 390, 622, 350, 62, () => { if (!this.touched) { this.close(null); return; } if (!this.sure) { this.sure = true; return; } this.close({ cover: 1, pace: 0, steady: 1, rig: { set: {}, marks: [], saw: 'You shut it all off and pulled out what was in there.', scrap: `The ${part(this.job!.id).name.toLowerCase()} was left half done on the machine.` } }); });
+      if (!r.wreck) s.button(this.practicing ? this.touched ? 'Stop here' : 'Next machine' : !this.touched ? 'Not now' : this.sure ? 'Press again to scrap it' : 'Give up on it', 390, 622, 350, 62, () => { if (!this.touched || this.practicing) { this.practicing && !this.touched ? this.next() : this.close(this.touched ? { cover: 1, pace: 0, steady: 1, rig: { set: {}, marks: [], scrap: 'left' } } : null); return; } if (!this.sure) { this.sure = true; return; } this.close({ cover: 1, pace: 0, steady: 1, rig: { set: {}, marks: [], saw: 'You shut it all off and pulled out what was in there.', scrap: `The ${part(this.job!.id!).name.toLowerCase()} was left half done on the machine.` } }); });
     });
     const plan = Object.entries(r.plan).filter(([, v]) => v !== '');
-    this.card.draw(`${this.kind}${JSON.stringify(plan)}`, (s) => { s.text('How to run it', 24, 34, 32, INK.text, 500, 'left', true); let y = 64; for (const line of r.card) { const rows = wrap(line, 52); const h = 20 + rows.length * 30; s.box(20, y, 660, h, INK.card); rows.forEach((t, i) => s.text(t, 40, y + 25 + i * 30, 24, INK.text, 624)); y += h + 8; } s.text(`Job card: ${plan.map(([k, v]) => `${this.shopWords(k)} ${v}`).join(', ')}`, 24, 676, 23, INK.on, 652); });
+    this.card.draw(`${this.practicing}${this.kind}${JSON.stringify(plan)}`, (s) => { s.text('How to run it', 24, 34, 32, INK.text, 500, 'left', true); let y = 64; for (const line of r.card) { const rows = wrap(line, 52); const h = 20 + rows.length * 30; s.box(20, y, 660, h, INK.card); rows.forEach((t, i) => s.text(t, 40, y + 25 + i * 30, 24, INK.text, 624)); y += h + 8; } s.text(`${this.practicing ? 'Practice, on scrap' : 'Job card'}: ${plan.map(([k, v]) => `${this.shopWords(k)} ${v}`).join(', ')}`, 24, 676, 23, INK.on, 652); });
   }
-  private shopWords(k: string): string { return ({ psi: 'psi', temp: '°F', hold: 'hold, min', dew: 'dew point', air: 'gas', swap: 'fan at °F', deep: 'depth, mm', width: 'cutter, mm', count: 'slots', dia: 'bore, in', mix: 'length, in', mm: 'foam, mm', humid: 'humidity %', fit: 'fit, in', heat: 'oven °F', min: 'hold, min', ramp: '°F a minute' } as Record<string, string>)[k] ?? k; }
+  private shopWords(k: string): string { if (k === 'dia' && this.kind !== 'roll') return 'diameter, mm'; if (k === 'min' && this.kind === 'flow') return 'catch, s'; return ({ psi: 'psi', temp: '°F', hold: 'hold, min', dew: 'dew point', air: 'gas', swap: 'fan at °F', deep: 'depth, mm', width: 'cutter, mm', count: 'slots', dia: 'bore, in', mix: 'length, in', mm: 'foam, mm', humid: 'humidity %', fit: 'fit, in', heat: 'oven °F', min: 'hold, min', mg: 'take off, mg·in', rpm: 'rpm', gap: 'pin height, in', views: 'views', density: 'A per ft²', hours: 'hours', nights: 'overnight:', tension: 'pull, lbf', layers: 'layers', how: '', angle: 'bend, degrees', thick: 'thick, mm', drop: 'drop, bar', guide: 'guide', gas: '', metal: '', state: 'holes', fluid: '', ramp: '°F a minute' } as Record<string, string>)[k] ?? k; }
 }
 function wrap(s: string, n: number): string[] { const out: string[] = []; let line = ''; for (const w of s.split(' ')) { if (line && (line + w).length >= n) { out.push(line); line = w; } else line = line ? `${line} ${w}` : w; } return [...out, line]; }
 

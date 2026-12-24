@@ -7,7 +7,7 @@ import { AISLE, route } from '../src/sim/plan';
 import { Program } from '../src/sim/program';
 import { RECIPES } from '../src/sim/shop';
 import { luck } from '../src/sim/shop/process';
-import { ON, startRig } from '../src/sim/rigs';
+import { ON, rigFor, startRig } from '../src/sim/rigs';
 import { GOLDEN, make } from './golden';
 import { perfect } from './helpers';
 import { CAREFUL, operate } from './operators';
@@ -49,7 +49,7 @@ test('a part has to be fetched, the way over is remembered, and it comes out in 
 });
 test('work done on the real machines by a careful person passes, like the plan would', () => {
   const p = new Program(3), step = p.step.bind(p); let used = 0;
-  p.step = (id, op, set, hand) => { const kind = ON[`${id}/${op}`]; if (!kind) return step(id, op, set, hand); used++; const r = operate(startRig(kind, set, p.state.work[id]?.serial ?? 9), CAREFUL[kind]).finish(); return step(id, op, set, { cover: 1, pace: 0, steady: 1, rig: r }); };
+  p.step = (id, op, set, hand) => { const kind = rigFor(id, op, set); if (!kind) return step(id, op, set, hand); used++; const n0 = p.state.work[id]?.n ?? {}; const r = operate(startRig(kind, set, p.state.work[id]?.serial ?? 9, { ...n0, hole: RECIPES[id].ops.find((o) => o.id === op)!.hides?.(n0) ?? false }), CAREFUL[kind]).finish(); return step(id, op, set, { cover: 1, pace: 0, steady: 1, rig: r }); };
   for (const id of ['s1Tank', 'downcomer', 'fuelLine', 'press', 'design', 'injector', 'chamber', 'pump', 'gasgen', 'harness', 'gnc', 'fairing'] as const) { assert.ok(GOLDEN[id]); const no = make(p, id); assert.equal(no, null, `${id}: ${no}`); assert.deepEqual(p.get(id).faults, [], id); p.accept(id); }
   assert.ok(used >= 15, `${used}`);
 });

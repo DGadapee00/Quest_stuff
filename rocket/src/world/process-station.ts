@@ -162,7 +162,7 @@ export class ProcessStation {
     if (this.closed()) return; if (this.machines.busy) { this.shop.news(`Your part is still on the ${this.machines.rig!.name.toLowerCase()}.`); this.shop.travel('rig'); return; }
     const no = op.blocked?.(this.article?.n ?? {}); if (no) { this.says = no; return; }
     const held = this.shop.program.held(this.id); if (held) { this.shop.news(held, true); this.onHeld(this.id); return; }
-    const kind = rigFor(this.id, op.id, this.settings(op)); if (kind) { this.back(); this.machines.open(kind, this.id, op.name, { ...this.settings(op) }, this.article?.serial ?? this.shop.program.state.seed, (hand) => { if (hand) this.finish(op, hand); }); return; }
+    const kind = rigFor(this.id, op.id, this.settings(op)); if (kind) { this.back(); this.machines.open(kind, this.id, op.name, { ...this.settings(op) }, this.article?.serial ?? this.shop.program.state.seed, { ...this.article?.n, hole: op.hides?.(this.article?.n ?? {}) ?? false }, (hand) => { if (hand) this.finish(op, hand); }); return; }
     if (!op.hand) { this.finish(op); return; }
     const p = PATHS[this.id]; this.back(); if (op.hand === 'stack') { const serial = this.article?.serial ?? 1; this.stand.lay(op.pieces!, (n) => luck(serial + (this.article?.log.length ?? 0), n)); }
     if (op.hand === 'plug') { this.relabel(op); this.plugs.forEach((g, i) => g.position.set(this.across(i), -0.085, 0.03)); }

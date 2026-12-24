@@ -1,3 +1,4 @@
+import { BLADE, type Scanner } from '../src/sim/rigs-shop';
 import type { Rig, RigKind } from '../src/sim/rigs';
 
 /** What a careful operator does, looking only at the gauges and the card. Called twenty times a second. */
@@ -51,6 +52,54 @@ export const CAREFUL: Record<RigKind, Operator> = {
   },
   crimper: (r, g, s) => { if (g('Pins done') >= 6) return true; const w = g('Copper in the window'); if (g('Jaws') < 5) r.put('wire', r.at('wire') + (0.9 - w) * 0.5); if (Math.abs(w - 0.9) < 0.02 && g('Jaws') < 5) s.sq = 1; if (g('Jaws') > 96) s.sq = 0; r.put('grip', s.sq ? 1 : 0); return false; },
   shaker: (r, g, s) => { r.put('drive', g('Sensor') > 0.5 ? 0.05 : 0.15); r.put('hz', r.at('hz') + 0.004); s.t = 1; return r.at('hz') > 5; },
+  grinder: (r, g, s) => {
+    const over = g('Diameter') - plan(r, 'dia'); if (s.dress) { r.put('dress', 1); if (g('Wheel loaded') < 10) { s.dress = 0; r.put('dress', 0); } return; } r.put('coolant', 1); r.put('table', 1);
+    if (g('Wheel loaded') > 55) { s.dress = 1; r.put('in', r.at('in') - 0.2); r.put('table', 0); return; }
+    if (g('Metal') > 24.5 && over < 0.06) return; if (over < 0.008) { s.end = 1; } if (s.end) { r.put('in', r.at('in') - 0.1); return true; }
+    if (g('Sparks') < 60 * Math.min(1, over / 0.12)) r.put('in', r.at('in') + (over > 0.1 ? 0.002 : 0.0004)); return;
+  },
+  balancer: (r, g, s) => {
+    s.p ??= 0; if (s.p === 0) { r.put('drive', 0.8); s.t = (s.t ?? 0) + 0.05; if (s.t > 5) { if (g('Pump end, too heavy by') < 2 && g('Turbine end, too heavy by') < 2) s.ok = 1; r.put('drive', 0); s.p = 1; s.t = 0; s.end = 0; } return; }
+    if (g('Speed') > 5) return; if (s.ok) return true; const side = s.end ? 'Turbine' : 'Pump';
+    if (s.p === 1) { r.put('far', s.end); r.put('turn', g(`${side} end, heavy at`)); r.put('cut', g(`${side} end, too heavy by`) * 0.95); r.put('grind', 1); s.p = 2; return; }
+    if (r.on('grind')) return; if (s.end) { s.p = 0; } else { s.end = 1; s.p = 1; } return;
+  },
+  stirrer: (r, g, s) => {
+    r.put('rpm', plan(r, 'rpm')); if (g('Along the seam') >= 100) { r.put('travel', 0); r.put('pin', 0.3); return r.time > 5 && r.at('pin') > 0.29; }
+    if (!s.down) { r.put('pin', Math.max(plan(r, 'gap'), r.at('pin') - 0.01)); if (r.at('pin') <= plan(r, 'gap')) { s.down = 1; s.f = g('Push on the pin'); } return; }
+    if (g('Push on the pin') > s.f + 0.1) r.put('pin', r.at('pin') + 0.0003); r.put('side', r.at('side') - g('Pin off the seam') * 0.4); if (g('Metal') > 775) r.put('travel', 5 / 12); return;
+  },
+  xray: (r, g, s) => {
+    r.put('kv', 120); const want = Number(r.plan.views ?? 4); s.n ??= 0; if (!s.set) { r.put('secs', 11); s.set = 1; } if (r.on('fire')) return; const f = g('Last film, how dark');
+    if (s.shot) { s.shot = 0; if (f < 2.2) { r.put('secs', r.at('secs') * 1.15); return; } if (f > 3.3) { r.put('secs', r.at('secs') * 0.9); return; } s.n++; r.put('angle', s.n * 25); }
+    if (s.n >= want) { r.put('door', 0); return true; } r.put('door', 1); r.put('fire', 1); s.shot = 1; return;
+  },
+  plater: (r, g) => {
+    r.put('heat', 120); r.put('stir', 0.7); r.put('filter', 1); if (g('Bath') < 112 && !g('Hours with current')) return; r.put('acid', g('pH') > 4.1 ? 0.3 : 0); if (g('Hours with current') >= plan(r, 'hours')) { r.put('amps', 0); return true; } r.put('amps', plan(r, 'density')); return;
+  },
+  winder: (r, g, s) => {
+    r.put('blade', 0.47); const done = g('Layers') >= plan(r, 'layers') - 0.05; r.put('spin', done ? 0 : Math.min(0.8, r.at('spin') + 0.01)); if (done) return r.stuck() === false; if (!s.brake) { s.brake = 1; r.put('brake', plan(r, 'tension') / 0.8); r.put('ride', 1); }
+    if (!g('Pull on the thread')) return; r.put('brake', r.at('brake') + (plan(r, 'tension') - g('Pull on the thread')) * 0.1); r.put('ride', r.at('ride') - g('Lay') * 0.002); return;
+  },
+  eroder: (r, g, s) => { r.put('flush', 0.8); r.put('amps', 5); if (g('Holes through') >= 37) { r.put('feed', 0); return true; } if (g('Rod left') < 18 || s.swap) { s.swap = 1; r.put('feed', 0); if (r.at('feed') === 0) { r.put('rod', 1); if (g('Rod left') > 50) s.swap = 0; } return; } r.put('feed', 0.33); return; },
+  sniffer: (r, g, s) => {
+    r.put('pump', 1); if (g('Background') > 1.5 && !s.ok) return; s.ok = 1; if (!s.known) { r.put('known', 1); if (g('Leak needle') > 22) { s.known = 1; r.put('known', 0); } return; }
+    if (s.back) { r.put('press', 0); return r.stuck() === false; } r.put('press', 1); if (g('Helium') < plan(r, 'psi') * 0.97) return; r.put('wand', r.at('wand') + 0.4); if (r.at('wand') >= 100 && g('At pressure') >= plan(r, 'min')) s.back = 1; return;
+  },
+  saw: (r, g) => { const v = BLADE[String(r.plan.metal)]; if (g('Cut through') >= 100) { r.put('feed', 0); r.put('speed', 0); return true; } r.put('wet', 1); r.put('speed', v); r.put('feed', Math.max(0.1, r.at('feed') + (0.048 - g('Chip')) * 0.8)); return; },
+  jet: (r, g) => { if (g('Along the cut') >= 100) { r.put('go', 0); r.put('grit', 0); r.put('pump', 0); return g('Pump') < 90; } r.put('pump', 4000); if (g('Pump') < 3800) return; r.put('high', r.at('high') + (3 - g('Nozzle to plate')) * 0.5); if (g('Nozzle to plate') > 3.5) return; r.put('grit', 1); if (r.at('go') || g('Depth of cut') >= 100) r.put('go', 0.27); return; },
+  brake: (r, g, s) => { r.put('nose', 10); r.put('across', 1); const want = plan(r, 'angle'); s.to ??= 72; const d = 10 + 5 * plan(r, 'thick') * Math.tan((s.to * Math.PI) / 360); if (!s.up) { r.put('ram', r.at('ram') + 0.2); if (r.at('ram') >= d) s.up = 1; return; } r.put('ram', r.at('ram') - 0.4); if (r.at('ram') > 9) return; const got = g('Angle, ram up'); if (got > want - 0.6) return true; s.to += (want - 0.2 - got) * 1.0; s.up = 0; return; },
+  bender: (r, g, s) => { const want = plan(r, 'angle'); if (!s.off) { r.put('oil', 1); r.put('core', 1); r.put('clamp', 1); const go = g('Arm') < (s.to ?? want + 1.5); r.put('arm', go ? 0.4 : 0); r.put('boost', go ? 0.4 : 0); if (!go) { s.off = 1; s.t = 0; } return; } r.put('clamp', 0); if (++s.t < 4) return; if (g('Tube, clamp off') < want - 0.8) { s.to = (s.to ?? want + 1.5) + 0.9; s.off = 0; s.to += 0; return; } r.put('core', 0); return true; },
+  spinner: (r, g, s) => { r.put('spin', 0.8); const f = g('Metal'); if (g('Laid on the form') >= 99) { r.put('torch', 0); r.put('push', 0); r.put('spin', f < 200 ? 0 : 0.8); return f < 195; } r.put('torch', f < 680 ? 1 : 0.5); if (f < 610) return; if (g('Rim wave') > 1) s.iron = 1; if (g('Rim wave') < 0.2) s.iron = 0; r.put('push', s.iron ? 0.3 : 0.6); if (s.iron) r.put('out', r.at('out') - 0.05); else if (r.at('out') < g('Laid on the form') + 1) r.put('out', r.at('out') + 0.2); return; },
+  puller: (r, g) => { r.put('grip', 1); if (r.stuck() === 'The pieces are still in the grips.') { r.put('pull', 0); r.put('grip', 0); return true; } if (!g('Yield')) { r.put('clip', 1); r.put('pull', 0.19); return; } r.put('clip', 0); r.put('pull', 1); return; },
+  flow: (r, g) => { r.put('pump', 18); r.put('back', 10); r.put('bleed', g('Air in the line') > 0 ? 1 : 0); if (g('Air in the line') > 0 || Math.abs(g('Drop') - plan(r, 'drop')) > 0.1) return; r.put('catch', 1); if (g('Clock') > 20.5) { r.put('catch', 0); return true; } return; },
+  scanner: (r, g, s) => {
+    r.put('wet', 1); if (r.on('block')) { if (Math.abs(g('Early echo') - 80) < 3) { s.n = (s.n ?? 0) + 1; if (s.n > 12) r.put('block', 0); } else { s.n = 0; r.put('gain', r.at('gain') + (g('Early echo') < 80 ? 0.1 : -0.1)); } return; }
+    const q = r as Scanner; if (q.at('mark')) { r.put('mark', 0); return; } const x = g('Across'), y = g('Down');
+    if (s.hunt) { r.put('sweep', 0.1); if (g('Early echo') > s.best) { s.best = g('Early echo'); s.bx = x; s.by = y; } s.hunt++; if (s.hunt > 400) { s.hunt = 0; } return; }
+    s.dir ??= 1; r.put('sweep', 0.45); s.row ??= 4; r.put('row', s.row); if (g('Early echo') > 25 && !q.marked.some(([a, b]) => Math.hypot(a - x, b - y) < 14)) { s.pk = Math.max(s.pk ?? 0, g('Early echo')); if (g('Early echo') < s.pk) { r.put('mark', 1); s.pk = 0; } }
+    const end = s.dir > 0 ? x >= 99.9 : x <= 0.1; if (end) { s.dir = -s.dir; s.row += 7; if (s.row > 100) { r.put('sweep', 0); return true; } } return;
+  },
 };
 export function operate(r: Rig, by: Operator, most = 600): Rig {
   const s: Record<string, number> = {}; const g = (label: string) => { const q = r.gauges().find((x) => x.label === label); if (!q) throw new Error(`no gauge ${label}`); return q.value; };

@@ -27,7 +27,8 @@ import { ProcessStation, WHERE } from './world/process-station';
 import { Lens } from './world/post';
 import { Guide, blinkers, doorway } from './world/guide';
 import { Floor, RUN, WALK, YARD } from './sim/walk';
-import { RigStation } from './world/rig-station';
+import { LESSONS } from './sim/practice';
+import { KINDS, RigStation } from './world/rig-station';
 import { SPOTS, type Spot } from './sim/plan';
 import { CRADLE, Site } from './world/site';
 import { Space } from './world/space';
@@ -78,7 +79,7 @@ hands.onGesture = () => sound.start();
 hands.onLook = (dx, dy) => { camera.rotation.y += dx * 0.0032; camera.rotation.x = Math.max(-1.3, Math.min(1.4, camera.rotation.x + dy * 0.0032)); };
 
 const news = (text: string, bad = false) => { board.latest = { text, bad }; $('news').textContent = text; $('news').className = bad ? 'bad' : ''; };
-const shop: Shop = { scene, camera, program, hands, sound, news, travel, at: () => here };
+const shop: Shop = { scene, camera, program, hands, sound, news, travel, at: () => here, leave: () => { if (here !== 'rig' || !feet) return; for (const z of zones()) if (z.key.startsWith('try')) left.add(z.key); here = 'floor'; settleIn('floor'); } };
 const site = new Site(scene, program, renderer), board = new CrewBoard(shop), hoist = new Hoist(shop);
 const lathe = new LatheStation(shop), mill = new MillStation(shop), bench = new BenchStation(shop), joint = new JointStation(shop), machines = new RigStation(shop), process = new ProcessStation(shop, machines), haul = new HaulStation(shop), office = new OfficeStation(shop), engineering = new EngStation(shop), inquiry = new InquiryStation(shop);
 const specks = new Specks(scene);
@@ -154,7 +155,7 @@ function zones(): Zone[] {
   if (office.page === 'walk') all.push(at('office', SPOTS.desk[0], SPOTS.desk[1] + 0.6, { key: 'desk', r: 1.2, enter: () => { office.page = 'home'; office.place(); return true; } }));
   for (const spot of [...new Set(Object.values(WHERE))].filter((s) => s !== 'desk') as Spot[]) all.push(at('process', SPOTS[spot][0], SPOTS[spot][1] + 0.9, { key: `process ${spot}`, name: spot === 'structures' ? 'Tank and line bench' : spot === 'engines' ? 'Engine bench' : spot === 'winder' ? 'Composites bench' : 'Avionics bench', r: 1.5, enter: () => { if (WHERE[process.current] !== spot) { const mine = (Object.keys(WHERE) as RecipeId[]).filter((id) => WHERE[id] === spot); const n = next(program.state).go; process.open(n.place === 'part' && mine.includes(n.id as RecipeId) ? n.id as RecipeId : mine.find((id) => ['todo', 'rework', 'making'].includes(program.get(id).status) && !program.held(id)) ?? mine[0]); } return true; } }));
   if (WHERE[process.current] === 'desk') all.push(at('process', SPOTS.desk[0], SPOTS.desk[1] + 0.9, { key: 'process desk', name: 'Design desk', r: heading === 'process' ? 1.5 : 0 }));
-  if (machines.rig) all.push(at('rig', machines.spot[0], machines.spot[1])); if (haul.drive) all.push(at('haul', haul.spot.x, haul.spot.z, { step: true, r: 0.8 }));
+  if (machines.rig) all.push(at('rig', machines.spot[0], machines.spot[1], { name: machines.practicing ? 'Practice machine' : NAMES.rig })); else for (const k of KINDS) { const [x, z] = machines.spotOf(k); all.push(at('rig', x, z, { key: `try ${k}`, name: LESSONS[k].name, r: 0.95, enter: () => { machines.coming = true; machines.practice(k); return true; } })); } if (haul.drive) all.push(at('haul', haul.spot.x, haul.spot.z, { step: true, r: 0.8 }));
   if (!out) { all.push(at('hangar', hoist.standAt, 5.4, { r: 1.6 })); all.push(at('joint', STANDS.joint.at.x, 1.75, { step: true, r: 0.55 })); } if (out || launch.flying) all.push(at('pad', site.spot.x, site.spot.z, { r: 1.3 }));
   return all;
 }
@@ -213,6 +214,7 @@ function travel(place: Place, jump = false): void {
   const bar = place === 'lathe' || place === 'mill' ? 'loxFlange' : place === 'bench' ? 'computer' : null, no = bar && program.held(bar); if (bar && no) { news(no, true); if (/signed on/.test(no)) office.open('sign', bar); else office.open(program.state.office.mode === 'new' ? 'home' : (next(program.state).go as { page?: Page }).page ?? 'home'); return; }
   if (place === 'pad') STANDS.pad.at.copy(site.spot);
   if (place === 'process') STANDS.process.at.set(process.spot[0], 0, process.spot[1] + 0.9);
+  if (place === 'rig' && !machines.rig) { machines.practice(); return; }
   if (place === 'rig') STANDS.rig.at.set(machines.spot[0], 0, machines.spot[1]);
   if (place === 'office') { const s = office.spot; STANDS.office.at.set(s.x, 0, s.z); STANDS.office.yaw = s.yaw; STANDS.office.look = office.page === 'walk' ? 0 : -0.05; STANDS.office.fov = office.page === 'walk' ? 66 : 58; office.place(); }
   if (place === 'eng') { const s = engineering.spot; STANDS.eng.at.set(s.x, 0, s.z); STANDS.eng.yaw = s.yaw; engineering.place(); }
@@ -316,7 +318,7 @@ function frame(dt: number): void {
   if (renderer.xr.isPresenting) sticks(dt);
   stroll(dt);
   hands.update(dt); program.tick(dt);
-  site.update(dt, launch.flying); hoist.update(dt, here === 'hangar' && !program.state.onPad); machines.update(dt, here === 'rig'); haul.update(dt, here === 'haul'); office.update(here === 'office'); engineering.update(dt, here === 'eng'); inquiry.update(here === 'inquiry'); proving.update(dt, here === 'stand'); if (here !== 'stand' && here !== 'space' && here !== 'moon') specks.update(dt, camera); sound.update(); ride();
+  site.update(dt, launch.flying); site.facility.tick(dt, eye()); hoist.update(dt, here === 'hangar' && !program.state.onPad); machines.update(dt, here === 'rig'); haul.update(dt, here === 'haul'); office.update(here === 'office'); engineering.update(dt, here === 'eng'); inquiry.update(here === 'inquiry'); proving.update(dt, here === 'stand'); if (here !== 'stand' && here !== 'space' && here !== 'moon') specks.update(dt, camera); sound.update(); ride();
   // Stand in front of whatever is on the hook.
   if (here === 'hangar' && !program.state.onPad && Math.abs(hoist.standAt - shownX) > 0.01) { if (feet && Math.abs(hoist.standAt - shownX) > 1) aim('hangar'); else stand('hangar', hoist.standAt); }
   lathe.update(dt, here === 'lathe'); mill.update(dt, here === 'mill'); bench.update(dt, here === 'bench'); joint.update(here === 'joint'); process.update(dt, here === 'process'); space.update(dt, here === 'space' || here === 'moon' ? here : null); launch.update(dt, here === 'pad'); board.update(here);

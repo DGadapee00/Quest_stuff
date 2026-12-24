@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { RigKind } from '../sim/rigs';
+import type { Extra, RigKind } from '../sim/rigs';
+import type { More } from './rig-models';
 import { COLOR, add, box, darkMetal, metal, paint, pipe } from './kit';
 import { bolts, feed, gauge, ring, stick, stop } from './sticker';
 
@@ -14,7 +15,8 @@ function valve(p: THREE.Object3D, x: number, y: number, z: number, color: number
 /** Three-light tower. */
 export function tower(p: THREE.Object3D, x: number, y: number, z: number): void { add(p, new THREE.CylinderGeometry(0.01, 0.01, 0.16, 12), metal(), x, y + 0.08, z); [0x2f9d57, 0xe3a22c, 0xc9281e].forEach((c, i) => add(p, new THREE.CylinderGeometry(0.026, 0.026, 0.048, 24), paint(c, 0, 0.2), x, y + 0.19 + i * 0.052, z)); add(p, new THREE.CylinderGeometry(0.028, 0.028, 0.012, 24), black(), x, y + 0.33, z); }
 
-const DRESS: Record<RigKind, (g: THREE.Group) => void> = {
+type First = Exclude<RigKind, More | Extra>;
+const DRESS: Record<First, (g: THREE.Group) => void> = {
   press: (g) => {
     bolts(g, [-1, 1].flatMap((s) => [1.94, 2.02, 2.1].map((y): [number, number, number] => [0.35 + s * 0.42, y, 0.171])), 0.014); bolts(g, [-1, 1].flatMap((s) => [0.95, 1.01].map((y): [number, number, number] => [0.35 + s * 0.46, y, 0.211])), 0.012); for (const s of [-1, 1]) for (let y = 0.45; y < 1.9; y += 0.12) if (y < 0.88 || y > 1.1) add(g, new THREE.CylinderGeometry(0.017, 0.017, 0.004, 24).rotateX(Math.PI / 2), black(), 0.35 + s * 0.42, y, 0.151);
     gauge(g, 'tons', 0.075, 0.12, 2.28, 0.17); pipe(g, [[0.12, 2.17, 0.16], [0.2, 2.12, 0.18], [0.35, 2.2, 0.13]], 0.007, copper()); pipe(g, [[0.35, 2.45, 0.1], [0.7, 2.5, 0.12], [0.88, 2.0, 0.1], [0.9, 0.9, 0.05], [0.8, 0.3, -0.1]], 0.014, black()); box(g, 0.34, 0.3, 0.3, 0.95, 0.17, -0.2, paint(0x3b444b, 0.2, 0.45), 0.02); add(g, new THREE.CylinderGeometry(0.07, 0.07, 0.22, 32), paint(0x2f5f78, 0.1, 0.36), 0.95, 0.43, -0.2);
@@ -54,4 +56,4 @@ const DRESS: Record<RigKind, (g: THREE.Group) => void> = {
     bolts(g, ring(8, 0.14, 0, 0.68, -0.2, 'xz'), 0.009, 'y'); for (let i = 0; i < 5; i++) add(g, new THREE.TorusGeometry(0.172, 0.008, 8, 48).rotateX(Math.PI / 2), black(), 0, 0.58 + i * 0.02, -0.2); stick(g, 'plateC', 0.18, 0.12, 0.36, 0.052); stick(g, 'louver', 0.2, -0.16, 0.32, 0.052); for (const s of [-1, 1]) { feet(g, [[s * 1.35, -0.2]], 0.13); bolts(g, [2.62, 2.74].map((y): [number, number, number] => [s * 1.35, y, -0.139]), 0.011); pipe(g, [[s * 1.35, 2.1, -0.2], [s * 1.1, 2.45, -0.2], [s * 0.98, 2.66, -0.2]], 0.024, yellow()); } stick(g, 'lift', 0.26, 0, 2.7, -0.138); box(g, 0.44, 0.2, 0.3, 0.75, 0.55, -0.25, paint(0x2b3238, 0.1, 0.4), 0.015); stick(g, 'keys', 0.16, 0.66, 0.55, -0.098); for (const x of [0.62, 0.9]) box(g, 0.03, 0.45, 0.28, x, 0.225, -0.25, darkMetal(), 0.004); pipe(g, [[0.55, 0.5, -0.2], [0.4, 0.2, -0.05], [0.3, 0.3, -0.1]], 0.01, black()); pipe(g, [[1.1, 1.62, -0.2], [1.05, 1.2, -0.1], [0.9, 0.8, -0.15], [0.85, 0.65, -0.2]], 0.004, black());
   },
 };
-export const dress = (kind: RigKind, root: THREE.Group): void => DRESS[kind](root);
+export const dress = (kind: First, root: THREE.Group): void => DRESS[kind](root);

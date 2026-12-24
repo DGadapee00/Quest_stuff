@@ -32,7 +32,7 @@ export class Site {
     const maker = new THREE.PMREMGenerator(renderer); scene.environment = maker.fromScene(new RoomEnvironment(), 0.03).texture; scene.environmentIntensity = 0.5;
     scene.add(this.sky, this.sun, this.sun.target);
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.03; this.sun.shadow.radius = 3;
-    this.land(); scene.add(this.facility.root); this.pad();
+    this.land(); scene.add(this.facility.root, this.facility.moving); this.pad();
     scene.add(this.rocket.root); this.transporter();
     program.state.robots.forEach((r, i) => this.crew.push(this.robot(r.name, [COLOR.orange, 0x3b8fd0, 0x4fb07a][i], i)));
     this.roll = program.state.onPad ? 1 : 0;

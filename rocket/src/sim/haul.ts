@@ -29,7 +29,7 @@ export class Drive {
   shock = 0; lastHit = ''; readonly marks = new Set<string>(); dropped = false;
   readonly ride: Ride; private readonly solid: Block[]; private readonly clean: boolean; private readonly home; private was = true; private slide = 0;
   constructor(readonly id: PartId) {
-    this.ride = RIDES[id]!; const b = this.home = bayOf(homeOf(id)), d = doorOf(b); this.clean = b.wall === 'glass'; this.x = d.x; this.z = d.z + Math.sign(b.z0) * 3; this.yaw = b.z0 < 0 ? Math.PI : 0; // nose toward the aisle
+    this.ride = RIDES[id]!; const b = this.home = bayOf(homeOf(id)), d = doorOf(b); this.clean = b.wall === 'glass'; this.x = d.x; this.z = b.id === 'tanks' ? 0 : d.z + Math.sign(b.z0) * 3; this.yaw = b.z0 < 0 ? Math.PI : 0; // nose toward the aisle
     this.solid = blocks().filter((s) => !(s.what === 'a machine' && s.x0 > b.x0 && s.x1 < b.x1 && has(s, this.x, this.z, 3.2)));
   }
   /** Which way it points: yaw 0 is toward -z. */
