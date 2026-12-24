@@ -12,7 +12,9 @@ npm run build
 
 ## Play it on a Quest
 
-VR needs HTTPS or `localhost`. With the headset plugged in and developer mode on, run `npm run dev`, then `adb reverse tcp:5173 tcp:5173`, and open `http://localhost:5173` in the Quest browser. Or put `dist/` on any HTTPS host.
+Open <https://dgadapee00.github.io/Quest_stuff/> in the Quest browser and press Enter VR. It is rebuilt whenever `main` changes.
+
+To run your own copy: VR needs HTTPS or `localhost`. With the headset plugged in and developer mode on, run `npm run dev`, then `adb reverse tcp:5173 tcp:5173`, and open `http://localhost:5173` in the Quest browser. Or put `dist/` on any HTTPS host.
 
 Trigger or grip grabs, presses and turns. Left stick walks, right stick turns.
 
