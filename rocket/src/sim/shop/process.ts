@@ -2,6 +2,7 @@
  * Hand work, step by step. A recipe is a list of things you *can* do to a part, not a script. Nothing here says
  * a step was wrong: it only reports what a person in the shop would have seen. What went wrong comes out later.
  */
+import type { Bead } from '../tig';
 import type { PartId } from '../catalog';
 import { shown } from './say';
 export type RecipeId = 's1Tank' | 'downcomer' | 'fuelLine' | 'press' | 'design' | 'injector' | 'chamber' | 'pump' | 'valves' | 'gasgen' | 's2Engine' | 'tvc' | 'interstage' | 'harness' | 'gnc' | 'fairing';
@@ -22,7 +23,7 @@ export const isChoice = (k: Knob): k is Choice => 'choices' in k;
  * What the hand did: how much of the path it covered, how fast, and how evenly. `turn` is where a handwheel was left,
  * in degrees. `map` is which socket each plug went in, or the order bolts were tightened.
  */
-export interface Hand { cover: number; pace: number; steady: number; turn?: number; map?: number[]; /** What a machine really did, if this step was run on one. */ rig?: Rigged }
+export interface Hand { cover: number; pace: number; steady: number; turn?: number; map?: number[]; /** What the torch left, cell by cell. */ bead?: Bead; /** What a machine really did, if this step was run on one. */ rig?: Rigged }
 /** `set` replaces the plan. `marks` are flaws nobody saw. */
 export interface Rigged { set: Settings; marks: string[]; /** How the travel went, where the step cares. */ hand?: Partial<Hand>; saw?: string; scrap?: string }
 export type HandWork = 'weld' | 'sweep' | 'turn' | 'plug' | 'bolts' | 'bend' | 'stack';
@@ -35,6 +36,8 @@ export interface Op {
   id: string; name: string; group: string; knobs: Knob[]; hand?: HandWork;
   /** For `turn`: what the instrument reads with the handwheel here. */
   feel?: (n: Notes, k: Settings, turn: number, luck: (n: number) => number) => string;
+  /** For `weld` with a TIG torch: the heat that joins it, and the heat that sags it. */
+  tig?: [low: number, high: number];
   /** For `weld`: a second instrument, next to the speed. */
   gauge?: (k: Settings, pace: number) => [label: string, reading: string];
   /** For `plug`: what gets plugged into what. */

@@ -49,6 +49,8 @@ const click = async (page, panel, label) => {
 const land = (page) => page.evaluate(() => { const h = shop.hoist, c = h.crane, k = h.keys, set = (id, v) => { h.list.find((q) => q.id === id).value = v; }; c.roll = c.tilt = 0; set('tag', 1); for (let i = 0; i < 6000 && !c.landed; i++) { const [x, , z] = c.hook, y = c.at[1], near = Math.hypot(x, z) < 0.01, lim = (v) => Math.max(-1, Math.min(1, v)); set('slow', y < 0.3 ? 1 : 0); k.along = lim(-x * 2.5); k.away = lim(z * 2.5); k.up = near ? (y > 0.3 ? -0.7 : -0.8) : 0; shop.frame(0.05); } k.along = k.away = k.up = 0; return [c.landed, c.says, [...c.marks]]; });
 
 /** Click the workshop screen, in its own pixels. */
+/** With no graphics card this draws a frame or two a second, and a hand that jumps burns holes. Everything still runs, only the picture waits. */
+const blind = (page, on) => page.evaluate((on) => { const r = shop.renderer; if (on) { r.shown = r.render; r.render = () => {}; } else r.render = r.shown; }, on);
 const presser = (page) => async (x, y) => { const at = await page.evaluate(([x, y]) => { const m = shop.process.console.mesh, p = m.localToWorld(m.position.clone().set((x / 1000 - 0.5) * 0.83, (0.5 - y / 860) * 0.83 * 0.86, 0)).project(shop.camera), r = document.querySelector('canvas').getBoundingClientRect(); return [r.x + (p.x + 1) / 2 * r.width, r.y + (1 - p.y) / 2 * r.height]; }, [x, y]); await page.mouse.click(...at); await page.waitForTimeout(120); };
 try {
   let page;
@@ -78,17 +80,18 @@ try {
   await snap(page, '4-bench');
   assert.equal(await page.evaluate(() => shop.bench.board.state(3)), 'good');
 
-  const press = presser(page);
+  const press = presser(page), said2 = (label) => click(page, 'shop.process.console', label);
   // One weld on the downcomer, with the steps before it pressed on the real panel.
   await page.click('nav [data-place=process]'); await page.evaluate(() => shop.process.open('downcomer')); await page.waitForTimeout(200); await snap(page, '4b-workshop');
   for (let i = 0; i < 8 && await page.evaluate(() => shop.process.set['downcomer/stock']?.metal) !== '321 stainless'; i++) await press(955, 273); await press(700, 659);
   assert.equal(await page.evaluate(() => shop.program.state.work.downcomer.n.tube), '321 stainless');
   await page.evaluate(() => { const p = shop.program; p.step('downcomer', 'roll', { dia: 4.5 }); p.step('downcomer', 'purge', { min: 15 }); shop.process.op.downcomer = 'seam'; shop.process.set['downcomer/seam'] = { amps: 45 }; }); await page.waitForTimeout(150);
-  await press(700, 659);
+  await press(700, 659); await said2('Grind the tungsten'); for (let i = 1; i <= 5; i++) await said2(`Tack the joint: ${i - 1}`); await page.evaluate(() => { shop.process.torch.tig.flow = 18; }); await page.waitForTimeout(100); await snap(page, '4c-torch');
   const seamAt = (x) => page.evaluate((x) => { const g = shop.process.root, p = g.localToWorld(g.position.clone().set(x, 1.075 + 0.033, 0.07)).project(shop.camera), r = document.querySelector('canvas').getBoundingClientRect(); return [r.x + (p.x + 1) / 2 * r.width, r.y + (1 - p.y) / 2 * r.height]; }, x);
-  const [a, b] = [await seamAt(0.02), await seamAt(0.64)]; await page.mouse.move(a[0] + 1, a[1]); await page.mouse.down(); const began = Date.now();
-  for (let k = 0; k < 1;) { k = Math.min(1, (Date.now() - began) / 8500); await page.mouse.move(a[0] + (b[0] - a[0]) * k, a[1]); await page.waitForTimeout(40); }
-  await page.waitForTimeout(300); await page.mouse.up(); await snap(page, '4c-weld');
+  // Wait for the puddle, draw it along, ease the pedal off with the wheel, and hold until the gas stops.
+  const [a, b] = [await seamAt(0.02), await seamAt(0.64)], tig = (f) => page.evaluate(`((t) => ${f})(shop.process.torch.tig)`); await blind(page, true); await page.mouse.move(a[0] + 1, a[1]); await page.mouse.down(); await page.waitForFunction(() => shop.process.torch.tig.puddle > 6); const began = Date.now();
+  for (let k = 0; k < 1;) { k = Math.min(1, (Date.now() - began) / 8500); await page.mouse.move(a[0] + (b[0] - a[0]) * k, a[1]); if (await page.evaluate(() => shop.process.torch.last > 0.99)) break; await page.waitForTimeout(30); }
+  for (let i = 0; i < 11; i++) { await page.mouse.wheel(0, 100); await page.waitForTimeout(40); } await page.waitForFunction(() => !shop.process.torch.tig.arc && !shop.process.torch.tig.post); await page.mouse.up(); await blind(page, false); assert.equal(await tig('t.foul'), false); await snap(page, '4c-bead'); await said2('Torch down');
   const seam = await page.evaluate(() => shop.program.state.work.downcomer.log.at(-1)); assert.equal(seam.op, 'seam'); assert.match(seam.saw, /^An even bead, bright silver/, JSON.stringify(seam));
 
   // The wheel, the wrench and the plugs.
@@ -163,13 +166,15 @@ try {
   await said('ROV-106'); await said('Open'); assert.match(await page.evaluate(() => shop.proving.says), /still out there/); await said('Walk out'); await snap(page, 't3-valves');
   const [wx, wy] = await spot(page, 'shop.proving.wheels.widgets[0].object'), stem = async (n) => { for (let i = 0; i <= n * 9; i++) await page.mouse.move(wx + 30 * Math.cos(i * 0.698), wy + 30 * Math.sin(i * 0.698)); }; await page.mouse.move(wx + 30, wy); await page.mouse.down(); await stem(2.3); await page.mouse.up(); assert.ok(await day("d.valves['HV-101']"), 'two turns of the wheel open the valve');
   await page.evaluate(() => { for (const w of shop.proving.wheels.widgets.slice(1)) for (let i = 0; i < 20; i++) w.object.userData.target.turn(-0.7); }); assert.deepEqual(await day("['HV-201', 'HV-303'].map((t) => d.valves[t])"), [true, true]); await click(page, 'shop.proving.tag', 'Walk back'); await said('Clear the area');
-  const set = async (tag, how) => { await said(tag); await said(how); }; for (const t of ['BV-501', 'SOV-301', 'SOV-302']) await set(t, 'Open'); await later(20); for (const t of ['ROV-102', 'ROV-202', 'ROV-106', 'ROV-206', 'ROV-105', 'ROV-205']) await set(t, 'Open'); await later(60); await snap(page, 't4-pid'); for (const t of ['ROV-106', 'ROV-206', 'ROV-105', 'ROV-205', 'ROV-102', 'ROV-202']) await set(t, 'Shut');
+  const set = async (tag, how) => { await said(tag); await said(how); }; for (const t of ['BV-501', 'SOV-301', 'SOV-302']) await set(t, 'Open'); await later(20); /* the drawing and the levers on the desk move the same valve */ await page.evaluate(() => { const p = shop.proving, i = p.levers.findIndex((c) => c.id === 'ROV-105'), t = p.desk.widgets[i].object.userData.target; t.grab(); t.move({ x: 0, y: 0.05, z: 0 }); t.drop(); }); assert.ok(await day("d.valves['ROV-105'] && d.pos['ROV-105'] > 0.3 && d.pos['ROV-105'] < 0.5")); await page.evaluate(() => shop.proving.day.throttle('ROV-105', 0.3)); await set('ROV-105', 'Shut'); for (const t of ['ROV-102', 'ROV-202', 'ROV-106', 'ROV-206', 'ROV-105', 'ROV-205']) await set(t, 'Open'); await later(60); assert.equal(await day("d.bleed('lox')"), 'liquid'); await said('ROV-105'); await page.waitForTimeout(100); await snap(page, 't4-pid'); for (const t of ['ROV-106', 'ROV-206', 'ROV-105', 'ROV-205', 'ROV-102', 'ROV-202']) await set(t, 'Shut');
   await page.evaluate(() => { const { set } = shop.proving.day; set.loxP = set.fuelP = 2; }); await set('PCV-104', 'Open'); await set('PCV-204', 'Open'); await later(8); const cold = await day('[d.lox.p, d.lox.line, d.fuel.air, d.lox.level]'); assert.ok(cold[0] > 1.9 && cold[1] < 105 && cold[2] < 0.04, `${cold}`); await said('Red lines and clock'); await page.evaluate(() => { const d = shop.proving.day; d.red['PT-705'] = 17; d.red['TT-706'] = 800; Object.assign(d.set, { secs: 3, spark: 400 }); }); await page.waitForTimeout(100); await snap(page, 't5-red'); await said('Go to the run'); await said('Start the sequence');
   assert.equal(await day('d.running'), true); await page.evaluate(() => { while (shop.proving.day.T < 1) shop.proving.day.tick(0.05); }); await snap(page, 't6-fire'); await page.evaluate(() => { for (let i = 0; i < 400 && !shop.proving.day.out; i++) shop.proving.day.tick(0.02); }); await page.waitForFunction(() => shop.proving.page === 'data');
   const state = () => page.evaluate(() => JSON.parse(JSON.stringify(shop.program.state))), s1 = await state(); assert.ok(!s1.stand.last.igniter.out.cut && !s1.stand.last.igniter.out.wreck, JSON.stringify(s1.stand.last.igniter.out)); await said('It meets the requirement'); assert.match(await page.evaluate(() => shop.proving.says), /not settled/);
   for (const q of reduction(s1, 'igniter')) { await said(q.title); await type(q.answer.toFixed(q.digits)); } await page.waitForTimeout(100); await snap(page, 't7-data'); await said('It meets the requirement'); const s2 = await state(); assert.ok(s2.stand.signed.igniter.ok && trulyMet(s2, 'igniter')); await said('Back to the list');
   // Full spin gas into a warm oxygen line, with the red lines left where they were.
-  await page.evaluate(() => { shop.program.state.stand.cleared.oxpump = true; }); await said('Oxygen pump'); await said('Put it on the stand'); await page.evaluate(() => { const d = shop.proving.day; for (const t of ['HV-101', 'HV-303', 'HV-402', 'ROV-106', 'ROV-102']) d.valves[t] = true; d.open = false; for (let i = 0; i < 400; i++) d.tick(0.1); }); await said('Run'); await said('Start the sequence'); await page.evaluate(() => { for (let i = 0; i < 700 && !shop.proving.day.out; i++) shop.proving.day.tick(0.02); }); await page.waitForFunction(() => shop.proving.page === 'data'); await snap(page, 't8-wreck');
+  await page.evaluate(() => { shop.program.state.stand.cleared.oxpump = true; }); await said('Oxygen pump'); await said('Put it on the stand'); // A leak that only shows when it is cold: go out and take up the nut.
+  await page.evaluate(() => { const d = shop.proving.day; d.weak = 'HV-101'; d.weeps = true; }); await said('Walk out'); await page.waitForTimeout(700); await snap(page, 't8-drip'); await click(page, 'shop.proving.tag', 'Snug the nut'); assert.equal(await day('d.drips'), ''); await click(page, 'shop.proving.tag', 'Walk back');
+  await page.evaluate(() => { const d = shop.proving.day; for (const t of ['HV-101', 'HV-303', 'HV-402', 'ROV-106', 'ROV-102']) d.valves[t] = true; d.open = false; for (let i = 0; i < 400; i++) d.tick(0.1); }); await said('Run'); await said('Start the sequence'); await page.evaluate(() => { for (let i = 0; i < 700 && !shop.proving.day.out; i++) shop.proving.day.tick(0.02); }); await page.waitForFunction(() => shop.proving.page === 'data'); await snap(page, 't8-wreck');
   const s3 = await state(); assert.match(s3.stand.last.oxpump.out.wreck.why, /oxygen line was at/); assert.equal(s3.parts.pump.status, 'todo', 'the pump is gone'); await said('It does not'); await page.click('nav [data-place=hangar]'); assert.equal(await page.evaluate(() => shop.at()), 'hangar');
   } else if (which === 'walk') {
   // Everywhere on foot. First: can every place be reached from the desk, on open floor?
@@ -351,14 +356,17 @@ try {
   await page.evaluate(() => { const p = shop.program; p.step('downcomer', 'stock', { metal: '321 stainless' }); p.step('downcomer', 'roll', { dia: 4.5 }); p.step('downcomer', 'purge', { min: 15 }); shop.travel('process'); const s = shop.process; s.open('downcomer'); s.op.downcomer = 'seam'; s.set['downcomer/seam'] = { amps: 45 }; s.begin(s.chosen); }); await page.waitForTimeout(400);
   const vrSeam = await page.evaluate(async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms)), s = shop.process, from = world(s.tool), at = (x) => { const p = from.clone(); p.x += x; p.z += 0.05; hand('right', p); };
-    at(0); await wait(250); device.controllers.right.updateButtonValue('trigger', 1); await wait(250);
-    const t = performance.now(); while (s.trace && performance.now() - t < 15000) { at((performance.now() - t) / 1000 * 0.07); await wait(20); }
-    device.controllers.right.updateButtonValue('trigger', 0); await wait(100); return shop.program.state.work.downcomer.log.at(-1);
+    const { render } = shop.renderer; shop.renderer.render = () => {}; await wait(300); // see blind()
+    const g = s.torch.tig, { right } = device.controllers; g.grind(); g.flow = 18; for (let i = 0; i < 5; i++) g.tack();
+    at(0); await wait(250); right.updateButtonValue('squeeze', 1); right.updateButtonValue('trigger', 1); for (let i = 0; i < 100 && g.puddle < 6; i++) await wait(20);
+    const t = performance.now(); while (performance.now() - t < 7900) { at((performance.now() - t) / 1000 * 0.067); await wait(20); }
+    for (let k = 9; k >= 0; k--) { right.updateButtonValue('trigger', k / 10); await wait(50); } for (let i = 0; i < 200 && (g.arc || g.post); i++) await wait(20);
+    right.updateButtonValue('squeeze', 0); await wait(150); if (shop.hands.hands.some((h) => h.held || h.down.size)) throw new Error('the torch is still in the hand'); s.finish(s.chosen, s.torch.result()); shop.renderer.render = render; await wait(100); return shop.program.state.work.downcomer.log.at(-1);
   });
   assert.equal(vrSeam.op, 'seam'); assert.match(vrSeam.saw, /^An even bead/, JSON.stringify(vrSeam)); await snap(page, '15-vr-weld');
   // Hold a part in one hand, then two.
   const vrHold = await page.evaluate(async () => {
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), s = shop.process, { left, right } = device.controllers, V = s.stage.position, at = () => world(s.stage);
+    const wait = async () => { for (let n = 0; n < 4; n++) await new Promise((r) => shop.renderer.xr.getSession().requestAnimationFrame(r)); }, /* frames, not milliseconds */ s = shop.process, { left, right } = device.controllers, V = s.stage.position, at = () => world(s.stage);
     s.trace = null; s.back(); await wait(250); const seen = s.root.position.clone(); let start = null; s.stage.traverse((o) => { if (!start && o.isMesh) { o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox; start = world(o, (b.min.x + b.max.x) / 2, b.max.y, (b.min.z + b.max.z) / 2); start.y -= 0.004; } }); void seen; hand('right', start.clone().setZ(start.z + 0.25)); await wait(250); right.updateButtonValue('trigger', 1); await wait(250);
     const first = at(); const up = start.clone().setZ(start.z + 0.25); up.y += 0.2; up.x += 0.1; hand('right', up); await wait(250); const moved = at().sub(first);
     // Roll the wrist a quarter turn: the part rolls with it.

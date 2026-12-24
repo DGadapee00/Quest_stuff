@@ -14,6 +14,7 @@ import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, ro
 import { Bender, HandStand } from './hand-stand';
 import type { RigStation } from './rig-station';
 import { LabBench } from './lab-bench';
+import { Torch } from './torch';
 import { onBench, PATHS } from './process-models';
 
 /** Where each part is worked on. The bench stands in the bay the work belongs to. */
@@ -37,6 +38,7 @@ export class ProcessStation {
   private readonly paper = new Panel(880, 860, 0.73);
   private readonly stage = new THREE.Group();
   private readonly tool = new THREE.Group();
+  readonly torch: Torch;
   private readonly puddle: THREE.Mesh;
   private readonly smear: THREE.Mesh;
   private readonly marks: THREE.InstancedMesh;
@@ -91,11 +93,11 @@ export class ProcessStation {
     this.flame = add(g, new THREE.CylinderGeometry(0.03, 0.1, 0.8, 48, 1, true).rotateZ(-Math.PI / 2).translate(0.66, 0, 0), new THREE.MeshBasicMaterial({ map: canvasTexture(4, 256, (c) => { const f = c.createLinearGradient(0, 256, 0, 0); f.addColorStop(0, 'rgba(120,140,255,.85)'); f.addColorStop(0.35, 'rgba(235,120,90,.45)'); f.addColorStop(1, 'rgba(255,140,80,0)'); c.fillStyle = f; c.fillRect(0, 0, 4, 256); }), transparent: true, depthWrite: false, side: THREE.DoubleSide })); this.flame.position.copy(this.stage.position);
     const from = new THREE.Vector2();
     t.userData.target = {
-      kind: 'slide', grab: () => { this.held = true; if (this.trace) from.set(this.trace.x, this.trace.y); },
-      move: (d: THREE.Vector3) => { const w = this.trace, p = PATHS[this.id]; if (!w) return; w.x = THREE.MathUtils.clamp(from.x + d.x, p.from, p.to); if (w.op.hand === 'sweep') w.y = THREE.MathUtils.clamp(from.y + d.y, -p.tall / 2, p.tall / 2); },
+      kind: 'slide', grab: () => { this.held = true; if (this.trace) from.set(this.trace.x, this.trace.op.tig ? this.torch.grab() : this.trace.y); },
+      move: (d: THREE.Vector3) => { const w = this.trace, p = PATHS[this.id]; if (!w) return; w.x = THREE.MathUtils.clamp(from.x + d.x, p.from, p.to); if (w.op.tig) this.torch.lift = THREE.MathUtils.clamp(from.y + d.y + d.z, -0.01, 0.12); if (w.op.hand === 'sweep') w.y = THREE.MathUtils.clamp(from.y + d.y, -p.tall / 2, p.tall / 2); },
       drop: () => { this.held = false; },
     };
-    shop.hands.touchable.add(t);
+    shop.hands.touchable.add(t); this.torch = new Torch(shop, g, t);
     this.fixtures(); this.lab = new LabBench(shop, g, this.home);
     this.paper.mesh.position.set(-0.47, 1.72, -0.3); this.paper.mesh.rotation.set(-0.05, 0.16, 0); this.console.mesh.position.set(0.37, 1.72, -0.3); this.console.mesh.rotation.set(-0.05, -0.14, 0);
     for (const p of [this.paper, this.console]) { g.add(p.mesh); shop.hands.touchable.add(p.mesh); }
@@ -167,7 +169,7 @@ export class ProcessStation {
     const p = PATHS[this.id]; this.back(); if (op.hand === 'stack') { const serial = this.article?.serial ?? 1; this.stand.lay(op.pieces!, (n) => luck(serial + (this.article?.log.length ?? 0), n)); }
     if (op.hand === 'plug') { this.relabel(op); this.plugs.forEach((g, i) => g.position.set(this.across(i), -0.085, 0.03)); }
     this.heads.forEach((h) => { h.rotation.z = 0; }); this.trace = { turn: op.hand === 'bend' ? Number(this.article?.n.angle ?? 0) : 0, map: op.hand === 'plug' ? Array(6).fill(-1) : [], op, x: p.from, y: op.hand === 'sweep' ? p.tall / 3 : 0, done: new Set(), time: 0, paces: [], from: p.from, last: p.from, since: 0, clock: performance.now() / 1000 };
-    this.says = '';
+    if (op.tig) this.torch.begin(Number(this.settings(op).amps ?? 35), op.tig); this.says = '';
   }
   private hand(w: Trace): Hand {
     const p = w.paces, mean = p.reduce((a, b) => a + b, 0) / Math.max(1, p.length), spread = Math.sqrt(p.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, p.length));
@@ -176,7 +178,7 @@ export class ProcessStation {
     return { cover: w.done.size / (w.op.hand === 'weld' ? COLUMNS : COLUMNS * ROWS), pace: mean, steady: mean ? Math.max(0, 1 - spread / mean) : 0 };
   }
   private finish(op: Op, hand?: Hand): void {
-    this.trace = null; this.held = false; this.back();
+    this.trace = null; this.held = false; this.torch.clear(); this.back();
     const r = this.shop.program.step(this.id, op.id, { ...this.settings(op) }, hand);
     if (!r) return;
     this.says = r.saw; this.shop.sound.beep(r.scrap ? 130 : 620, r.scrap ? 0.6 : 0.09);
@@ -192,18 +194,18 @@ export class ProcessStation {
       this.shown = key;
       this.stage.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); this.stage.clear(); this.stage.add(onBench(this.id, n));
     }
-    const w = this.trace, p = PATHS[this.id], base = this.home, how = w?.op.hand, drawn = how === 'weld' || how === 'sweep';
+    const w = this.trace, p = PATHS[this.id], base = this.home, how = w?.op.hand, tig = !!w?.op.tig; if (!tig && this.torch.tig) this.torch.clear(); const drawn = how === 'weld' || how === 'sweep';
     this.wheel.visible = how === 'turn'; this.flange.visible = how === 'bolts'; this.wall.visible = how === 'plug'; this.stage.visible = this.shelf !== 'lab' && (!how || drawn || how === 'turn'); this.stand.root.visible = how === 'stack'; this.bender.root.visible = how === 'bend';
     if (w) this.shop.hands.touchable.delete(this.stage); else this.shop.hands.touchable.add(this.stage);
     if (how === 'stack') this.stand.update(dt); if (w && how === 'bend') this.bender.show(w.turn, w.turn, Number(this.settings(w.op).radius));
     if (w && how === 'turn') { this.rim.rotation.z = (-w.turn * Math.PI) / 180; if (this.id === 'pump') this.stage.rotation.x = (w.turn * Math.PI) / 180; } else if (w) this.stage.rotation.set(0, 0, 0);
     if (w && how === 'bolts') this.heads.forEach((h, i) => (h.material as THREE.MeshStandardMaterial).color.setHex([0x6c757c, 0xc98a4a, 0xf47b2a][Math.min(2, w.map.filter((b) => b === i).length)]));
-    this.tool.visible = this.marks.visible = drawn; this.puddle.visible = !!w && w.op.hand === 'weld' && this.held; this.smear.visible = false;
+    this.tool.visible = this.marks.visible = drawn; this.puddle.visible = !!w && w.op.hand === 'weld' && this.held && (!tig || !!this.torch.tig?.arc); this.smear.visible = false;
     if (w && drawn) this.follow(w);
     if (w && drawn && this.trace) {
       const weld = w.op.hand === 'weld';
-      this.tool.position.set(base.x + w.x, base.y + p.y + w.y, base.z + p.z); this.puddle.position.copy(this.tool.position);
-      if (weld) this.puddle.scale.setScalar(THREE.MathUtils.clamp(this.warmth(w) / 7, 0.4, 2.2) * (0.92 + Math.random() * 0.16));
+      this.tool.position.set(base.x + w.x, base.y + p.y + w.y, base.z + p.z); this.puddle.position.copy(this.tool.position); if (tig) { this.tool.position.y += this.torch.lift * 0.35; this.tool.position.z += this.torch.lift * 0.6; this.puddle.scale.setScalar(THREE.MathUtils.clamp(this.torch.tig!.puddle / 7, 0.3, 2.2)); }
+      if (weld && !tig) this.puddle.scale.setScalar(THREE.MathUtils.clamp(this.warmth(w) / 7, 0.4, 2.2) * (0.92 + Math.random() * 0.16));
       const spot = [p.from + (p.to - p.from) * 0.68, -p.tall * 0.25];
       if (w.op.id === 'light' && yes(n, 'oil') && Math.hypot(w.x - spot[0], w.y - spot[1]) < 0.06) { this.smear.visible = true; this.smear.position.set(base.x + spot[0], base.y + p.y + spot[1], base.z + p.z + 0.004); }
       const m = new THREE.Matrix4();
@@ -219,6 +221,7 @@ export class ProcessStation {
   private follow(w: Trace): void {
     // The real clock, not the frame's: a slow computer must not make a steady hand look fast.
     const now = performance.now() / 1000, dt = now - w.clock; w.clock = now;
+    if (w.op.tig) { const p = PATHS[this.id], long = p.to - p.from, b = this.home, start = new THREE.Vector3(b.x + p.from, b.y + p.y, b.z + p.z), x = (w.x - p.from) / long; w.done.clear(); for (let c = 0; c < COLUMNS; c++) if (this.torch.tig!.bead.heat[Math.floor(((c + 0.5) / COLUMNS) * this.torch.tig!.bead.heat.length)]) w.done.add(`${c},0`); this.torch.step(dt, x, this.held, start.clone().setX(b.x + w.x), start, long, PACE); return; }
     if (!this.held) return;
     const p = PATHS[this.id], column = (x: number) => Math.min(COLUMNS - 1, Math.floor(((x - p.from) / (p.to - p.from)) * COLUMNS)), row = w.op.hand === 'weld' ? 0 : THREE.MathUtils.clamp(Math.round((w.y / p.tall) * ROWS) + 1, 0, ROWS - 1);
     if (w.op.hand === 'weld' && !w.done.size && w.x - p.from < 0.004) { w.last = w.from = w.x; return; } // the arc is lit but has not moved off
@@ -237,7 +240,7 @@ export class ProcessStation {
   private draw(): void {
     if (this.shelf === 'lab') { this.lab.draw(this.console, this.paper, (s) => this.tabs(s)); return; }
     const { program, news } = this.shop, a = this.article, recipe = RECIPES[this.id], op = this.chosen, set = this.settings(op), closed = this.closed(), w = this.trace, live = w && this.hand(w);
-    this.console.draw(JSON.stringify([this.id, op.id, set, closed, a?.log.length, a?.scrapped, this.says, this.sure, w && [w.paces.length, w.done.size, this.held, w.turn.toFixed(1), w.map.join(), live?.map?.join(), live?.turn, this.stand.inHand], program.broke, this.away]), (s) => {
+    this.console.draw(JSON.stringify([this.id, op.id, set, closed, a?.log.length, a?.scrapped, this.says, this.sure, w && [w.paces.length, w.done.size, this.held, w.turn.toFixed(1), this.torch.key, w.map.join(), live?.map?.join(), live?.turn, this.stand.inHand], program.broke, this.away]), (s) => {
       this.tabs(s);
       const groups = [...new Set(recipe.ops.map((o) => o.group))], wide = 960 / groups.length;
       if (groups.length > 1) groups.forEach((g, i) => s.button(g, 20 + i * wide, 116, wide - 7, 40, w ? null : () => { this.op[this.id] = recipe.ops.find((o) => o.group === g)!.id; this.says = ''; }, g === op.group));
@@ -247,6 +250,7 @@ export class ProcessStation {
       let y = 222;
       if (closed) s.wrap(closed, x + 22, y + 15, 26, right - 44, INK.dim);
       else if (a?.scrapped) { y = s.wrap('Scrap.', x + 22, y + 15, 32, right - 44, INK.bad); s.wrap(this.says === a.scrapped ? this.says : `${this.says} ${a.scrapped}`.trim(), x + 22, y + 8, 25, right - 44); }
+      else if (w?.op.tig && this.torch.tig) this.torch.draw(s, x + 22, 222, right - 44, () => { if (this.torch.tig!.started) this.finish(w.op, this.torch.result()); else { this.trace = null; this.back(); } });
       else if (w && live) {
         s.wrap({ weld: ['wind', 'trim'].includes(w.op.id) ? 'Take the tool and draw it along the part, left to right, at an even speed.' : 'Take the torch and draw it along the joint, left to right. Let go to stop the arc.', sweep: 'Take the tool and work over all the orange marks.', turn: 'Turn the wheel in front of you and watch the reading. Lock it when you like what you see.', bolts: 'Pull the eight bolts with the wrench, in any order, as many times as you like.', plug: 'Take each plug and push it into a socket.', stack: 'Set each piece on the stand, bottom one first. It goes on either way up.', bend: 'Lift the orange lever. The tube follows, and does not come back.' }[w.op.hand!], x + 22, y + 15, 25, right - 44);
         const row = (label: string, value: string, i: number) => { s.text(label, x + 22, 330 + i * 60, 26, INK.dim); s.text(value, x + right - 22, 330 + i * 60, 34, '#7dffb0', 330, 'right', true); };
@@ -263,7 +267,7 @@ export class ProcessStation {
         op.knobs.forEach((k) => { this.knob(s, k, set, x + 22, y, right - 44); y += isChoice(k) ? 80 : 84; });
         if (!op.knobs.length) s.text(op.hand ? 'Done by hand.' : 'Nothing to set.', x + 22, y + 15, 25, INK.dim);
         s.text(`${isTest(op.id) ? 'Test' : 'Work'}, ${dollars(fee(op.id))}`, x + right - 22, 612, 21, INK.dim, 200, 'right');
-        s.button(op.hand ? { weld: 'Pick up the tool', sweep: 'Pick up the tool', turn: 'Take the wheel', bolts: 'Take the wrench', plug: 'Take the plugs', stack: 'Clear the stand', bend: 'Take the lever' }[op.hand] : 'Do it', x + 22, 628, right - 44, 62, ready(op, set) ? () => this.begin(op) : null, true);
+        s.button(op.hand ? { weld: op.tig ? 'Take the torch' : 'Pick up the tool', sweep: 'Pick up the tool', turn: 'Take the wheel', bolts: 'Take the wrench', plug: 'Take the plugs', stack: 'Clear the stand', bend: 'Take the lever' }[op.hand] : 'Do it', x + 22, 628, right - 44, 62, ready(op, set) ? () => this.begin(op) : null, true);
       }
       s.box(20, 716, 960, 72, '#0b1218');
       const words = a?.scrapped ? 'The parts bin is that way.' : this.says; s.wrap(words, 38, words.length > 86 ? 738 : 752, words.length > 86 ? 21 : 24, 925, '#dfe9ef');
