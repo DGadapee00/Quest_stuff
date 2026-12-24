@@ -4,7 +4,7 @@ import { part } from '../sim/catalog';
 import { YOU } from '../sim/program';
 import { dollars, fee, isTest } from '../sim/money';
 import { RECIPES } from '../sim/shop';
-import { rigFor } from '../sim/rigs';
+import { jobFor } from '../sim/rigs';
 import { LIBRARY } from '../sim/shop/library';
 import { order, say, shown } from '../sim/shop/say';
 import { isChoice, luck, mentor, ready, start, yes, type Hand, type Knob, type Op, type RecipeId, type Settings } from '../sim/shop/process';
@@ -164,7 +164,7 @@ export class ProcessStation {
     if (this.closed()) return; if (this.machines.busy) { this.shop.news(`Your part is still on the ${this.machines.rig!.name.toLowerCase()}.`); this.shop.travel('rig'); return; }
     const no = op.blocked?.(this.article?.n ?? {}); if (no) { this.says = no; return; }
     const held = this.shop.program.held(this.id); if (held) { this.shop.news(held, true); this.onHeld(this.id); return; }
-    const kind = rigFor(this.id, op.id, this.settings(op)); if (kind) { this.back(); this.machines.open(kind, this.id, op.name, { ...this.settings(op) }, this.article?.serial ?? this.shop.program.state.seed, { ...this.article?.n, hole: op.hides?.(this.article?.n ?? {}) ?? false }, (hand) => { if (hand) this.finish(op, hand); }); return; }
+    const job = jobFor(this.id, op.id, this.settings(op), this.article?.n ?? {}); if (job) { this.back(); this.machines.open(job.kind, this.id, op.name, job.plan, this.article?.serial ?? this.shop.program.state.seed, job.there, (hand) => { if (hand) this.finish(op, hand); }); return; }
     if (!op.hand) { this.finish(op); return; }
     const p = PATHS[this.id]; this.back(); if (op.hand === 'stack') { const serial = this.article?.serial ?? 1; this.stand.lay(op.pieces!, (n) => luck(serial + (this.article?.log.length ?? 0), n)); }
     if (op.hand === 'plug') { this.relabel(op); this.plugs.forEach((g, i) => g.position.set(this.across(i), -0.085, 0.03)); }
@@ -267,7 +267,7 @@ export class ProcessStation {
         op.knobs.forEach((k) => { this.knob(s, k, set, x + 22, y, right - 44); y += isChoice(k) ? 80 : 84; });
         if (!op.knobs.length) s.text(op.hand ? 'Done by hand.' : 'Nothing to set.', x + 22, y + 15, 25, INK.dim);
         s.text(`${isTest(op.id) ? 'Test' : 'Work'}, ${dollars(fee(op.id))}`, x + right - 22, 612, 21, INK.dim, 200, 'right');
-        s.button(op.hand ? { weld: op.tig ? 'Take the torch' : 'Pick up the tool', sweep: 'Pick up the tool', turn: 'Take the wheel', bolts: 'Take the wrench', plug: 'Take the plugs', stack: 'Clear the stand', bend: 'Take the lever' }[op.hand] : 'Do it', x + 22, 628, right - 44, 62, ready(op, set) ? () => this.begin(op) : null, true);
+        s.button(op.hand && jobFor(this.id, op.id, set, {}) ? 'Take it to the machine' : op.hand ? { weld: op.tig ? 'Take the torch' : 'Pick up the tool', sweep: 'Pick up the tool', turn: 'Take the wheel', bolts: 'Take the wrench', plug: 'Take the plugs', stack: 'Clear the stand', bend: 'Take the lever' }[op.hand] : 'Do it', x + 22, 628, right - 44, 62, ready(op, set) ? () => this.begin(op) : null, true);
       }
       s.box(20, 716, 960, 72, '#0b1218');
       const words = a?.scrapped ? 'The parts bin is that way.' : this.says; s.wrap(words, 38, words.length > 86 ? 738 : 752, words.length > 86 ? 21 : 24, 925, '#dfe9ef');

@@ -18,7 +18,7 @@ const clean: Do[] = [['clean', { with: 'Filtered oxygen-grade solvent', rinse: 1
 export { DESIGN };
 export const GOLDEN: Record<RecipeId, Do[]> = {
   s1Tank: [
-    ['plate', { metal: '2219-T87 aluminum' }], ['mill', { wall: 3, land: 2.2, wide: 1.5 }], ['gauge'], ['mill', (s) => ({ wall: near(2 - (read(s.gauge) - 3), 0.05), land: 2.2, wide: 1.5 })], ['gauge'], ['domes', { how: 'Form it soft, then age it' }], ['bulkhead', { how: 'Honeycomb sandwich, pumped down and sealed' }],
+    ['plate', { metal: '2219-T87 aluminum' }], ['sample'], ['mill', { wall: 3, land: 2.2, wide: 1.5 }], ['gauge'], ['mill', (s) => ({ wall: near(2 - (read(s.gauge) - 3), 0.05), land: 2.2, wide: 1.5 })], ['gauge'], ['disk', { across: 1.41 }], ['domes', { how: 'Form it soft, then age it' }], ['bulkhead', { how: 'Honeycomb sandwich, pumped down and sealed' }],
     ['edges', { how: 'Scrape to bright metal, then wipe', wait: 4 }], ['fit', {}, 'best'], ['trial', { gap: 0.01 }], ['weld', (s) => ({ rpm: 300, gap: near(0.005 - (read(s.trial) - 0.01), 0.001) }), pace(5)], ['exit', { how: 'Friction plug weld' }], ['phased'], ['baffles', { rings: 8 }], ['vortex', { how: 'Cross of radial vanes' }],
     ['proof', { fluid: 'De-ionized water with inhibitor', psi: 57, min: 5 }], ['dry', { temp: 200, hours: 6 }], ['leak', { gas: 'Helium', how: 'Helium mass spectrometer', psi: 60, min: 5 }], ['coat', { how: 'Conversion coat and primer' }], ['foam', { mm: 20, humid: 30 }], ...clean,
   ],
@@ -71,7 +71,7 @@ export const GOLDEN: Record<RecipeId, Do[]> = {
     ['step', { load: 2.8 }], ['wire', (s) => ({ way: /humming/.test(s.step) ? 'Red to B, black to A' : 'Red to A, black to B' })], ['step', { load: 2.8 }], ['polarity', { how: 'The nozzle itself' }], ['flip'], ['sign'], ['life', { cycles: 400 }],
   ],
   interstage: [
-    ['skin', { kind: 'Skin with stringers', metal: '7075-T6 aluminum' }], ['drill', { how: 'The mating ring as a guide', ream: 0.3 }], ['joint', { kind: 'Frangible joint with a crushable tube', catch: 'Caught and held' }], ['fire', { how: 'Two, on separate wires', safe: 'Shorted by a safing plug' }], ['shock', { hz: 80 }], ['gauge', { lot: 24 }], ['springs', { count: 8, how: 'Closest matched set', squeeze: 60 }], ['rails', { gap: 100 }], ['vents', { count: 12, where: 'On the smooth wall' }], ['test', { how: 'Hang both halves and film it' }], ['fresh'], ['safing'],
+    ['skin', { kind: 'Skin with stringers', metal: '7075-T6 aluminum' }], ['bend', { temper: 'Soft, then heat treat', nose: 10, angle: 90 }], ['drill', { how: 'The mating ring as a guide', ream: 0.3 }], ['joint', { kind: 'Frangible joint with a crushable tube', catch: 'Caught and held' }], ['fire', { how: 'Two, on separate wires', safe: 'Shorted by a safing plug' }], ['shock', { hz: 80 }], ['gauge', { lot: 24 }], ['springs', { count: 8, how: 'Closest matched set', squeeze: 60 }], ['rails', { gap: 100 }], ['vents', { count: 12, where: 'On the smooth wall' }], ['test', { how: 'Hang both halves and film it' }], ['fresh'], ['safing'],
   ],
   harness: [
     ['wire', { awg: 12, skin: 'Crosslinked fluoropolymer' }], ['strip', { with: 'Thermal stripper' }], ['crimp', { die: '12', extra: 'Nothing else' }], ['pull'], ['shield', { how: 'One end' }], ['clamp', { gap: 8, edge: 'Rubber grommets' }], ['battery', { kind: 'Lithium-ion, 3.6 V a cell', cells: 8, ah: 10 }], ['warm', { how: 'Heater and blanket, vented' }], ['plugs', {}, 'best'], ['ring'], ['hipot', { volts: 600 }], ['load', { min: 25 }], ['charge'],
@@ -101,14 +101,15 @@ export function steer(p: Program, id: RecipeId, op: string, set: Settings, until
 /** Make one part by the book, with any steps left out or swapped, and hand it in. */
 export function make(p: Program, id: RecipeId, change: Record<string, Do | null> = {}): string | null {
   const said: Record<string, string> = {};
-  if (id === 'injector') for (let i = 0; i < 12; i++) { p.step(id, 'blank', { stock: '347 stainless, vacuum-melted forging' }); if (p.step(id, 'ultra', { grid: 0.1 })!.saw.startsWith('Only')) break; }
+  if (id === 'injector') for (let i = 0; i < 12; i++) { p.step(id, 'blank', { stock: '347 stainless, vacuum-melted forging' }); if (p.step(id, 'ultra', { grid: 0.1 })!.saw.match(/^Only|Nothing marked/)) break; }
+  const plates = id === 's1Tank' && !('plate' in change) && !('sample' in change); if (plates) for (let i = 0; i < 12; i++) { p.step(id, 'plate', { metal: '2219-T87 aluminum' }); if (Number(p.step(id, 'sample', {})!.saw.match(/\d+/)![0]) >= 350) break; }
   let skipping = 0;
   for (const step of GOLDEN[id]) {
     // Only fix what a test found.
     if (step[0] === 'repair') { if (said.leak === 'The needle does not move.' && !('repair' in change)) { skipping = 3; continue; } }
     if (skipping) { skipping--; continue; }
     const [op, given, how] = step[0] in change ? change[step[0]] ?? [''] : step;
-    if (!op || (id === 'injector' && ['blank', 'ultra'].includes(step[0]) && !(step[0] in change))) continue;
+    if (!op || (id === 'injector' && ['blank', 'ultra'].includes(step[0]) && !(step[0] in change)) || (plates && ['plate', 'sample'].includes(step[0]))) continue;
     // Only swap the sign if the nozzle was seen to go the wrong way.
     if (op === 'flip' && !/UP mark/.test(said.polarity ?? '') && !('flip' in change)) continue;
     let set = typeof given === 'function' ? given(said) : given ?? {}, hand: Hand | undefined;

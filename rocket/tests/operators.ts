@@ -1,4 +1,4 @@
-import { BLADE, type Scanner } from '../src/sim/rigs-shop';
+import { bladeFor, type Scanner } from '../src/sim/rigs-shop';
 import type { Rig, RigKind } from '../src/sim/rigs';
 
 /** What a careful operator does, looking only at the gauges and the card. Called twenty times a second. */
@@ -86,7 +86,7 @@ export const CAREFUL: Record<RigKind, Operator> = {
     r.put('pump', 1); if (g('Background') > 1.5 && !s.ok) return; s.ok = 1; if (!s.known) { r.put('known', 1); if (g('Leak needle') > 22) { s.known = 1; r.put('known', 0); } return; }
     if (s.back) { r.put('press', 0); return r.stuck() === false; } r.put('press', 1); if (g('Helium') < plan(r, 'psi') * 0.97) return; r.put('wand', r.at('wand') + 0.4); if (r.at('wand') >= 100 && g('At pressure') >= plan(r, 'min')) s.back = 1; return;
   },
-  saw: (r, g) => { const v = BLADE[String(r.plan.metal)]; if (g('Cut through') >= 100) { r.put('feed', 0); r.put('speed', 0); return true; } r.put('wet', 1); r.put('speed', v); r.put('feed', Math.max(0.1, r.at('feed') + (0.048 - g('Chip')) * 0.8)); return; },
+  saw: (r, g) => { const v = bladeFor(r.plan.metal); if (g('Cut through') >= 100) { r.put('feed', 0); r.put('speed', 0); return true; } r.put('wet', 1); r.put('speed', v); r.put('feed', Math.max(0.1, r.at('feed') + (0.048 - g('Chip')) * 0.8)); return; },
   jet: (r, g) => { if (g('Along the cut') >= 100) { r.put('go', 0); r.put('grit', 0); r.put('pump', 0); return g('Pump') < 90; } r.put('pump', 4000); if (g('Pump') < 3800) return; r.put('high', r.at('high') + (3 - g('Nozzle to plate')) * 0.5); if (g('Nozzle to plate') > 3.5) return; r.put('grit', 1); if (r.at('go') || g('Depth of cut') >= 100) r.put('go', 0.27); return; },
   brake: (r, g, s) => { r.put('nose', 10); r.put('across', 1); const want = plan(r, 'angle'); s.to ??= 72; const d = 10 + 5 * plan(r, 'thick') * Math.tan((s.to * Math.PI) / 360); if (!s.up) { r.put('ram', r.at('ram') + 0.2); if (r.at('ram') >= d) s.up = 1; return; } r.put('ram', r.at('ram') - 0.4); if (r.at('ram') > 9) return; const got = g('Angle, ram up'); if (got > want - 0.6) return true; s.to += (want - 0.2 - got) * 1.0; s.up = 0; return; },
   bender: (r, g, s) => { const want = plan(r, 'angle'); if (!s.off) { r.put('oil', 1); r.put('core', 1); r.put('clamp', 1); const go = g('Arm') < (s.to ?? want + 1.5); r.put('arm', go ? 0.4 : 0); r.put('boost', go ? 0.4 : 0); if (!go) { s.off = 1; s.t = 0; } return; } r.put('clamp', 0); if (++s.t < 4) return; if (g('Tube, clamp off') < want - 0.8) { s.to = (s.to ?? want + 1.5) + 0.9; s.off = 0; s.to += 0; return; } r.put('core', 0); return true; },

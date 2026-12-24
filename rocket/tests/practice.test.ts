@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LESSONS, practise, review } from '../src/sim/practice';
-import { LEFT, type Rig, type RigKind } from '../src/sim/rigs';
+import { type Rig, type RigKind } from '../src/sim/rigs';
 import { TOLD, type FlowBench, type Puller, type Scanner } from '../src/sim/rigs-shop';
 import { CAREFUL, operate } from './operators';
 
@@ -18,7 +18,7 @@ const WAYS: [RigKind, string, (r: Rig) => void, number?][] = [
   ['flow', 'airy', (r) => { r.put('bleed', 0); r.put('catch', 1); }], ['flow', 'boiled', (r) => { r.put('back', 1); r.put('catch', 1); }], ['flow', 'leaky', (r) => r.put('bleed', 1)], ['scanner', 'gaps', (r) => r.put('row', 40)], ['scanner', 'uncalibrated', (r) => { r.put('block', 0); }],
 ];
 for (const [kind, mark, meddle, go] of WAYS) test(`practice, ${kind}: one careless habit leaves it ${mark}`, () => { const got = spoil(kind, meddle, go); assert.ok(got.includes(mark), JSON.stringify(got)); });
-test('every mark a practice machine leaves is explained', () => { for (const k of Object.keys(TOLD)) assert.ok(!(k in LEFT), k); for (const [h, w] of Object.values(TOLD)) assert.ok(h && w); });
+test('every mark a practice machine leaves is explained', () => { for (const [h, w] of Object.values(TOLD)) assert.ok(h && w); });
 test('the tensile curve is straight, then bends, then breaks, and the numbers match the metal', () => { const r = practise('puller', 3) as Puller; assert.equal(r.plan.metal, 'Aluminum 2219-T87'); operate(r, CAREFUL.puller); const rise = r.curve.filter(([x]) => x < 0.003); for (const [x, y] of rise) assert.ok(Math.abs(y - 73000 * x) < 8, `${x} ${y}`); assert.ok(r.proof > 360 && r.proof < 410, String(r.proof)); assert.ok(r.top > 450 && r.top < 490, String(r.top)); });
 test('flow through a hole goes with the root of the pressure drop, and stops rising when it boils', () => { const at = (up: number, back: number) => { const r = practise('flow', 1) as FlowBench; r.put('bleed', 1); r.put('pump', up); r.put('back', back); for (let i = 0; i < 400; i++) r.tick(0.05); return r.flow; }; assert.ok(Math.abs(at(20, 16) / at(17, 16) - 2) < 0.03); assert.ok(Math.abs(at(20, 2) / at(20, 0.5) - 1) < 0.01); });
 test('some practice plates hide flaws, some do not, and a mark on good metal is called out', () => { const n = Array.from({ length: 12 }, (_, i) => (practise('scanner', i + 1) as Scanner).flaws.length); assert.ok(n.includes(0) && n.some((k) => k > 0), n.join()); });
