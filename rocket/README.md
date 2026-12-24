@@ -1,5 +1,7 @@
 # Orbital Shop
 
+## [▶ Play it now](https://dgadapee00.github.io/Quest_stuff/)
+
 Build an orbital rocket in a hangar, by hand and with a robot crew, then fly it to Earth orbit or to the Moon. Runs in a browser on a flat screen or a Meta Quest.
 
 ```sh
