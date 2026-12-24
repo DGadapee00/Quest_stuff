@@ -8,6 +8,8 @@ import { RECIPES } from '../sim/shop';
 import type { RecipeId } from '../sim/shop/process';
 import { INK, Panel } from '../vr/panel';
 import type { Shop } from './kit';
+import { Calculator, problem } from './problem';
+import { list } from './worksheet';
 
 export type Page = 'home' | 'walk' | 'sums' | 'proof' | 'plan' | 'ready' | 'sign';
 const TABS: [Page, string][] = [['home', 'The letter'], ['walk', 'The walk'], ['sums', 'Design book'], ['proof', 'Test plan'], ['plan', 'Build plan'], ['ready', 'Readiness review']];
@@ -18,7 +20,7 @@ const W = 1600, H = 1060;
 export class OfficeStation {
   readonly panel = new Panel(W, H, 1.75);
   page: Page = 'home';
-  private line = 0; private typed = ''; private help = false; private says = ''; private bad = false; private wrong = ''; private tries = 0; private asked = 0; private job: PartId = 'design'; private pick = '';
+  private line = 0; private readonly pad = new Calculator(); private help = false; private says = ''; private bad = false; private wrong = ''; private tries = 0; private asked = 0; private job: PartId = 'design'; private pick = '';
   onGo: (go: Go) => void = () => {};
   constructor(private readonly shop: Shop) { shop.scene.add(this.panel.mesh); shop.hands.touchable.add(this.panel.mesh); this.panel.mesh.visible = false; }
   private get o() { return this.shop.program.state.office; }
@@ -28,23 +30,19 @@ export class OfficeStation {
     const b = BAYS.find((q) => q.id === WALK[Math.min(this.o.walk, WALK.length - 1)].bay)!; if (b.id === 'tanks' || b.id === 'high') return { x: b.id === 'high' ? 6 : -30, z: 6.6, yaw: b.id === 'high' ? 0.5 : 0.7 };
     const d = doorOf(b), north = b.z0 < 0; return { x: d.x, z: north ? b.z1 - 0.4 : b.z0 + 0.4, yaw: north ? 0 : Math.PI };
   }
-  open(page: Page, id?: PartId): void { this.page = page; if (id) this.job = id; this.says = ''; this.bad = false; this.help = false; this.typed = ''; this.wrong = ''; this.asked = 0; this.shop.travel('office'); }
+  open(page: Page, id?: PartId): void { this.page = page; if (id) this.job = id; this.says = ''; this.bad = false; this.help = false; this.pad.clear(); this.wrong = ''; this.asked = 0; this.shop.travel('office'); }
   place(): void { const s = this.spot, walk = this.page === 'walk', at = new THREE.Vector3(walk ? 0.52 : 0, 1.5, -1.35).applyAxisAngle(new THREE.Vector3(0, 1, 0), s.yaw); this.panel.mesh.position.set(s.x + at.x, at.y, s.z + at.z); this.panel.mesh.rotation.set(0, s.yaw - (walk ? 0.3 : 0), 0); this.panel.mesh.scale.setScalar(walk ? 0.85 : 1); }
-  /** A digit from a real keyboard. */
-  key(k: string): boolean { if (!(this.page === 'sums' && !this.o.sized) && !(this.page === 'sign' && this.asked >= 3 && !this.o.signed[this.job])) return false; if (/^[0-9]$/.test(k) || (k === '.' && !this.typed.includes('.')) || (k === '-' && !this.typed)) this.typed = (this.typed + k).slice(0, 9); else if (k === 'Backspace') this.typed = this.typed.slice(0, -1); else if (k === 'Enter') { if (this.page === 'sign') this.work(); else this.write(); } else return false; return true; }
-  private write(): void { const v = Number(this.typed); if (!this.typed || !Number.isFinite(v)) return; const s = SUMS[this.line]; this.o.sums[s.id] = v; delete this.o.marked[s.id]; this.typed = ''; this.help = false; const blank = SUMS.findIndex((q) => !(q.id in this.o.sums)); if (blank >= 0) this.line = blank; }
+  /** A key on a real keyboard. */
+  key(k: string): boolean { if (!(this.page === 'sums' && !this.o.sized) && !(this.page === 'sign' && this.asked >= 3 && !this.o.signed[this.job])) return false; return this.pad.key(k, this.page === 'sign' ? this.work : this.write); }
+  private write = (v: number): void => { const s = SUMS[this.line]; this.o.sums[s.id] = v; delete this.o.marked[s.id]; this.help = false; const blank = SUMS.findIndex((q) => !(q.id in this.o.sums)); if (blank >= 0) this.line = blank; };
   /** The sum at the end of a sign-on. Miss it and the numbers change. */
-  private work(): void { const v = Number(this.typed); if (!this.typed || !Number.isFinite(v)) return; const s = drill(this.job, this.salt), r = check(s, v); this.typed = ''; this.tell(r.says, !r.ok); if (r.ok) { this.o.signed[this.job] = true; this.shop.sound.beep(740, 0.12); this.shop.news(`Signed on: ${part(this.job).name.toLowerCase()}.`); } else { this.salt++; this.o.missed++; this.shop.sound.beep(220, 0.2); } }
+  private work = (v: number): void => { const s = drill(this.job, this.salt), r = check(s, v); this.tell(r.says, !r.ok); if (r.ok) { this.o.signed[this.job] = true; this.shop.sound.beep(740, 0.12); this.shop.news(`Signed on: ${part(this.job).name.toLowerCase()}.`); } else { this.salt++; this.o.missed++; this.shop.sound.beep(220, 0.2); } };
   private salt = 0;
-  private keypad(s: Panel, kx: number, ky: number, unit: string, enter: () => void): void {
-    s.box(kx, ky, 346, 66, '#0b1218'); s.text(this.typed || '0', kx + 330, ky + 34, 38, this.typed ? INK.text : INK.dim, 240, 'right', true); s.text(unit, kx + 14, ky + 34, 24, INK.dim, 90);
-    ['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', 'Backspace'].forEach((k, i) => s.button(k === 'Backspace' ? '⌫' : k, kx + (i % 3) * 117, ky + 76 + Math.floor(i / 3) * 62, 112, 56, () => { this.key(k); })); s.button('Write it down', kx, ky + 328, 346, 62, this.typed ? enter : null, !!this.typed);
-  }
   private tell(text: string, bad = false): void { this.says = text; this.bad = bad; }
 
   update(here: boolean): void {
     this.panel.mesh.visible = here; if (!here) return; const { o } = this, { state } = this.shop.program;
-    this.panel.draw(JSON.stringify([this.page, this.line, this.typed, this.help, this.says, this.wrong, this.tries, this.asked, this.salt, this.job, this.pick, { ...o, ledger: this.page === 'ready' ? o.ledger : 0 }, this.page === 'home' && next(state).text]), (s) => {
+    this.panel.draw(JSON.stringify([this.page, this.line, this.pad.state, this.help, this.says, this.wrong, this.tries, this.asked, this.salt, this.job, this.pick, { ...o, ledger: this.page === 'ready' ? o.ledger : 0 }, this.page === 'home' && next(state).text]), (s) => {
       TABS.forEach(([p, label], i) => s.button(label, 20 + i * 262, 16, 254, 58, () => this.open(p), this.page === p));
       ({ home: this.home, walk: this.walk, sums: this.sums, proof: this.proof, plan: this.plan, ready: this.ready, sign: this.sign })[this.page].call(this, s);
     });
@@ -75,13 +73,10 @@ export class OfficeStation {
     let y = 226; for (const t of w.talk) y = s.wrap(t, 44, y, 31, 1500) + 16; s.box(20, y, W - 40, H - y - 20, INK.card); this.quiz(s, w.quiz, y + 44, () => { o.walk++; this.open('walk'); });
   }
   private sums(s: Panel): void {
-    const { o } = this, q = SUMS[this.line]; SUMS.forEach((c, i) => { const y = 92 + i * 62, m = o.marked[c.id], has = c.id in o.sums; s.button('', 20, y, 560, 56, () => { this.line = i; this.typed = ''; this.help = false; }); s.box(20, y, 560, 56, i === this.line ? '#35556f' : INK.card); s.dot(46, y + 28, 9, m ? m.ok ? INK.good : INK.bad : INK.line); s.text(c.title, 70, y + 29, 24, INK.text, 310); s.text(has ? `${o.sums[c.id]} ${c.unit}` : '–', 566, y + 29, 26, has ? INK.text : INK.dim, 180, 'right', true); });
-    const x = 600; s.box(x, 92, 980, 740, INK.card); s.text(q.title, x + 24, 128, 34, INK.text, 920, 'left', true); let y = s.wrap(q.ask, x + 24, 178, 28, 930) + 8; for (const g of q.given) { s.dot(x + 34, y, 4, INK.on); y = s.wrap(g, x + 50, y, 25, 900, INK.dim) + 3; }
-    y += 14; if (this.help) { y = s.wrap(q.hint, x + 24, y, 25, 560, INK.text) + 6; s.wrap(`Same sum, other numbers. ${q.example}`, x + 24, y, 24, 560, INK.on); } else s.button('How would you think about it?', x + 24, y - 6, 420, 54, () => { this.help = true; });
-    const m = o.marked[q.id]; if (m) s.wrap(m.says, x + 24, 730, 26, 570, m.ok ? INK.good : INK.bad);
-    // The keypad. Real keys work too.
-    this.keypad(s, 1210, 420, q.unit, () => this.write());
-    s.wrap(this.says || (o.sized ? 'The board signed this book. The rocket can do the job, with margin to grow.' : 'Use any calculator you like. The board wants the reasoning right and the number close.'), 24, 878, 27, 1060, this.bad ? INK.bad : o.sized ? INK.good : INK.dim);
+    const { o } = this, q = SUMS[this.line]; list(s, 20, 92, 450, 62, SUMS, o.sums, this.line, (c) => o.marked[c.id], (i) => { this.line = i; this.pad.clear(); this.help = false; }, (v) => this.pad.calc.put(v));
+    s.box(490, 92, 1090, 740, INK.card); s.text(q.title, 514, 128, 34, INK.text, 590, 'left', true); problem(s, q, 514, 178, 590, 640, this.help, () => { this.help = true; }, o.marked[q.id]);
+    this.pad.draw(s, 1124, 102, 440, 720, q, this.write);
+    s.wrap(this.says || (o.sized ? 'The board signed this book. The rocket can do the job, with margin to grow.' : 'Press a number to put it in the calculator: from the facts, or from a line you have written. Real keys work too.'), 24, 878, 27, 1060, this.bad ? INK.bad : o.sized ? INK.good : INK.dim);
     s.button(o.sized ? 'Go on to the test plan' : 'Put it before the board', 1210, 852, 370, 80, () => { if (o.sized) { this.open('proof'); return; } const ok = board.size(o), bad = SUMS.filter((c) => !o.marked[c.id].ok); this.tell(ok ? '' : `The board disagrees with ${bad.length} ${bad.length === 1 ? 'line' : 'lines'}. Open each red one to see what they said.`, !ok); if (!ok) this.line = SUMS.indexOf(bad[0]); }, true);
   }
   private opName(p: PartId, op: string): string { const at = ARTICLES.find((a) => `stand:${a.id}` === op); return at ? `Stand: ${at.short.toLowerCase()}` : RECIPES[p as RecipeId].ops.find((q) => q.id === op)!.name; }
@@ -104,9 +99,8 @@ export class OfficeStation {
     const { o } = this, name = part(this.job).name, list = SIGN_ON[this.job]!; s.text(`Sign on: ${name}`, 44, 128, 44, INK.text, 1500, 'left', true);
     if (o.signed[this.job]) { let y = s.wrap(`${this.says ? `${this.says} ` : ''}You are signed on. The bench is yours, and so is what you leave in the part.`, 44, 210, 32, 1500) + 30; const no = gate(this.shop.program.state, this.job); if (no) y = s.wrap(no, 44, y, 28, 1500, INK.bad) + 20; s.button('Go and do it', 40, y, 460, 84, () => this.onGo({ place: 'part', id: this.job }), true); return; }
     if (this.asked >= list.length) {
-      const q = drill(this.job, this.salt); s.text('Last one. Work it out. If you miss, the numbers change.', 44, 184, 26, INK.dim, 1500); s.box(20, 220, W - 40, 620, INK.card); s.text(q.title, 44, 262, 34, INK.text, 1100, 'left', true); let y = s.wrap(q.ask, 44, 318, 30, 1100) + 12; for (const g of q.given) { s.dot(54, y, 4, INK.on); y = s.wrap(g, 72, y, 27, 1070, INK.dim) + 6; }
-      y += 18; if (this.says) y = s.wrap(this.says, 44, y, 27, 1100, INK.bad) + 14; if (this.help) s.wrap(q.hint, 44, y, 27, 1100, INK.on); else s.button('How would you think about it?', 44, y - 8, 440, 58, () => { this.help = true; });
-      this.keypad(s, 1210, 262, q.unit, () => this.work()); s.button('Read the library first', 40, 872, 420, 70, () => this.onGo({ place: 'part', id: this.job })); return;
+      const q = drill(this.job, this.salt); s.text('Last one. Work it out. If you miss, the numbers change.', 44, 184, 26, INK.dim, 1500); s.box(20, 220, W - 40, 620, INK.card); s.text(q.title, 44, 262, 34, INK.text, 1100, 'left', true); if (this.says) s.wrap(this.says, 44, 806, 25, 1040, INK.bad); problem(s, q, 44, 318, 1040, this.says ? 460 : 510, this.help, () => { this.help = true; });
+      this.pad.draw(s, 1120, 230, 440, 600, q, this.work); s.button('Read the library first', 40, 872, 420, 70, () => this.onGo({ place: 'part', id: this.job })); return;
     }
     const n = this.asked; s.text(`Question ${n + 1} of ${list.length}, then a sum. A wrong answer explains itself and starts you over.`, 44, 184, 26, INK.dim, 1500); s.box(20, 220, W - 40, 620, INK.card);
     this.quiz(s, list[n], 272, () => { if (this.slipped) { this.slipped = false; this.asked = 0; } else this.asked++; }); if (this.wrong) this.slipped = true;
