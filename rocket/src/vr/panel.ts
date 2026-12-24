@@ -44,6 +44,8 @@ export class Panel {
     this.text(label, x + w / 2, y + h / 2 + 1, Math.min(28, h * 0.5), on ? '#1c1208' : press ? INK.text : '#6d8396', w - 16, 'center', true);
     if (press) this.hits.push({ label, x, y, w, h, press });
   }
+  /** Somewhere to press that something else has drawn. */
+  zone(label: string, x: number, y: number, w: number, h: number, press: () => void): void { this.hits.push({ label, x, y, w, h, press }); }
   /** Text over several lines. Returns the y below the last one. */
   wrap(s: string, x: number, y: number, size: number, width: number, color = INK.text): number {
     this.c.font = `450 ${size}px system-ui, sans-serif`;

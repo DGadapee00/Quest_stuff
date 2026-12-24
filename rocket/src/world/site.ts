@@ -41,7 +41,7 @@ export class Site {
   }
   /** Keep the sharp shadows where the player is looking. */
   light(place: Place, x: number, z = 0): void {
-    indoors(place !== 'space' && place !== 'moon');
+    indoors(place !== 'space' && place !== 'moon' && place !== 'stand');
     this.grounds.visible = place === 'pad'; this.facility.look(x, z);
     const [center, reach] = place === 'pad' ? [new THREE.Vector3(PAD.x - 2, 6 * this.k, 8 * this.k), 34 * this.k] : [new THREE.Vector3(x, 1, z - 2.6), 7];
     this.sun.target.position.copy(center); this.sun.position.copy(center).add(place === 'pad' ? new THREE.Vector3(-34, 50, 40).multiplyScalar(this.k) : new THREE.Vector3(-5, 14, 8));

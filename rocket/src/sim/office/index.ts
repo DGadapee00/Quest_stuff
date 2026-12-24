@@ -1,5 +1,6 @@
 import { PARTS, part, type PartId } from '../catalog';
 import type { ProgramState } from '../program';
+import { nextTest } from '../stand';
 import { NEEDS } from './evidence';
 import { SIGN_ON, WALK, type Quiz } from './lessons';
 import { FIRST_DRAFT, SHORTEST, TASKS, plan, task } from './schedule';
@@ -53,7 +54,7 @@ export const board = {
 /** The right answer first in the data, shuffled on the screen, and differently each time you come back. */
 export const shuffled = (q: Quiz, salt: number): { text: string; right: boolean }[] => q.a.map((text, i) => ({ text, right: i === 0, at: Math.sin((i + 1) * 97.3 + q.q.length * 13.7 + salt * 31.9) })).sort((a, b) => a.at - b.at).map(({ text, right }) => ({ text, right }));
 
-export type Go = { place: 'office'; page: 'home' | 'walk' | 'sums' | 'proof' | 'plan' | 'ready' } | { place: 'part'; id: PartId } | { place: 'hangar' } | { place: 'pad' } | { place: 'board'; id: PartId } | { place: 'sign'; id: PartId };
+export type Go = { place: 'office'; page: 'home' | 'walk' | 'sums' | 'proof' | 'plan' | 'ready' } | { place: 'part'; id: PartId } | { place: 'stand'; test: string } | { place: 'hangar' } | { place: 'pad' } | { place: 'board'; id: PartId } | { place: 'sign'; id: PartId };
 /** What a new person should do next, and why it is next. */
 export function next(s: ProgramState): { text: string; go: Go } {
   const o = s.office, st = (id: PartId) => s.parts[id].status, name = (id: PartId) => part(id).name.toLowerCase();
@@ -66,6 +67,7 @@ export function next(s: ProgramState): { text: string; go: Go } {
     if (!o.planned) return { text: 'Put the work in an order that can happen, and find what sets the date.', go: { place: 'office', page: 'plan' } };
   }
   const look = PARTS.find((p) => st(p.id) === 'inspect'); if (look) return { text: `Inspect the ${name(look.id)}. Nothing moves on until you sign.`, go: { place: 'board', id: look.id } };
+  if (o.mode === 'train') { const t = nextTest(s); if (t) return { text: `Take it out to the test stand: ${t.name.toLowerCase()}.`, go: { place: 'stand', test: t.id } }; }
   // The order the plan puts them in, with every part's own needs first.
   const parts = plan(o.planned ? o.order : TASKS.map((t) => t.id)).bars.sort((a, b) => a.from - b.from).flatMap((b) => task(b.id).parts ?? []), todo = parts.find((id) => ['todo', 'rework', 'making'].includes(st(id)) && !(st(id) === 'making' && s.parts[id].maker !== 'You') && (part(id).byHand || !s.robots.some((r) => r.job?.part === id)));
   const fit = PARTS.find((p) => !p.sub && st(p.id) === 'ready' && p.needs.every((n) => st(n) === 'installed'));

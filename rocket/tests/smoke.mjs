@@ -1,4 +1,4 @@
-/** Plays the built game in a browser. `mouse`, `hands`, `mission` and `office` use a flat screen, `headset` an emulated Quest 3 with two controllers. */
+/** Plays the built game in a browser. `mouse`, `stack`, `hands`, `mission`, `office` and `stand` use a flat screen, `headset` an emulated Quest 3 with two controllers. */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -6,9 +6,10 @@ import { build } from 'esbuild';
 import { preview } from 'vite';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const which = process.argv[2]; if (!['mouse', 'hands', 'mission', 'office', 'headset'].includes(which)) throw new Error('Say mouse, hands, mission, office or headset');
+const which = process.argv[2]; if (!['mouse', 'hands', 'mission', 'office', 'stand', 'stack', 'headset'].includes(which)) throw new Error('Say mouse, hands, mission, office, stand, stack or headset');
 // The office questions and the careful operators, straight from the source, so the answers here cannot drift from it.
 const scratch = `node_modules/.smoke-${process.pid}`; process.env.OFFICE = `${process.cwd()}/${scratch}/office.mjs`; process.env.OPERATORS = `${scratch}/operators.js`;
+if (which === 'stand') await build({ entryPoints: ['src/sim/stand/index.ts'], bundle: true, format: 'esm', outfile: process.env.OFFICE, logLevel: 'error' });
 if (which === 'office') { await build({ entryPoints: ['src/sim/office/index.ts'], bundle: true, format: 'esm', outfile: process.env.OFFICE, logLevel: 'error' }); await build({ stdin: { contents: "export { CAREFUL } from './tests/operators'; import { AISLE } from './src/sim/plan'; window.WAY = (d) => d.z < 0 ? [[d.x, AISLE.north], [AISLE.cross, AISLE.north], [AISLE.cross, AISLE.south - 1.5], [-11, 5], [-6, 4.8]] : [[d.x, AISLE.south], [AISLE.cross, AISLE.south], [AISLE.cross + 0.6, 5.5], [-11, 5], [-6, 4.8]];", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'iife', globalName: 'OPS', outfile: process.env.OPERATORS, footer: { js: 'window.OPS = OPS;' }, logLevel: 'error' }); }
 const shots = process.env.SHOTS; if (shots) mkdirSync(shots, { recursive: true });
 const server = await preview({ preview: { port: 0 }, logLevel: 'silent' });
@@ -101,6 +102,8 @@ try {
   await page.evaluate(() => { shop.process.trace = null; shop.process.shelf = 'lab'; }); await page.waitForTimeout(150); await press(750, 550); await page.waitForTimeout(3200); await snap(page, '4g-lab');
   assert.equal(await page.evaluate(() => shop.program.state.lab.length), 1, 'the lab broke a sample');
 
+  } else if (which === 'stack') {
+  page = await open(false);
   // Robots make everything, once they have been shown. The first tank goes in by hand, on the crane.
   await page.evaluate(() => {
     const p = shop.program; shop.bench.board.reset(); for (const id of ['downcomer', 'tvc', 'harness']) p.scrap(id); p.release('computer'); p.state.books.cash = 1e6;
@@ -147,6 +150,22 @@ try {
   await page.evaluate(() => shop.launch.revert()); assert.equal(await page.evaluate(() => shop.program.state.onPad), false);
   await page.waitForTimeout(2500); await page.reload(); await page.waitForFunction(() => window.shop);
   assert.ok(await page.evaluate(() => shop.program.complete()), 'the rocket was still there after a reload');
+  } else if (which === 'stand') {
+  // One test the whole way: load sums, valves, chill, red lines, fire, data, signature. Then one that is done wrong.
+  page = await open(false); const P = 'shop.proving.panel', said = (label) => click(page, P, label), type = async (v) => { await page.keyboard.type(v); await page.keyboard.press('Enter'); }, { article, reduction, trulyMet } = await import(process.env.OFFICE), day = (what) => page.evaluate((w) => new Function('d', `return ${w}`)(shop.proving.day), what), later = (t) => page.evaluate((s) => { for (let i = 0; i < s * 10; i++) shop.proving.day.tick(0.1); }, t);
+  await page.evaluate(() => { for (const id of ['gasgen', 'pump', 'valves']) shop.program.state.parts[id].status = 'ready'; }); await page.click('nav [data-place=stand]'); await snap(page, 't1-list'); await said('Torch igniter'); await said('Work out the loads');
+  const loads = article('igniter').statics.sums; await type((loads[0].answer * 4).toFixed(0)); await type(loads[1].answer.toFixed(0)); await said('Have it checked'); assert.match(await page.evaluate(() => shop.proving.says), /1 line does not agree/); await said(loads[0].title); await snap(page, 't2-loads'); await type(loads[0].answer.toFixed(0)); await said('Have it checked'); await said('Go on');
+  await said('ROV-106'); await said('Open'); assert.match(await page.evaluate(() => shop.proving.says), /still out there/); await said('Walk out'); await snap(page, 't3-valves');
+  const [wx, wy] = await spot(page, 'shop.proving.wheels.widgets[0].object'), stem = async (n) => { for (let i = 0; i <= n * 9; i++) await page.mouse.move(wx + 30 * Math.cos(i * 0.698), wy + 30 * Math.sin(i * 0.698)); }; await page.mouse.move(wx + 30, wy); await page.mouse.down(); await stem(2.3); await page.mouse.up(); assert.ok(await day("d.valves['HV-101']"), 'two turns of the wheel open the valve');
+  await page.evaluate(() => { for (const w of shop.proving.wheels.widgets.slice(1)) for (let i = 0; i < 20; i++) w.object.userData.target.turn(-0.7); }); assert.deepEqual(await day("['HV-201', 'HV-303'].map((t) => d.valves[t])"), [true, true]); await click(page, 'shop.proving.tag', 'Walk back'); await said('Clear the area');
+  const set = async (tag, how) => { await said(tag); await said(how); }; for (const t of ['BV-501', 'SOV-301', 'SOV-302']) await set(t, 'Open'); await later(20); for (const t of ['ROV-102', 'ROV-202', 'ROV-106', 'ROV-206', 'ROV-105', 'ROV-205']) await set(t, 'Open'); await later(60); await snap(page, 't4-pid'); for (const t of ['ROV-106', 'ROV-206', 'ROV-105', 'ROV-205', 'ROV-102', 'ROV-202']) await set(t, 'Shut');
+  await page.evaluate(() => { const { set } = shop.proving.day; set.loxP = set.fuelP = 2; }); await set('PCV-104', 'Open'); await set('PCV-204', 'Open'); await later(8); const cold = await day('[d.lox.p, d.lox.line, d.fuel.air, d.lox.level]'); assert.ok(cold[0] > 1.9 && cold[1] < 105 && cold[2] < 0.04, `${cold}`); await said('Red lines and clock'); await page.evaluate(() => { const d = shop.proving.day; d.red['PT-705'] = 17; d.red['TT-706'] = 800; Object.assign(d.set, { secs: 3, spark: 400 }); }); await page.waitForTimeout(100); await snap(page, 't5-red'); await said('Go to the run'); await said('Start the sequence');
+  assert.equal(await day('d.running'), true); await page.evaluate(() => { while (shop.proving.day.T < 1) shop.proving.day.tick(0.05); }); await snap(page, 't6-fire'); await page.evaluate(() => { for (let i = 0; i < 400 && !shop.proving.day.out; i++) shop.proving.day.tick(0.02); }); await page.waitForFunction(() => shop.proving.page === 'data');
+  const state = () => page.evaluate(() => JSON.parse(JSON.stringify(shop.program.state))), s1 = await state(); assert.ok(!s1.stand.last.igniter.out.cut && !s1.stand.last.igniter.out.wreck, JSON.stringify(s1.stand.last.igniter.out)); await said('It meets the requirement'); assert.match(await page.evaluate(() => shop.proving.says), /not settled/);
+  for (const q of reduction(s1, 'igniter')) { await said(q.title); await type(q.answer.toFixed(q.digits)); } await page.waitForTimeout(100); await snap(page, 't7-data'); await said('It meets the requirement'); const s2 = await state(); assert.ok(s2.stand.signed.igniter.ok && trulyMet(s2, 'igniter')); await said('Back to the list');
+  // Full spin gas into a warm oxygen line, with the red lines left where they were.
+  await page.evaluate(() => { shop.program.state.stand.cleared.oxpump = true; }); await said('Oxygen pump'); await said('Put it on the stand'); await page.evaluate(() => { const d = shop.proving.day; for (const t of ['HV-101', 'HV-303', 'HV-402', 'ROV-106', 'ROV-102']) d.valves[t] = true; d.open = false; for (let i = 0; i < 400; i++) d.tick(0.1); }); await said('Run'); await said('Start the sequence'); await page.evaluate(() => { for (let i = 0; i < 700 && !shop.proving.day.out; i++) shop.proving.day.tick(0.02); }); await page.waitForFunction(() => shop.proving.page === 'data'); await snap(page, 't8-wreck');
+  const s3 = await state(); assert.match(s3.stand.last.oxpump.out.wreck.why, /oxygen line was at/); assert.equal(s3.parts.pump.status, 'todo', 'the pump is gone'); await said('It does not'); await page.click('nav [data-place=hangar]'); assert.equal(await page.evaluate(() => shop.at()), 'hangar');
   } else if (which === 'office') {
   // A new person, from the letter to the first bench, on the real buttons.
   page = await open(false); const P = 'shop.office.panel', said = (label) => click(page, P, label);
@@ -284,8 +303,11 @@ try {
     return { x: moved.x, y: moved.y, rolled, both, jump, steered, drift };
   });
   assert.ok(Math.abs(vrHold.x - 0.1) < 0.02 && Math.abs(vrHold.y - 0.2) < 0.02, `carried ${JSON.stringify(vrHold)}`); assert.ok(vrHold.rolled > 80 && vrHold.rolled < 100, `rolled ${JSON.stringify(vrHold)}`); assert.equal(vrHold.both, 2, JSON.stringify(vrHold)); assert.ok(vrHold.jump < 0.03 && vrHold.steered > 15 && vrHold.drift < 0.01, JSON.stringify(vrHold)); await snap(page, '16-vr-hold');
+  // The test stand in the headset: the desk camera draws its own picture in the middle of a VR frame.
+  await page.evaluate(() => { for (const p of Object.values(shop.program.state.parts)) p.status = 'ready'; shop.program.state.stand.cleared.igniter = true; shop.proving.id = 'igniter'; shop.travel('stand'); }); await page.waitForTimeout(600);
+  const vr = await page.evaluate(async () => { const P = shop.proving; P.mount(); P.go('run'); const y = P.yard; let shots = 0; const was = y.shoot.bind(y); y.shoot = (...a) => { const had = y.filmed; was(...a); if (y.filmed < had) shots++; }; for (let i = 0; i < 100 && !shots; i++) await new Promise((r) => setTimeout(r, 200)); return [shop.renderer.xr.isPresenting, shop.renderer.xr.enabled, shots > 0]; }); assert.deepEqual(vr, [true, true, true]); await snap(page, '17-vr-stand');
   }
   assert.deepEqual(problems, []);
   console.log(`${which} play-through passed.`);
 } finally {
-  if (which === 'office') rmSync(scratch, { recursive: true, force: true }); if (problems.length) console.log(problems.slice(0, 5).join('\n')); await browser.close(); await server.close(); }
+  if (which === 'office' || which === 'stand') rmSync(scratch, { recursive: true, force: true }); if (problems.length) console.log(problems.slice(0, 5).join('\n')); await browser.close(); await server.close(); }

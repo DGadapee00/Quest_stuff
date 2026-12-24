@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { part, type PartId } from '../sim/catalog';
 import { NEEDS, SHORTEST, SIGN_ON, SUMS, WALK, board, check, drill, gate, next, plan, shuffled, task, type Crew, type Go } from '../sim/office';
+import { ARTICLES } from '../sim/stand';
 import { BAYS, SPOTS, doorOf } from '../sim/plan';
 import { RECIPES } from '../sim/shop';
 import type { RecipeId } from '../sim/shop/process';
@@ -82,10 +83,10 @@ export class OfficeStation {
     s.wrap(this.says || (o.sized ? 'The board signed this book. The rocket can do the job, with margin to grow.' : 'Use any calculator you like. The board wants the reasoning right and the number close.'), 24, 878, 27, 1060, this.bad ? INK.bad : o.sized ? INK.good : INK.dim);
     s.button(o.sized ? 'Go on to the test plan' : 'Put it before the board', 1210, 852, 370, 80, () => { if (o.sized) { this.open('proof'); return; } const ok = board.size(o), bad = SUMS.filter((c) => !o.marked[c.id].ok); this.tell(ok ? '' : `The board disagrees with ${bad.length} ${bad.length === 1 ? 'line' : 'lines'}. Open each red one to see what they said.`, !ok); if (!ok) this.line = SUMS.indexOf(bad[0]); }, true);
   }
-  private opName(p: PartId, op: string): string { return RECIPES[p as RecipeId].ops.find((q) => q.id === op)!.name; }
+  private opName(p: PartId, op: string): string { const at = ARTICLES.find((a) => `stand:${a.id}` === op); return at ? `Stand: ${at.short.toLowerCase()}` : RECIPES[p as RecipeId].ops.find((q) => q.id === op)!.name; }
   private proof(s: Panel): void {
     const { o } = this; s.text('For each thing the rocket must do, pick the test that would fail if it could not.', 24, 108, 27, INK.dim, 1550);
-    NEEDS.forEach((n, i) => { const y = 134 + i * 46; s.box(20, y, W - 40, 42, INK.card); s.text(n.says, 36, y + 22, 22, INK.text, 640); s.text(part(n.part).name, 820, y + 22, 19, INK.dim, 130, 'right'); const all = [...n.options].map((op, k) => ({ op, at: Math.sin(i * 7.7 + k * 41) })).sort((a, b) => a.at - b.at); all.forEach(({ op }, k) => s.button(this.opName(n.part, op), 834 + k * 248, y + 3, 242, 36, () => { o.proof[n.id] = op; o.matched = false; this.says = ''; }, o.proof[n.id] === op)); });
+    NEEDS.forEach((n, i) => { const y = 128 + i * 37; s.box(20, y, W - 40, 34, INK.card); s.text(n.says, 36, y + 18, 22, INK.text, 640); s.text(part(n.part).name, 820, y + 18, 19, INK.dim, 130, 'right'); const all = [...n.options].map((op, k) => ({ op, at: Math.sin(i * 7.7 + k * 41) })).sort((a, b) => a.at - b.at); all.forEach(({ op }, k) => s.button(this.opName(n.part, op), 834 + k * 248, y + 2, 242, 30, () => { o.proof[n.id] = op; o.matched = false; this.says = ''; }, o.proof[n.id] === op)); });
     s.wrap(this.says || (o.matched ? 'Agreed. The readiness review will ask for exactly these.' : 'A test that passes good and bad parts alike proves nothing.'), 24, 958, 26, 1130, this.bad ? INK.bad : o.matched ? INK.good : INK.dim);
     s.button(o.matched ? 'Go on to the build plan' : 'Put it before the board', 1210, 940, 370, 80, () => { if (o.matched) { this.open('plan'); return; } const no = board.match(o); this.tell(no ?? '', !!no); }, true);
   }
@@ -113,7 +114,7 @@ export class OfficeStation {
   private slipped = false;
   private ready(s: Panel): void {
     const { o } = this, { state } = this.shop.program; s.text('For every requirement: what was tested, and what it said. Read it. Then put your name to it.', 24, 108, 27, INK.dim, 1550);
-    NEEDS.forEach((n, i) => { const y = 134 + i * 47, saw = board.shown(state, n.id), sel = this.pick === n.id; s.button('', 20, y, 1090, 43, () => { this.pick = n.id; }); s.box(20, y, W - 40, 43, sel ? '#35556f' : INK.card); s.text(n.says, 36, y + 23, 22, INK.text, 560); s.text(saw ? `${this.opName(n.part, o.proof[n.id] ?? n.best)}: ${saw}` : 'No evidence. This test was not done.', 612, y + 23, 19, saw ? INK.dim : INK.bad, 500); s.button('Proven', 1130, y + 3, 190, 37, saw ? () => { board.sign(state, n.id, 'proven'); } : null, o.ready[n.id] === 'proven'); s.button('I accept the risk', 1328, y + 3, 246, 37, () => { board.sign(state, n.id, 'risk'); }, o.ready[n.id] === 'risk'); });
+    NEEDS.forEach((n, i) => { const y = 128 + i * 37, saw = board.shown(state, n.id), sel = this.pick === n.id; s.button('', 20, y, 1090, 34, () => { this.pick = n.id; }); s.box(20, y, W - 40, 34, sel ? '#35556f' : INK.card); s.text(n.says, 36, y + 18, 21, INK.text, 560); s.text(saw ? `${this.opName(n.part, o.proof[n.id] ?? n.best)}: ${saw}` : 'No evidence. This test was not done.', 612, y + 18, 18, saw ? INK.dim : INK.bad, 500); s.button('Proven', 1130, y + 2, 190, 30, saw ? () => { board.sign(state, n.id, 'proven'); } : null, o.ready[n.id] === 'proven'); s.button('I accept the risk', 1328, y + 2, 246, 30, () => { board.sign(state, n.id, 'risk'); }, o.ready[n.id] === 'risk'); });
     const n = NEEDS.find((q) => q.id === this.pick), left = NEEDS.filter((q) => !o.ready[q.id]).length; if (n) { s.box(20, 940, 1150, 104, INK.card); s.wrap(board.shown(state, n.id) ?? 'Nobody has done this test on the part in the rocket.', 40, 966, 23, 1110); }
     s.wrap(left ? `${left} still open.` : 'Every line has a name on it.', 1200, 966, 28, 370, left ? INK.dim : INK.good); s.button('Back to the rocket', 1200, 986, 380, 58, () => this.shop.travel('hangar'), !left);
   }

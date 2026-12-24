@@ -139,7 +139,7 @@ export class Facility {
 
   // ---- the bays ----
   private stores(g: THREE.Group): void {
-    for (const z of [-21.8, -18.4]) this.rack(g, -55.6, z, 9.4, true, z); this.rack(g, -60.2, -14.2, 4.6, false, 3);
+    for (const z of [-21.8, -18.4]) this.rack(g, -55.6, z, 9.4, true, z < -20 ? 1 : 4); this.rack(g, -60.2, -14.2, 4.6, false, 3);
     // Bar and plate stock on arms, each with its heat number.
     for (const x of [-54.6, -52.4]) { for (const z of [-15.8, -13.4]) { slab(g, 0.1, 2.4, 0.1, x, 1.2, z, YELLOW()); for (const y of [0.7, 1.3, 1.9]) slab(g, 0.7, 0.07, 0.07, x + 0.3, y, z, YELLOW()); } for (const [i, y] of [0.7, 1.3, 1.9].entries()) for (let k = 0; k < 4; k++) { const b = tube(g, 0.045 + 0.02 * ((i + k) % 3), 3.2, x + 0.12 + k * 0.15, y + 0.09, -14.6, i % 2 ? metal() : paint(0xb87040, 0.9, 0.35), 14); b.rotation.x = Math.PI / 2; slab(g, 0.05, 0.07, 0.002, x + 0.12 + k * 0.15, y + 0.09, -12.99, lit(0xf5f2e6)); } }
     this.forklift(g, -57.4, -13.2, 0.5); this.table(g, 1.5, -51.2, -20.6, WOOD()); this.screen(g, -51.2, 1.3, -20.8, 0);

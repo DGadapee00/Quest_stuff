@@ -6,7 +6,7 @@ Build an orbital rocket in a hangar, by hand and with a robot crew, then fly it 
 npm ci
 npm run dev      # http://localhost:5173
 npm test         # the rules, the machines and the flight
-npm run smoke    # plays the built game with a mouse and in an emulated Quest 3 (needs Playwright)
+npm run smoke    # plays the built game seven ways, one in an emulated Quest 3 (needs Playwright)
 npm run build
 ```
 
@@ -20,11 +20,25 @@ The part on the workshop bench, and the loose pieces of the valve, pump and engi
 
 ## The loop
 
+A new game starts in the **program office**. Choose training, or open the whole shop and do anything in any order. In training:
+
+- Walk the building, twelve stops with a question at each.
+- Fill in the design book: twelve sums that size the rocket, from the speed it needs to the margin it has.
+- Choose the evidence for 22 requirements, and put the build in an order that finishes on time.
+- Sign on for each part before you make it: three questions and a sum. A miss gives you new numbers.
+- Before launch, a readiness review asks for the record behind every requirement.
+
 1. **Make parts.** Turn the oxygen flange on the lathe, then find its middle and drill its six bolt holes on the mill. Solder the flight computer, or tell a robot to do it. "Ada, go work on the structures" works typed, on the board, or spoken where the browser can listen.
 2. **Learn the hard parts.** Sixteen systems are done step by step in the workshop: tanks, oxygen and methane lines, helium pressurization, engine design, injector, chamber, turbopump, main valve, gas generator, engine build, engine steering, interstage, power and wiring, guidance and control, and the fairing. That is 280 steps. There is a drawing, a blank work record and a library, and no checklist. Do steps in any order, or skip them. The game never says a step was wrong: tests can mislead you, and a missed step shows up later in a test, on the pad or in flight, traced back to where it happened. "Ask Ada" gives one hint. Once you hand a part in, the robots copy how you made it, mistakes included.
    The **test lab** breaks samples of twelve materials cold, hot, welded, in salt water and in liquid oxygen, before you choose one.
 3. **Inspect.** Robots miss a size about one time in ten. Accept the part, send it back, or accept it anyway and take the risk.
-4. **Assemble.** Steer parts in with the crane. Bolt the flange up with the torque wrench and leak test it.
+   **Test it on the stand,** behind the building: igniter, turbine, oxygen pump, methane pump, powerpack, engine, tank loads, then the whole stage held down. Each test goes like this:
+   - Work out the loads on the stand. There are 26 sums with free-body diagrams, from leg forces and buckling to pump inlet pressure.
+   - Line up the valves on a live piping and instrument diagram. The hand valves are turned at the stand, before the area is cleared.
+   - Purge, fill, chill and pressurize. Set the red lines, the run time and the ignition timing. Nothing warns you about what you left out.
+   - Run it, then work out thrust, mixture, efficiency or stress from your own recording. Every gauge has a zero shift to take off.
+   - Sign that it meets the requirement, or that it does not. The readiness review reads what you signed.
+4. **Assemble.** Move parts from their bays on carts, stands and the overhead crane, by the marked aisles. Steer them in. Bolt the flange up with the torque wrench and leak test it.
 5. **Roll out, load and launch.** Every valve and switch at the pad is yours. Chill, fill, bubble, pressurize, go to batteries, arm, and choose how long to hold down. The flight is worked out from the parts as built, and a failure names the size that caused it.
 6. **Revert to the hangar,** take the bad part out, and try again.
 7. **Mind the money.** You start with $40M. A rocket is about $12M, and a test is a few thousand. Lose two or three rockets and the program closes.
@@ -53,10 +67,15 @@ In the workshop, the library marks each page as NASA or as our own shop numbers.
 | Turbopumps, turbines, pumps, seals, bearings | SP-8107 (19750012398), SP-8110 (19740026132), SP-8109 (19740020848), SP-8121 (19780022641), SP-8048 (19710018535) |
 | Tanks and friction stir welding | SP-8088 (19750004950), 19980201001 |
 | Valves, regulators, pressurization | SP-8097 (19740018866), SP-8080 (19740002611), SP-8112 (19760015212) |
+| Buckling of thin tanks | SP-8007 (19690013955) |
 | Separation and venting | SP-8056 (19710019510), SP-8060 (19710018690) |
 | Loading and countdown | Saturn V flight manual SA-503 (19750063889) |
 
 The mill's drill feeds, the tube bender's spring-back, and which way round the valve, pump and injector pieces go are our own shop design, not from a NASA drawing.
+
+The test stand uses textbook formulas for loads, choked flow, pump head and thrust, with the usual instrument letters. The stand itself, where hardware lets go, how fast trouble grows, its boil-off and chill times and the price of each run are our estimates.
+
+The building follows how real ones are laid out: parts move one way, clean work is walled off, and the rocket is joined lying down. Its size and machines are our own.
 
 Weld heat, spring-back, bellows travel, plating limits, start timing, how long each fault takes to show, and the gas properties behind the engine design are our estimates. So are all prices, the lab's numbers (round, handbook-style), and most of engine steering, wiring, guidance and composite work, which come from common practice and not from a NASA document. The cooling sums use textbook formulas (Bartz and Dittus-Boelter) and are good to maybe 15 percent. This is a game to learn from, not a work instruction.
 
@@ -66,6 +85,8 @@ Weld heat, spring-back, bellows travel, plating limits, start timing, how long e
 |---|---|
 | `src/sim/` | The rules. No graphics, all tested. `catalog.ts` lists every part and is the place to add one. |
 | `src/sim/shop/` | Step-by-step work. One file per part lists its steps, settings and hidden faults. `library.ts` holds the reference pages. |
+| `src/sim/office/` | The design book, test plan, build plan, sign-ons and readiness review. |
+| `src/sim/stand/` | The test stand: `articles.ts` lists the tests and their sums, `pid.ts` is the drawing, `day.ts` runs one test. |
 | `src/sim/space/` | Missions, the path to the Moon and the landing. |
 | `src/vr/` | Hands, mouse and in-world screens. |
 | `src/world/` | The hangar, the stations, the pad. Each station draws one piece of `sim`. `surface.ts` adds the fine scratches and brush marks. |
