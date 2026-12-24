@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { inTolerance, part, type Feature, type PartId } from '../sim/catalog';
-import { LINE, NEEDS, PEOPLE, SHORTEST, SIGN_ON, SUMS, TASKS, WALK, answered, ask, board, check, drill, fromThem, gate, holdUps, limits, next, person, plan, shuffled, staffed, task, theirs, waitingOnYou, seatOf, type Crew, type Go, type Seat } from '../sim/office';
+import { LINE, answerTo, NEEDS, PEOPLE, SHORTEST, SIGN_ON, SUMS, TASKS, WALK, answered, ask, board, check, drill, fromThem, gate, holdUps, limits, next, person, plan, shuffled, staffed, task, theirs, waitingOnYou, seatOf, type Crew, type Go, type Seat } from '../sim/office';
 import { LOOK_FEE, seat, secondLook, tell } from '../sim/specialists';
 import { TOPICS, done } from '../sim/eng';
 import { ARTICLES } from '../sim/stand';
@@ -35,7 +35,7 @@ export class OfficeStation {
   place(): void { const s = this.spot, walk = this.page === 'walk', at = new THREE.Vector3(walk ? 0.52 : 0, 1.5, -1.35).applyAxisAngle(new THREE.Vector3(0, 1, 0), s.yaw); this.panel.mesh.position.set(s.x + at.x, at.y, s.z + at.z); this.panel.mesh.rotation.set(0, s.yaw - (walk ? 0.3 : 0), 0); this.panel.mesh.scale.setScalar(walk ? 0.85 : 1); }
   /** A key on a real keyboard. */
   key(k: string): boolean { if (this.page === 'team') return !!this.asking && this.pad.key(k, this.give); if (!(this.page === 'sums' && !this.o.sized) && !(this.page === 'sign' && this.asked >= 3 && !this.o.signed[this.job])) return false; return this.pad.key(k, this.page === 'sign' ? this.work : this.write); }
-  private write = (v: number): void => { const s = SUMS[this.line]; if (staffed(this.o, LINE[s.id])) { this.tell(`${person(LINE[s.id]).name} fills in this line.`, true); return; } this.o.sums[s.id] = v; delete this.o.marked[s.id]; this.help = 0; const blank = SUMS.findIndex((q) => !(q.id in this.o.sums) && !staffed(this.o, LINE[q.id])); if (blank >= 0) this.line = blank; };
+  private write = (v: number, gaveUp = false): void => { const s = SUMS[this.line]; if (staffed(this.o, LINE[s.id])) { this.tell(`${person(LINE[s.id]).name} fills in this line.`, true); return; } this.o.sums[s.id] = v; delete this.o.marked[s.id]; this.says = ''; if (gaveUp) { this.o.marked[s.id] = check(s, v); this.help = 2; this.tell('Written in for you. The working is in green. Press the next line when you are ready.'); return; } this.help = 0; const blank = SUMS.findIndex((q) => !(q.id in this.o.sums) && !staffed(this.o, LINE[q.id])); if (blank >= 0) this.line = blank; };
   /** The sum at the end of a sign-on. Miss it and the numbers change. */
   private work = (v: number): void => { const s = drill(this.job, this.salt), r = check(s, v); this.tell(r.says, !r.ok); if (r.ok) { this.o.signed[this.job] = true; this.shop.sound.beep(740, 0.12); this.shop.news(`Signed on: ${part(this.job).name.toLowerCase()}.`); } else { this.salt++; this.o.missed++; this.shop.sound.beep(220, 0.2); } };
   private salt = 0;
@@ -101,7 +101,8 @@ export class OfficeStation {
     const { o } = this, q = SUMS[this.line]; list(s, 20, 92, 450, 62, SUMS, o.sums, this.line, (c) => o.marked[c.id], (i) => { this.line = i; this.pad.clear(); this.help = 0; }, (v) => this.pad.calc.put(v), (id) => staffed(o, LINE[id]) ? person(LINE[id]).name : '');
     s.box(490, 92, 1090, 740, INK.card); s.text(q.title, 514, 128, 34, INK.text, 590, 'left', true); problem(s, q, 514, 178, 590, 640, this.help, () => { this.help++; }, o.marked[q.id]);
     this.pad.draw(s, 1124, 102, 440, 720, q, this.write);
-    s.wrap(this.says || (o.sized ? 'The board signed this book. The rocket can do the job, with margin to grow.' : 'Press a number to put it in the calculator: from the facts, or from a line you have written. Real keys work too.'), 24, 878, 27, 1060, this.bad ? INK.bad : o.sized ? INK.good : INK.dim);
+    s.wrap(this.says || (o.sized ? 'The board signed this book. The rocket can do the job, with margin to grow.' : 'Press a number to put it in the calculator: from the facts, or from a line you have written. Real keys work too.'), 24, 878, 26, 890, this.bad ? INK.bad : o.sized ? INK.good : INK.dim);
+    if (!o.sized) s.button('Fill in every line', 930, 852, 268, 80, () => { for (const c of SUMS) if (!staffed(o, LINE[c.id])) { o.sums[c.id] = answerTo(c); o.marked[c.id] = check(c, o.sums[c.id]); } this.pad.clear(); this.help = 2; this.tell('All filled in. Press any line to see how it is worked, or put it before the board.'); });
     s.button(o.sized ? 'Go on to the test plan' : 'Put it before the board', 1210, 852, 370, 80, () => { if (o.sized) { this.open('proof'); return; } const ok = board.size(o), bad = SUMS.filter((c) => !o.marked[c.id].ok); this.tell(ok ? '' : `The board disagrees with ${bad.length} ${bad.length === 1 ? 'line' : 'lines'}. Open each red one to see what they said.`, !ok); if (!ok) this.line = SUMS.indexOf(bad[0]); }, true);
   }
   private opName(p: PartId, op: string): string { const at = ARTICLES.find((a) => `stand:${a.id}` === op); return at ? `Stand: ${at.short.toLowerCase()}` : RECIPES[p as RecipeId].ops.find((q) => q.id === op)!.name; }

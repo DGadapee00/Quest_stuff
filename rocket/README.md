@@ -35,7 +35,7 @@ A new game starts in the **program office**. Choose training, or open the whole 
 
 - Walk the building, twelve stops with a question at each.
 - Do every job yourself, or take one seat on a team: propulsion, tanks and structures, fluid systems, avionics, or systems engineering. Computer-run specialists fill the other seats. They build and test their own parts, ask you for the numbers they need, and hold you to theirs. A number that is a little wrong is not caught until the hardware finds it.
-- Stuck? Every sum, both plans, the engine design and the bracket have a “Show me” button.
+- Stuck? “Give up” beside any calculator writes the answer in and shows the working, and one button fills in the whole design book. Every sum, both plans, the engine design and the bracket have a “Show me” button.
 - Fill in the design book: twelve sums that size the rocket, from the speed it needs to the margin it has. Every sum shows its formula and what each letter means, and has a scientific calculator beside it. Press a number in the facts to use it.
 - Choose the evidence for 22 requirements, and put the build in an order that finishes on time.
 - Sign on for each part before you make it: three questions and a sum. A miss gives you new numbers.
