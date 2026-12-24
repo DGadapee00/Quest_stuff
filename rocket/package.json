@@ -9,7 +9,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "formulas": "node tools/formulas.mjs",
     "test": "tsx --test tests/*.test.ts",
-    "smoke": "vite build && (node tests/smoke.mjs mouse & a=$!; node tests/smoke.mjs mission & c=$!; node tests/smoke.mjs headset & b=$!; node tests/smoke.mjs hands & d=$!; node tests/smoke.mjs office & e=$!; node tests/smoke.mjs stand & f=$!; node tests/smoke.mjs stack & g=$!; node tests/smoke.mjs eng & h=$!; node tests/smoke.mjs inquiry & i=$!; node tests/smoke.mjs walk & j=$!; wait $a && wait $b && wait $c && wait $d && wait $e && wait $f && wait $g && wait $h && wait $i && wait $j)"
+    "smoke": "vite build && (node tests/smoke.mjs mouse & a=$!; node tests/smoke.mjs jobs & k=$!; node tests/smoke.mjs mission & c=$!; node tests/smoke.mjs headset & b=$!; node tests/smoke.mjs hands & d=$!; node tests/smoke.mjs office & e=$!; node tests/smoke.mjs stand & f=$!; node tests/smoke.mjs stack & g=$!; node tests/smoke.mjs eng & h=$!; node tests/smoke.mjs inquiry & i=$!; node tests/smoke.mjs walk & j=$!; wait $a && wait $b && wait $c && wait $d && wait $e && wait $f && wait $g && wait $h && wait $i && wait $j && wait $k)"
   },
   "dependencies": {
     "three": "^0.180.0"

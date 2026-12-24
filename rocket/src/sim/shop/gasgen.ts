@@ -1,4 +1,5 @@
-import { bagOp, cleanOp, countOp, dial, dirt, dryOp, fault, leakOp, lightOp, num, pick, yes, type Notes, type Recipe } from './process';
+import { Wrench } from './handwork';
+import { bagOp, cleanOp, countOp, dial, dirt, dryOp, fault, leakOp, lightOp, num, pick, snug, yes, type Notes, type Recipe } from './process';
 
 /** Burns a little propellant, very rich, to spin the turbine. And the spark that starts everything. */
 export const NEED = 100; // percent of the power the pumps want
@@ -17,7 +18,7 @@ export const gasgen: Recipe = {
     { id: 'pot', name: 'Seal the exciter', group: 'Igniter', knobs: [pick('how', 'Box', 'Vented', 'Potted solid', 'Sealed with air inside')], run: (n, k) => { n.pot = String(k.how); return 'Done.'; }, tip: 'high voltage loves thin air. On the way up, the air gets thin.' },
     { id: 'sparks', name: 'Spark test', group: 'Igniter', blocked: (n) => !n.gap && 'The gap is not set.', knobs: [pick('where', 'In', 'The open shop', 'A vacuum tank')], run: (n, k) => k.where === 'A vacuum tank' && n.pot !== 'Potted solid' ? 'No spark at the tip. There is a purple glow inside the box.' : num(n, 'gap') > 0.045 ? 'It misses about one in four.' : num(n, 'gap') < 0.022 ? 'Small, thin sparks.' : 'Fat blue sparks, every time.', tip: 'the shop is not where stage 2 lights.' },
     { id: 'duct', name: 'Fit the hot gas duct', group: 'Build', blocked: body, knobs: [pick('how', 'Duct', 'Straight tube', 'Tube with a bellows'), pick('seal', 'Joint seal', 'Kel-F ring', 'Copper gasket', 'Pressure-assisted metal seal')], run: (n, k) => { n.duct = String(k.how); n.seal = String(k.seal); return 'Bolted to the turbine.'; }, tip: 'it grows as it heats, and it goes from freezing to red hot in a second.' },
-    { id: 'bolt', name: 'Bolt it up', group: 'Build', hand: 'bolts', blocked: (n) => body(n) || (!n.duct && 'There is no duct.') || (!n.spark && 'There is no igniter.'), knobs: [], run: (n, _k, h) => { const o = h.map ?? []; n.built = true; n.even = o.length >= 16 && new Set(o).size === 8 && o.every((b, i) => !i || i % 8 === 0 || i % 2 === 0 || Math.min(Math.abs(b - o[i - 1]), 8 - Math.abs(b - o[i - 1])) >= 3); return `${o.length} wrench pulls.`; }, tip: 'across, not around. Twice.' },
+    { id: 'bolt', name: 'Bolt it up', group: 'Build', hand: 'bolts', job: () => new Wrench(90, 'in·lbf'), blocked: (n) => body(n) || (!n.duct && 'There is no duct.') || (!n.spark && 'There is no igniter.'), knobs: [], run: (n, _k, h) => { const o = h.map ?? []; n.built = true; n.even = h.got ? snug(h) : o.length >= 16 && new Set(o).size === 8 && o.every((b, i) => !i || i % 8 === 0 || i % 2 === 0 || Math.min(Math.abs(b - o[i - 1]), 8 - Math.abs(b - o[i - 1])) >= 3); return `${o.length} wrench pulls.`; }, tip: 'across, not around. Twice.' },
     leakOp('Test', 900, (n) => !yes(n, 'even')),
     { id: 'burn', name: 'Fire it alone', group: 'Test', blocked: (n) => (!yes(n, 'built') && 'It is in pieces.') || (!n.mr && 'The mixture is not set.') || (!n.jet && 'There is no nozzle.'), knobs: [dial('secs', 'Burn', 's', 1, 120, 1)], run: (n, k, _h, c) => {
       const t = gasTemp(num(n, 'mr')), streak = num(n, 'mix') < 5 ? 260 : 25; n.soot = true;

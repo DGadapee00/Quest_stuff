@@ -1,5 +1,6 @@
 import { pulled } from '../rigs-shop';
-import { bagOp, cleanOp, countOp, dial, dirt, dryOp, fault, leakOp, lightOp, num, pick, yes, type Notes, type Recipe } from './process';
+import { DRY, Evacuate, Tap, hollows } from './handwork';
+import { bagOp, cleanOp, countOp, dial, dirt, dryOp, fault, inOrder, leakOp, lightOp, num, pick, yes, type Notes, type Recipe } from './process';
 
 /** Stage 1 tanks: one cylinder, two propellants, a bulkhead between them. Friction stir welded. */
 const PSI = 45, INCH = 25.4;
@@ -10,8 +11,11 @@ const skins = (n: Notes) => !n.wall && 'There are no skins yet.';
 const welded = (n: Notes) => !n.flaw && 'It has not been welded.';
 const aligned = (n: Notes, l: (n: number) => number, turn: number) => Math.hypot((turn - 40 - 280 * l(53)) / 200, 0.08);
 const flaw = (n: Notes) => Math.max(num(n, 'flaw', 9), yes(n, 'plugged') ? 0 : 3);
-const G = { skin: 'Skins', weld: 'Weld', inside: 'Inside', test: 'Test', out: 'Outside', clean: 'Clean' };
+const G = { skin: 'Skins', bulk: 'Bulkhead', weld: 'Weld', inside: 'Inside', test: 'Test', out: 'Outside', clean: 'Clean' };
 
+const core = (n: Notes) => n.bulk !== 'Honeycomb sandwich' && 'There is no honeycomb to work on.', bonded = (n: Notes) => core(n) || (!yes(n, 'cured') && 'It is still loose layers.');
+/** Squares where the skin is not glued to the core. */
+const gaps = (n: Notes): number[] => String(n.gaps ?? '').split(',').filter(Boolean).map(Number);
 /** Meters. A dome half as deep as it is wide has 1.38 times the area of a flat circle, so the disk is wider by the root of that. */
 const DISK = 1.2 * Math.sqrt(1.38);
 export const tank: Recipe = {
@@ -24,7 +28,28 @@ export const tank: Recipe = {
     { id: 'gauge', name: 'Ultrasonic thickness check', group: G.skin, blocked: skins, knobs: [], run: (n) => `Skin ${num(n, 'wall').toFixed(2)} mm. Lands ${land(n).toFixed(3)} in.`, tip: 'you need the land thickness again when you set up the weld.' },
     { id: 'disk', name: 'Cut the dome disks', group: G.skin, blocked: (n) => !n.metal && 'There is no plate.', card: (n) => ({ metal: String(n.metal), thick: 10 }), knobs: [dial('across', 'Disk', 'm', 1, 1.8, 0.01, 2)], run: (n, k) => { n.disk = Number(k.across); delete n.domes; return `Three disks, ${num(n, 'disk').toFixed(2)} m across.`; }, tip: 'a dome is spun from a flat disk, and keeps its thickness. So the disk needs the same area as the finished dome.' },
     { id: 'domes', name: 'Form the domes', group: G.skin, blocked: (n) => skins(n) || (!n.disk && 'There is nothing to spin. No disks have been cut.') || (num(n, 'disk') > 1.5 && 'The disk is too wide. It hits the bed of the spinning lathe.'), knobs: [pick('how', 'Method', 'Spin it cold at full strength', 'Spin it hot and leave it', 'Form it soft, then age it')], run: (n, k) => { if (k.how === 'Spin it cold at full strength') return { saw: 'It tore from the rim to the middle.', scrap: 'The dome split on the spinning lathe.' }; const short = DISK - num(n, 'disk'); if (short > 0.02) { delete n.disk; return `They came out short. The rims stop ${Math.round(short * 500)} mm above the weld line.`; } n.domes = true; n.soft = k.how === 'Spin it hot and leave it'; return 'Three domes. No wrinkles.'; }, tip: 'strong metal does not like to be bent. Strength can come after the shape.' },
-    { id: 'bulkhead', name: 'Build the common bulkhead', group: G.skin, blocked: (n) => !yes(n, 'domes') && 'There are no domes.', knobs: [pick('how', 'Between the propellants', 'One sheet', 'Honeycomb sandwich, sealed in shop air', 'Honeycomb sandwich, pumped down and sealed')], run: (n, k) => { n.bulk = String(k.how); return 'It rings when you knock on it.'; }, tip: 'look up what temperature methane freezes at, then what temperature oxygen boils at.' },
+    { id: 'bulkhead', name: 'Lay up the common bulkhead', group: G.bulk, hand: 'stack', blocked: (n) => !yes(n, 'domes') && 'There are no domes.', knobs: [],
+      pieces: [{ name: 'Lower skin', shape: 'dome', tall: 0.006 }, { name: 'Glue film', shape: 'film', tall: 0.003 }, { name: 'Honeycomb', shape: 'comb', tall: 0.034 }, { name: 'Second glue film', shape: 'film', tall: 0.003 }, { name: 'Upper skin', shape: 'dome', tall: 0.006 }],
+      run: (n, _k, h) => {
+        const m = h.map ?? [1, 2, 3, 4, 5], p = m.map(Math.abs), skin = (i: number) => i === 1 || i === 5; for (const k of ['cured', 'pumped', 'gaps', 'filled', 'missed']) delete n[k];
+        if (m.some((i) => i < 0 && skin(-i)) || (p.length > 1 && !skin(p[0]))) return 'It will not nest. The skins have to bow the same way, with one at the bottom.'; if (!p.length) return 'There is nothing on the stand.';
+        if (!p.includes(3)) { n.bulk = 'One sheet'; return 'Only sheet metal between the propellants. It weighs next to nothing.'; }
+        if (!skin(p.at(-1)!) || p.length < 3 || p.filter(skin).length < 2) return 'The honeycomb has to end up between the two skins.';
+        n.bulk = 'Honeycomb sandwich'; n.dry = [2, 4].filter((f) => p.includes(f)).length < 2 || !(inOrder(m, 2, 3, 4) || inOrder(m, 4, 3, 2)); n.layups = num(n, 'layups') + 1; return `${p.length} layers, nested. Nothing holds them together yet.`;
+      }, tip: 'look up what temperature methane freezes at, then what temperature oxygen boils at. Something has to keep them apart, and it has to stick to both skins.' },
+    { id: 'bond', name: 'Cure the glue', group: G.bulk, blocked: core, knobs: [dial('bag', 'Vacuum in the bag', 'inHg', 0, 29, 1), dial('temp', 'Oven', '°F', 70, 500, 10), dial('hours', 'Hold', 'h', 0, 4, 0.5, 1)], run: (n, k, _h, c) => {
+      if (yes(n, 'cured')) return 'It is already cured. Glue sets once.'; const t = Number(k.temp), extra = (yes(n, 'dry') ? 14 : 0) + Math.max(0, Math.ceil((24 - Number(k.bag)) / 3)) + Math.ceil(Math.abs(t - 350) > 20 ? Math.abs(t - 350) / 12 : 0) + (Number(k.hours) < 1 ? 8 : 0);
+      n.cured = true; n.gaps = hollows(c.luck, num(n, 'layups', 1), extra).join(); n.rim = c.luck(230 + num(n, 'layups', 1)) < 0.4; return 'Out of the oven. A neat line of glue has squeezed out all round. The rim is welded shut.';
+    }, tip: 'film glue has a data sheet, and the library has the numbers. The bag is what pushes the skins onto the core.' },
+    { id: 'knock', name: 'Tap it all over', group: G.bulk, hand: 'tap', job: (n) => new Tap(gaps(n)), blocked: bonded, knobs: [], run: (n, _k, h) => {
+      const bad = gaps(n), marks = h.map ?? bad, right = marks.filter((i) => bad.includes(i)), sound = marks.length - right.length; n.gaps = bad.filter((i) => !marks.includes(i)).join(); if (right.length) n.pumped = false;
+      if (right.length > 8) return { saw: `${marks.length} spots marked. There is more loose skin than glued skin.`, scrap: 'The common bulkhead peeled apart in the hand. Most of the glue never took.' };
+      return marks.length ? `Drilled and filled ${marks.length} ${marks.length === 1 ? 'spot' : 'spots'}. ${sound ? `At ${sound} of them the glue was already good.` : 'There was a gap behind every one.'}` : 'Nothing was marked.';
+    }, tip: 'a coin or a small hammer. The ear is good at this. A dead spot sounds like cardboard.' },
+    { id: 'evac', name: 'Pump out the honeycomb', group: G.bulk, hand: 'watch', job: (n) => new Evacuate(yes(n, 'rim')), blocked: bonded, knobs: [], run: (n, _k, h) => {
+      const g = h.got ?? { torr: 0.01, water: 0.05, shut: 10, rise: yes(n, 'rim') ? 0.9 : 0.1 }; n.pumped = Number(g.torr) < 5 && Number(g.water) < DRY && !yes(n, 'rim'); return Number(g.shut) >= 1 ? `Pinched off. With the pump shut it climbed ${Number(g.rise).toFixed(2)} torr in ${Number(g.shut).toFixed(0)} minutes.` : `Pinched off at ${Number(g.torr).toFixed(Number(g.torr) < 10 ? 2 : 0)} torr.`;
+    }, tip: 'a low number while the pump runs proves nothing. Shut the valve and wait. The needle tells you if it is wet or if it leaks.' },
+    { id: 'rim', name: 'Weld the rim again', group: G.bulk, blocked: bonded, knobs: [], run: (n) => { n.rim = false; n.pumped = false; return 'Ground out and welded over, all the way round. It is full of air again.'; }, tip: 'only if the needle never levels off.' },
     { id: 'edges', name: 'Prepare the weld edges', group: G.weld, blocked: skins, knobs: [pick('how', 'Clean with', 'Acetone wipe only', 'Carbon steel brush', 'Scrape to bright metal, then wipe'), dial('wait', 'Hours before welding', 'h', 0, 72, 4)], run: (n, k) => { n.oxide = k.how !== 'Scrape to bright metal, then wipe' || Number(k.wait) > 24; return 'Bright all along.'; }, tip: 'aluminum grows a new skin of oxide in the air. Stirred in, it becomes a line of weakness nobody can see.' },
     { id: 'fit', name: 'Line up the edges', group: G.weld, hand: 'turn', blocked: (n) => skins(n) || (!yes(n, 'domes') && 'There are no domes.'), knobs: [], feel: (n, _k, turn, l) => `${aligned(n, l, turn).toFixed(2)} mm step`, run: (n, _k, h, c) => { n.step = aligned(n, c.luck, h.turn ?? 0); n.fitted = true; return `Clamped. The step at the joint is ${num(n, 'step').toFixed(2)} mm.`; }, tip: 'turn the jacking screw and watch the step. It gets better, then worse.' },
     { id: 'trial', name: 'Weld a scrap panel', group: G.weld, blocked: skins, knobs: [dial('gap', 'Set pin tip above the anvil', 'in', -0.02, 0.03, 0.001, 3)], run: (_n, k, _h, c) => { const real = Number(k.gap) + gives(c.luck); return real < 0 ? 'The pin dug into the anvil. There is steel in the weld.' : `Sectioned. The pin ran ${real.toFixed(3)} in above the anvil.`; }, tip: 'tons of force bend the machine. What you set is not what you get. Learn the difference on scrap.' },
@@ -52,7 +77,7 @@ export const tank: Recipe = {
     { id: 'foam', name: 'Spray the insulation', group: G.out, blocked: skins, knobs: [dial('mm', 'Foam', 'mm', 0, 60, 2), dial('humid', 'Booth humidity', '%', 10, 90, 5)], run: (n, k) => { n.foam = Number(k.mm); n.damp = Number(k.humid) > 40; return Number(k.mm) ? 'It rises like bread and sets in a minute.' : 'No foam.'; }, tip: 'bare metal at -297 pulls water straight out of the air. Thick foam is dead weight and cracks.' },
     cleanOp(G.clean), countOp(G.clean), lightOp(G.clean), bagOp(G.clean),
   ],
-  missing: (n) => skins(n) || (!yes(n, 'domes') && 'It has no ends.') || (!n.bulk && 'There is nothing between the oxygen and the methane.') || welded(n),
+  missing: (n) => skins(n) || (!yes(n, 'domes') && 'It has no ends.') || (!n.bulk && 'There is nothing between the oxygen and the methane.') || (n.bulk === 'Honeycomb sandwich' && !yes(n, 'cured') && 'The bulkhead is still loose layers.') || welded(n),
   measured: (n) => ({ wall: num(n, 'wall'), flaw: flaw(n) }),
   faults: (n) => {
     const f = fault('s1Tank');
@@ -62,7 +87,9 @@ export const tank: Recipe = {
       ...f(num(n, 'land') < 2 || num(n, 'wide') < 1.25, 'Mill the skins', 'climb', 'The tank unzipped along a weld', num(n, 'land') < 2 ? `The weld lands were only ${num(n, 'land').toFixed(1)} times the skin. NASA uses 2 to 2¼.` : `The lands were ${num(n, 'wide').toFixed(2)} in wide. The soft metal beside the weld ran into the thin skin.`, 47),
       ...f(yes(n, 'weak') && n.metal === '2219-T87 aluminum', 'Pick the plate', 'climb', 'The tank burst', 'The plate was weaker than its papers said. Nobody pulled a sample, or nobody believed it.', 63),
       ...f(yes(n, 'soft'), 'Form the domes', 'climb', 'The top of the tank blew out', 'The dome was left soft after hot forming. It never got its strength back.', 52),
-      ...f(n.bulk !== undefined && n.bulk !== 'Honeycomb sandwich, pumped down and sealed', 'Build the common bulkhead', n.bulk === 'One sheet' ? 'ignition' : 'fill', n.bulk === 'One sheet' ? 'Frozen methane blocked the fuel outlet' : 'The common bulkhead came apart', n.bulk === 'One sheet' ? 'Methane freezes at 90.7 K and the oxygen above it sat at 90. It froze to the bulkhead and broke off.' : 'Air and water sealed in the honeycomb froze solid, then pulled the faces off.', 5),
+      ...f(n.bulk === 'One sheet', 'Lay up the common bulkhead', 'ignition', 'Frozen methane blocked the fuel outlet', 'Methane freezes at 90.7 K and the oxygen above it sat at 90. It froze to the bulkhead and broke off.', 5),
+      ...f(n.bulk === 'Honeycomb sandwich' && !yes(n, 'pumped'), 'Pump out the honeycomb', 'fill', 'The common bulkhead came apart', yes(n, 'rim') ? 'Its rim leaked. Air crept into the honeycomb, froze solid and pulled the faces off.' : 'Air and water left in the honeycomb froze solid, then pulled the faces off.', 5),
+      ...f(gaps(n).length > 0, 'Tap it all over', 'fill', 'The common bulkhead came apart', `The skin was not glued down at ${gaps(n).length} ${gaps(n).length === 1 ? 'spot' : 'spots'}. It peeled away from there as it went cold.`, 6),
       ...f(n.oxide !== false, 'Prepare the weld edges', 'climb', 'The tank unzipped along a weld', 'Old oxide was stirred into the weld and left a line where the metal never joined.', 60),
       ...f(num(n, 'step') > 0.25, 'Line up the edges', 'climb', 'The tank unzipped along a weld', `The edges were ${num(n, 'step').toFixed(2)} mm out of line, so the load had to bend its way across.`, 55),
       ...f(yes(n, 'anvil'), 'Friction stir weld', 'climb', 'The tank unzipped along a weld', 'The pin had cut into the anvil and left steel in the root.', 44),

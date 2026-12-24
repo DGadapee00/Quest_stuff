@@ -22,7 +22,7 @@ export const NEEDS: Need[] = [
   N('engine', 'The engine runs a full burn at the right mixture', 's2Engine', 'fire', 'leak', 'cold', 'Test as you fly: whole engine, full time.'),
   N('isp', 'Thrust and specific impulse are what the design book used', 's2Engine', 'stand:engine', 'fire', 'cold', 'It ran, on the bench. How hard it pushed for each kilogram takes load cells, flow meters and a calm look at the zeros.'),
   N('steer', 'A command moves the nozzle the right way', 'tvc', 'polarity', 'step', 'life', 'A step test shows speed, and it looks perfect with the sign backward. Watch the nozzle itself, end to end.'),
-  N('part', 'The stages part cleanly', 'interstage', 'test', 'gauge', 'fire', 'Good springs on a bench are not a stage leaving. Part the real thing once.'),
+  N('part', 'The stages part cleanly', 'interstage', 'test', 'springs', 'fire', 'Good springs on a bench are not a stage leaving. Part the real thing once.'),
   N('power', 'Every box gets its volts with everything on', 'harness', 'load', 'ring', 'hipot', 'Ringing out finds wrong wires with no current in them. Voltage drop only shows under load.'),
   N('guide', 'The real flight box flies the rocket', 'gnc', 'loop', 'monte', 'tap', 'Thousands of flights on paper do not include the delays in the real box.'),
   N('nose', 'Both halves of the nose come off', 'fairing', 'open', 'tap', 'coupon', 'Open it once in vacuum. Air holds the halves back and hides a slow latch.'),

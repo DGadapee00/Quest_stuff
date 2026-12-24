@@ -1,6 +1,7 @@
+import { Wrench } from './handwork';
 import { paper } from './design';
 import { ENGINE, work } from './engine-math';
-import { inOrder, upright, bagOp, cleanOp, countOp, crossed, dial, dirt, dryOp, fault, leakOp, lightOp, num, pick, yes, type Notes, type Recipe } from './process';
+import { inOrder, upright, bagOp, cleanOp, countOp, snug, dial, dirt, dryOp, fault, leakOp, lightOp, num, pick, yes, type Notes, type Recipe } from './process';
 
 /** One shaft: oxygen pump, methane pump, and the turbine that drives both. */
 export const RPM = 45000;
@@ -42,7 +43,7 @@ export const pump: Recipe = {
       pieces: [{ name: 'Front bearing', shape: 'bearing', tall: 0.02 }, { name: 'Spacer', shape: 'tube', tall: 0.045 }, { name: 'Preload spring', shape: 'wave', tall: 0.012 }, { name: 'Rear bearing', shape: 'bearing', tall: 0.02 }, { name: 'Carbon seal', shape: 'carbon', tall: 0.016 }, { name: 'Lock nut', shape: 'nut', tall: 0.018 }],
       run: (n, _k, h) => { const m = h.map ?? [-1, 2, 3, 4, 5, 6], left = 6 - m.length; n.stacked = false; if (Math.abs(m.at(-1) ?? 0) !== 6) return 'The nut has to go on last, or nothing holds the rest.'; n.stacked = true; n.closed = false; n.paired = inOrder(m, 1, 2, 4) && !upright(m, 1) && upright(m, 4); n.sprung = m.some((p) => Math.abs(p) === 3) && inOrder(m, 1, 3, 4); n.faced = inOrder(m, 4, 5) && upright(m, 5); return left ? `The nut is tight. ${left} ${left === 1 ? 'piece is' : 'pieces are'} still on the table.` : 'The nut is tight and the table is empty.'; }, tip: 'the oxygen end goes at the bottom. Each bearing takes a push from one side only, and the maker marked which.' },
     { id: 'liner', name: 'Fit the wear rings', group: G.fit, knobs: [pick('metal', 'Oxygen side', 'Stainless steel', 'Aluminum', 'Kel-F plastic'), dial('clear', 'Clearance', 'in', 0.001, 0.03, 0.001, 3)], run: (n, k) => { n.ring = String(k.metal); n.clear = Number(k.clear); return `${Number(k.clear).toFixed(3)} in all round.`; }, tip: 'one day it will touch. Decide now what it touches.' },
-    { id: 'close', name: 'Bolt the housing shut', group: G.build, hand: 'bolts', blocked: fitted, knobs: [], run: (n, _k, h) => { n.closed = true; n.even = crossed(h.map); return `${new Set(h.map ?? []).size} bolts pulled, ${Math.floor((h.map ?? []).length / 8)} full rounds.`; }, tip: 'across, not around. Twice over: once snug, once to torque.' },
+    { id: 'close', name: 'Bolt the housing shut', group: G.build, hand: 'bolts', job: () => new Wrench(120, 'in·lbf'), blocked: fitted, knobs: [], run: (n, _k, h) => { n.closed = true; n.even = snug(h); return `${new Set(h.map ?? []).size} bolts pulled, ${Math.floor((h.map ?? []).length / 8)} full rounds.`; }, tip: 'across, not around. Twice over: once snug, once to torque.' },
     { id: 'lock', name: 'Lock the fasteners', group: G.build, blocked: closed, knobs: [pick('how', 'Inside the pump', 'Nothing, they are tight', 'Lockwire', 'Bent tabs, used before', 'Bent tabs, new')], run: (n, k) => { n.lock = String(k.how); return 'All of them checked twice.'; }, tip: 'NASA had a rule about lockwire inside a pump, and another about using a lock twice.' },
     { id: 'feel', name: 'Turn the rotor by hand', group: G.build, hand: 'turn', blocked: closed, knobs: [],
       feel: (n, _k, turn) => `${(drag(n) + (yes(n, 'even') ? 0.2 : 2.5) * Math.sin((turn * Math.PI) / 180)).toFixed(1)} in·lbf`,
