@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { SPOTS } from '../sim/plan';
 import { JOINTS } from '../sim/catalog';
 import { YOU } from '../sim/program';
 import { Board, MELTS, type JointState } from '../sim/solder';
 import { INK, Panel } from '../vr/panel';
 import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, turned, type Shop } from './kit';
 
-const AT = new THREE.Vector3(-3, 0, 6);
+const AT = new THREE.Vector3(SPOTS.bench[0], 0, SPOTS.bench[1]);
 const TIP = 0.15; // from the hand to the working end of a tool
 const TOUCH = 0.011;
 const SAYS: Record<JointState, string> = { empty: 'Empty', thin: 'Needs more', cold: 'Cold joint', good: 'Good', bridged: 'Too much', lifted: 'Pad burned' };

@@ -4,7 +4,7 @@ import { orderName } from '../sim/command';
 import { dollars } from '../sim/money';
 import { YOU, type Order, type Status } from '../sim/program';
 import { isRecipe } from '../sim/shop';
-import type { RecipeId } from '../sim/shop/process';
+import { next } from '../sim/office';
 import { INK, Panel } from '../vr/panel';
 import type { Place, Shop } from './kit';
 
@@ -15,12 +15,13 @@ const ORDERS: [string, Order][] = [['Structures', 'structures'], ['Engines', 'en
 
 /** The chief engineer's board. It follows the player from place to place. */
 export class CrewBoard {
-  readonly panel = new Panel(1200, 1020, 1.1);
+  readonly panel = new Panel(1200, 1090, 1.1);
   private pick: PartId = 's1Tank';
   latest = { text: 'Give the crew something to do, or make a part yourself.', bad: false };
   onRollOut: () => void = () => {};
   onNewRocket: () => void = () => {};
-  onMake: (id: RecipeId) => void = () => {};
+  onMake: (id: PartId) => void = () => {};
+  onNext: () => void = () => {};
   onTalk: (() => void) | null = null;
   listening = false;
 
@@ -31,9 +32,9 @@ export class CrewBoard {
     const { program, travel, news } = this.shop, { state } = program;
     const jobs = state.robots.map((r) => [r.order, r.job?.part, r.job?.kind, r.job && Math.floor((r.job.t / r.job.total) * 20)]);
     const chosen = program.get(this.pick);
-    this.panel.draw(JSON.stringify([state.books, here, this.pick, this.latest, this.listening, state.onPad, jobs, PARTS.map((p) => program.get(p.id).status), chosen]), (s) => {
-      const places: [string, Place][] = [['Lathe', 'lathe'], ['Mill', 'mill'], ['Electronics', 'bench'], ['Oxygen joint', 'joint'], ['Workshop', 'process'], ['Assembly', 'hangar'], ['Flight room', 'space'], ['Launch pad', 'pad']];
-      places.forEach(([label, place], i) => s.button(label, 20 + i * 146, 16, 140, 60, () => travel(place), here === place));
+    this.panel.draw(JSON.stringify([state.books, here, this.pick, this.latest, this.listening, state.onPad, next(state).text, jobs, PARTS.map((p) => program.get(p.id).status), chosen]), (s) => {
+      const places: [string, Place][] = [['Lathe', 'lathe'], ['Mill', 'mill'], ['Electronics', 'bench'], ['Oxygen joint', 'joint'], ['Workshop', 'process'], ['Assembly', 'hangar'], ['Flight room', 'space'], ['Launch pad', 'pad']], ahead = next(state).text; places.unshift(['Office', 'office']);
+      places.forEach(([label, place], i) => s.button(label, 20 + i * 130, 16, 125, 60, () => travel(place), here === place));
 
       const hall = part(this.pick).department;
       HALLS.forEach(([d, label], i) => { const own = PARTS.filter((p) => p.department === d), look = own.filter((p) => program.get(p.id).status === 'inspect').length; s.button(look ? `${label}, ${look} to inspect` : label, 20 + i * 191, 92, 185, 50, () => { this.pick = (own.find((p) => program.get(p.id).status === 'inspect') ?? own[0]).id; }, hall === d); });
@@ -60,7 +61,7 @@ export class CrewBoard {
         s.button('Send back', x + 292, 546, 256, 62, () => { program.reject(this.pick); news(chosen.maker === YOU && isRecipe(this.pick) ? `${spec.name} is back on your bench.` : `${spec.name} sent back. A robot on ${spec.department} will rework it.`); this.nextInspection(); }, bad);
       } else if (status === 'installed' && !state.onPad) s.button('Take it out', x + 22, 546, 256, 62, () => { program.pull(this.pick); news(`${spec.name} is out, with anything stacked after it.`); });
       else if (status === 'ready') s.button('Inspect again', x + 22, 546, 256, 62, () => program.reopen(this.pick));
-      else if ((status === 'todo' || status === 'rework') && spec.byHand) s.button('Make it by hand', x + 22, 546, 256, 62, () => { if (isRecipe(this.pick)) { this.onMake(this.pick); travel('process'); } else travel(this.pick === 'computer' ? 'bench' : 'lathe'); });
+      else if ((status === 'todo' || status === 'rework') && spec.byHand) s.button('Make it by hand', x + 22, 546, 256, 62, () => { this.onMake(this.pick); });
       if (status === 'todo' && !state.onPad) { const idle = state.robots.find((r) => !r.job); const show = program.needsLesson(this.pick); s.button(show ? 'Crew has not learned it' : idle ? `Give to ${idle.name}` : 'Crew is busy', x + 292, 546, 256, 62, idle && !show ? () => program.order(idle.id, this.pick) : null); }
 
       state.robots.forEach((r, i) => {
@@ -71,6 +72,7 @@ export class CrewBoard {
         s.button('Stop', 1074, y + 8, 98, 54, r.order || r.job ? () => program.order(r.id, null) : null);
       });
       const { books } = state; s.box(20, 958, 1160, 50, INK.card); s.text(program.broke ? `Out of money, by ${dollars(-books.cash)}` : `Money left ${dollars(books.cash)}`, 40, 984, 28, program.broke ? INK.bad : INK.good, 330, 'left', true); ([['Building', books.build], ['Testing', books.test], ['Lost', books.lost], ['Earned', books.won]] as const).forEach(([a, b], i) => s.text(`${a} ${dollars(b)}`, 400 + i * 198, 984, 24, INK.dim, 185));
+      s.box(20, 1020, 1160, 58, '#35556f'); s.text(`Next: ${ahead}`, 40, 1050, 27, INK.text, 860, 'left', true); s.button('Take me there', 920, 1026, 250, 46, () => this.onNext(), true);
       s.text(this.latest.text, 24, 912, 27, this.latest.bad ? INK.bad : INK.text, this.onTalk ? 620 : 790);
       if (this.onTalk) s.button(this.listening ? 'Listening' : 'Talk', 665, 882, 150, 62, this.onTalk, this.listening);
       if (state.onPad) s.button('Go to the pad', 830, 882, 350, 62, () => travel('pad'), true);

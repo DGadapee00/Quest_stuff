@@ -4,18 +4,18 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Program } from '../sim/program';
 import type { Interaction } from '../vr/interaction';
 import type { Sound } from './sound';
-import { detail } from './surface';
+import { detail, finishOf, mixed } from './surface';
 
 /** What every station is handed. */
-export interface Shop { scene: THREE.Scene; camera: THREE.Camera; program: Program; hands: Interaction; sound: Sound; news: (text: string, bad?: boolean) => void; travel: (place: Place) => void }
-export type Place = 'lathe' | 'bench' | 'joint' | 'process' | 'mill' | 'hangar' | 'pad' | 'space' | 'moon';
+export interface Shop { scene: THREE.Scene; camera: THREE.Camera; program: Program; hands: Interaction; sound: Sound; news: (text: string, bad?: boolean) => void; travel: (place: Place) => void; /** Where the player is. */ at: () => Place }
+export type Place = 'lathe' | 'bench' | 'joint' | 'process' | 'mill' | 'rig' | 'haul' | 'office' | 'hangar' | 'pad' | 'space' | 'moon';
 
 export const COLOR = { white: 0xf4f2ec, dark: 0x262d34, steel: 0xc3cad0, orange: 0xf47b2a, blue: 0x2f6f9f, gold: 0xd9a441, green: 0x14653f, rubber: 0x15181b };
 const cache = new Map<string, THREE.MeshStandardMaterial>();
 export function paint(color: number, metal = 0, rough = 0.42): THREE.MeshStandardMaterial {
   const key = `${color}/${metal}/${rough}`;
   let m = cache.get(key);
-  if (!m) cache.set(key, m = detail(new THREE.MeshStandardMaterial({ color, metalness: metal, roughness: rough })));
+  if (!m) { cache.set(key, m = detail(new THREE.MeshStandardMaterial({ color, metalness: metal, roughness: rough }))); m.userData.paint = true; }
   return m;
 }
 export const metal = () => paint(COLOR.steel, 0.95, 0.26);
@@ -45,17 +45,21 @@ export function pipe(p: THREE.Object3D, points: [number, number, number][], radi
 /** Join everything still in this group into one mesh per material. Do this only where nothing moves on its own. */
 export function bake(group: THREE.Object3D, shadows = true): void {
   group.updateMatrixWorld(true);
-  const home = group.matrixWorld.clone().invert(), sets = new Map<THREE.Material, THREE.Mesh[]>();
+  const home = group.matrixWorld.clone().invert(), sets = new Map<string, THREE.Mesh[]>();
   group.traverse((o) => {
     if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || Array.isArray(o.material)) return;
     for (let up: THREE.Object3D | null = o; up && up !== group; up = up.parent) if (up.userData.target || up.userData.live) return;
-    sets.set(o.material, [...(sets.get(o.material) ?? []), o]);
+    // Plain paints go together whatever their color.
+    const m = o.material as THREE.MeshStandardMaterial, plain = m.userData.paint || m.userData.mixed, key = plain ? `${m.userData.mixed ?? finishOf(m.metalness, m.roughness)}/${o.castShadow}` : m.uuid; const had = sets.get(key); if (had) had.push(o); else sets.set(key, [o]);
   });
-  for (const [material, meshes] of sets) {
-    if (meshes.length < 2) continue;
+  for (const meshes of sets.values()) {
+    if (meshes.length < 2) { if (!shadows) meshes[0].castShadow = false; continue; }
+    const first = meshes[0].material as THREE.MeshStandardMaterial, plain = !!(first.userData.paint || first.userData.mixed), material = plain ? mixed(first.userData.mixed ?? finishOf(first.metalness, first.roughness)) : first;
     const pieces = meshes.map((m) => {
       const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(home.clone().multiply(m.matrixWorld));
-      for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
+      for (const name of Object.keys(g.attributes)) if (!(plain ? ['position', 'normal', 'color', 'finish'] : ['position', 'normal', 'uv']).includes(name)) g.deleteAttribute(name);
+      const its = m.material as THREE.MeshStandardMaterial;
+      if (plain && !its.userData.mixed) { const n = g.attributes.position.count, tint = new Uint16Array(n * 3), feel = new Uint8Array(n * 4), of = [its.color.r, its.color.g, its.color.b].map((v) => Math.round(Math.min(1, v) * 65535)), [a, b] = [Math.round(its.metalness * 255), Math.round(its.roughness * 255)]; for (let i = 0; i < n; i++) { tint.set(of, i * 3); feel[i * 4] = a; feel[i * 4 + 1] = b; } g.setAttribute('color', new THREE.BufferAttribute(tint, 3, true)); g.setAttribute('finish', new THREE.BufferAttribute(feel, 4, true)); }
       g.clearGroups(); return g;
     });
     const whole = mergeGeometries(pieces); if (!whole) continue;

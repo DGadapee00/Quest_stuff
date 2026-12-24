@@ -1,15 +1,17 @@
 import * as THREE from 'three';
+import { EYE, indoors } from './occlude';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { part, type Department } from '../sim/catalog';
 import type { Program } from '../sim/program';
 import { COLOR, add, bake, box, canvasTexture, darkMetal, grain, metal, paint, pipe, rod, sign, turned, type Place } from './kit';
+import { CELLS, HALL, route } from '../sim/plan';
+import { Facility } from './facility';
 import { RocketModel } from './rocket';
 
 export const CRADLE = new THREE.Vector3(-9, 1.4, 0); // engine end of the rocket in the hangar
 export const PAD = new THREE.Vector3(90, 1.6, 0); // engine end on the pad
-const CELLS: Record<Department, number> = { structures: -7, engines: 0, avionics: 7 };
 const ROLL_SECONDS = 14;
-interface Crew { root: THREE.Group; arms: THREE.Group[]; head: THREE.Group }
+interface Crew { root: THREE.Group; arms: THREE.Group[]; head: THREE.Group; way: [number, number][]; to: string }
 
 /** The ground, the hangar, the pad and the crew. */
 export class Site {
@@ -17,7 +19,7 @@ export class Site {
   private readonly grounds = new THREE.Group();
   private readonly mover = new THREE.Group();
   private readonly crew: Crew[] = [];
-  private readonly spinners: THREE.Object3D[] = [];
+  readonly facility = new Facility();
   private readonly sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
   /** The launch mount, tower, masts and tanks. */
   private readonly stand = new THREE.Group();
@@ -26,19 +28,22 @@ export class Site {
   private time = 0;
 
   constructor(private readonly scene: THREE.Scene, private readonly program: Program, renderer: THREE.WebGLRenderer) {
-    const maker = new THREE.PMREMGenerator(renderer); scene.environment = maker.fromScene(new RoomEnvironment(), 0.03).texture; scene.environmentIntensity = 0.5; maker.dispose();
-    scene.add(new THREE.HemisphereLight(0xdcecff, 0xa59c8c, 0.75), this.sun, this.sun.target);
+    const maker = new THREE.PMREMGenerator(renderer); scene.environment = maker.fromScene(new RoomEnvironment(), 0.03).texture; scene.environmentIntensity = 0.5;
+    scene.add(new THREE.HemisphereLight(0xe4eef8, 0x8d867a, 0.42), this.sun, this.sun.target);
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.03; this.sun.shadow.radius = 3;
-    this.land(); this.hangar(); this.pad();
+    this.land(); scene.add(this.facility.root); this.pad();
     scene.add(this.rocket.root); this.transporter();
     program.state.robots.forEach((r, i) => this.crew.push(this.robot(r.name, [COLOR.orange, 0x3b8fd0, 0x4fb07a][i], i)));
     this.roll = program.state.onPad ? 1 : 0;
     this.update(0);
+    // What shiny things reflect is this building: its lamps, its windows and its floor.
+    this.grounds.visible = false; const hall = maker.fromScene(scene, 0.02, 0.1, 200, { size: 256, position: EYE }).texture; scene.environment.dispose(); scene.environment = hall; scene.environmentIntensity = 0.85; maker.dispose();
   }
   /** Keep the sharp shadows where the player is looking. */
-  light(place: Place, x: number): void {
-    this.grounds.visible = place === 'pad';
-    const [center, reach] = place === 'pad' ? [new THREE.Vector3(PAD.x - 2, 6 * this.k, 8 * this.k), 34 * this.k] : [new THREE.Vector3(x, 1, 2.5), 8];
+  light(place: Place, x: number, z = 0): void {
+    indoors(place !== 'space' && place !== 'moon');
+    this.grounds.visible = place === 'pad'; this.facility.look(x, z);
+    const [center, reach] = place === 'pad' ? [new THREE.Vector3(PAD.x - 2, 6 * this.k, 8 * this.k), 34 * this.k] : [new THREE.Vector3(x, 1, z - 2.6), 7];
     this.sun.target.position.copy(center); this.sun.position.copy(center).add(place === 'pad' ? new THREE.Vector3(-34, 50, 40).multiplyScalar(this.k) : new THREE.Vector3(-5, 14, 8));
     const c = this.sun.shadow.camera; c.left = c.bottom = -reach; c.right = c.top = reach; c.near = 1; c.far = place === 'pad' ? 150 * this.k : 32; c.updateProjectionMatrix();
   }
@@ -73,56 +78,6 @@ export class Site {
     scene.add(crowns, trunks);
   }
 
-  private hangar(): void {
-    const g = new THREE.Group(); this.scene.add(g);
-    const floor = canvasTexture(1024, 1024, (c) => { c.fillStyle = '#878e92'; c.fillRect(0, 0, 1024, 1024); grain(c, 1024, ['#6b7377', '#a5aaab', '#757c80'], 110, 14000, 0.13); c.strokeStyle = 'rgba(60,68,74,.5)'; c.lineWidth = 3; c.strokeRect(0, 0, 1024, 1024); }, [30 / 4, 19 / 4]);
-    add(g, new THREE.PlaneGeometry(30, 19).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: floor, roughness: 0.36, metalness: 0.05 }), 0, 0, 0.5).castShadow = false;
-    const ribs = (repeat: number) => new THREE.MeshStandardMaterial({ roughness: 0.55, side: THREE.DoubleSide, map: canvasTexture(256, 512, (c) => { const f = c.createLinearGradient(0, 0, 256, 0); f.addColorStop(0, '#b0b9bd'); f.addColorStop(0.12, '#e2e6e6'); f.addColorStop(0.45, '#d9dfe0'); f.addColorStop(0.55, '#c9cfd2'); f.addColorStop(0.68, '#cdd4d6'); f.addColorStop(1, '#b0b9bd'); c.fillStyle = f; c.fillRect(0, 0, 256, 512); }, [repeat, 1]) });
-    const lower = paint(0x35607a, 0.05, 0.45), glass = new THREE.MeshBasicMaterial({ color: 0xe8f4fb });
-    const wall = (w: number, h: number, x: number, y: number, z: number, turn: number) => { const m = add(g, new THREE.PlaneGeometry(w, h), ribs(w / 0.5), x, y, z); m.rotation.y = turn; m.castShadow = false; };
-    wall(30, 9, 0, 4.5, -9, 0); wall(30, 9, 0, 4.5, 10, Math.PI); wall(19, 9, -15, 4.5, 0.5, Math.PI / 2); wall(6, 9, 15, 4.5, -6, -Math.PI / 2); wall(7, 9, 15, 4.5, 6.5, -Math.PI / 2); wall(6, 3, 15, 7.5, 0, -Math.PI / 2);
-    box(g, 30, 1.3, 0.08, 0, 0.65, -8.95, lower, 0.02); box(g, 30, 1.3, 0.08, 0, 0.65, 9.95, lower, 0.02); box(g, 0.08, 1.3, 19, -14.95, 0.65, 0.5, lower, 0.02);
-    // A run of high windows, with frames.
-    for (let i = 0; i < 9; i++) for (const z of [-8.94, 9.94]) { box(g, 2.5, 1.25, 0.04, -12 + i * 3, 6.6, z, darkMetal(), 0.02); for (const x of [-0.6, 0.6]) add(g, new THREE.PlaneGeometry(1.12, 1.1), glass, -12 + i * 3 + x, 6.6, z + (z < 0 ? 0.025 : -0.025)).rotation.y = z < 0 ? 0 : Math.PI; }
-    const roof = add(g, new THREE.PlaneGeometry(30, 19).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xb9c2c7, roughness: 0.8, emissive: 0x8d989f, emissiveIntensity: 0.35, side: THREE.DoubleSide }), 0, 9, 0.5); roof.castShadow = false;
-    // Trusses: round tube with diagonal webs.
-    const truss = paint(0xe6e9ea, 0.2, 0.4);
-    for (const x of [-14.5, -10.4, -3.5, 3.5, 10.4]) {
-      for (const [y, dx] of [[8.8, -0.16], [8.8, 0.16], [8.2, 0]]) add(g, new THREE.CylinderGeometry(0.05, 0.05, 19, 16).rotateX(Math.PI / 2), truss, x + dx, y, 0.5);
-      for (let i = 0; i < 19; i++) { const web = add(g, new THREE.CylinderGeometry(0.022, 0.022, 1.16, 10), truss, x, 8.5, -8.5 + i); web.rotation.x = i % 2 ? 1.03 : -1.03; }
-      for (const z of [-8.8, 9.8]) box(g, 0.28, 9, 0.24, x, 4.5, z, truss, 0.03);
-    }
-    // The crane's rail along the rocket, and the lamps.
-    box(g, 29.6, 0.26, 0.16, 0, 8.05, 0, paint(COLOR.orange), 0.02);
-    for (const x of [-9, -3, 3, 9]) for (const z of [-4.4, 4.6]) { turned(g, [[0.05, 0.3], [0.1, 0.26], [0.34, 0.04], [0.36, 0]], darkMetal(), x, 7.72, z); add(g, new THREE.CircleGeometry(0.33, 40).rotateX(Math.PI / 2), glass, x, 7.73, z); }
-    // Floor paint: hazard stripes beside the rocket.
-    const hazard = canvasTexture(128, 32, (c) => { c.fillStyle = '#e6b32e'; c.fillRect(0, 0, 128, 32); c.fillStyle = '#23292e'; for (const x of [0, 64, 128]) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 32, 0); c.lineTo(x, 32); c.lineTo(x - 32, 32); c.fill(); } }, [60, 1]);
-    for (const z of [-2, 2]) { const s = add(g, new THREE.PlaneGeometry(27, 0.14).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: hazard, roughness: 0.6 }), 0, 0.006, z); s.castShadow = false; }
-
-    const pale = paint(0xe6e8e6, 0.05, 0.38), coat = paint(COLOR.blue, 0.1, 0.36);
-    for (const [name, x] of Object.entries(CELLS)) {
-      sign(g, name[0].toUpperCase() + name.slice(1), 2.6, x, 4.3, -8.8);
-      // A gantry mill: bed, two columns, a cross beam, a head and a control stand.
-      box(g, 3.4, 0.62, 1.5, x, 0.35, -7.5, coat, 0.06); box(g, 3.1, 0.1, 1.2, x, 0.72, -7.5, metal(), 0.02);
-      for (let i = -2; i <= 2; i++) box(g, 3.0, 0.012, 0.035, x, 0.772, -7.5 + i * 0.22, darkMetal(), 0.004);
-      for (const dx of [-1.75, 1.75]) { box(g, 0.34, 2.5, 0.7, x + dx, 1.25, -7.6, pale, 0.07); box(g, 0.36, 0.3, 0.72, x + dx, 0.17, -7.6, darkMetal(), 0.04); }
-      box(g, 3.9, 0.46, 0.5, x, 2.45, -7.65, pale, 0.08); for (const y of [2.36, 2.54]) rod(g, 0.025, 0.025, 3.1, x - 1.55, y, -7.36, metal()); box(g, 0.5, 0.86, 0.36, x + 0.1, 2.25, -7.24, coat, 0.06); add(g, new THREE.CylinderGeometry(0.13, 0.11, 0.3, 40), metal(), x + 0.1, 1.72, -7.24);
-      pipe(g, [[x + 0.1, 2.7, -7.3], [x + 0.3, 3.3, -7.5], [x + 1.2, 3.2, -7.7], [x + 1.6, 2.65, -7.7]], 0.045, paint(COLOR.rubber));
-      box(g, 0.1, 1.1, 0.1, x + 2.35, 0.55, -6.9, darkMetal(), 0.02); const screen = box(g, 0.5, 0.36, 0.07, x + 2.35, 1.25, -6.88, pale, 0.03); screen.rotation.x = -0.25; const lit = add(g, new THREE.PlaneGeometry(0.4, 0.25), new THREE.MeshBasicMaterial({ color: 0x3fb6d8 }), x + 2.35, 1.262, -6.838); lit.rotation.x = -0.25;
-      add(g, new THREE.CylinderGeometry(0.035, 0.035, 0.09, 24), new THREE.MeshBasicMaterial({ color: 0x5fe39a }), x + 1.75, 2.56, -7.6);
-      const cutter = new THREE.Group(); cutter.userData.live = true; cutter.position.set(x + 0.1, 1.38, -7.24); g.add(cutter); this.spinners.push(cutter);
-      add(cutter, new THREE.CylinderGeometry(0.035, 0.035, 0.36, 28), metal()); for (let i = 0; i < 3; i++) { const flute = box(cutter, 0.016, 0.3, 0.06, 0, -0.06, 0, darkMetal(), 0.005); flute.rotation.y = (i * Math.PI) / 3; }
-      bake(cutter);
-    }
-    // Things a real shop has lying about: tool chests, gas bottles and shelves.
-    for (const [x, z, c] of [[-13.6, 5.2, 0xb8362f], [-13.6, 6.7, 0x2b3a45], [12.8, 8.9, 0xb8362f]]) { box(g, 0.7, 1.05, 1.2, x, 0.62, z, paint(c, 0.1, 0.32), 0.04); for (let i = 0; i < 5; i++) { box(g, 0.02, 0.012, 1.0, x + 0.355, 0.25 + i * 0.19, z, darkMetal(), 0.004); box(g, 0.03, 0.02, 0.4, x + 0.36, 0.34 + i * 0.18, z, metal(), 0.008); } box(g, 0.74, 0.04, 1.24, x, 1.17, z, darkMetal(), 0.012); }
-    for (let i = 0; i < 5; i++) turned(g, [[0.0001, 0], [0.11, 0], [0.115, 0.04], [0.115, 1.15], [0.09, 1.28], [0.035, 1.34], [0.035, 1.42]], paint([0x3b6ea5, 0xd8d6cf, 0x8a2f2b][i % 3], 0.2, 0.35), -13.9, 0, -6.6 + i * 0.28);
-    for (const y of [0.5, 1.2, 1.9, 2.6]) { box(g, 0.6, 0.05, 3.2, -14.4, y, 0, metal(), 0.01); for (let i = 0; i < 5; i++) box(g, 0.34 + (i % 2) * 0.1, 0.22 + ((i * 7) % 4) * 0.07, 0.46, -14.4, y + 0.17, -1.3 + i * 0.62, paint([0xc9a06a, 0x3f5f73, 0xd8d6cf][(i + Math.round(y * 2)) % 3], 0, 0.6), 0.02); }
-    for (const z of [-1.62, 1.62]) for (const x of [-14.66, -14.14]) box(g, 0.05, 2.7, 0.05, x, 1.35, z, darkMetal(), 0.008);
-    // The building throws no shadows of its own: it is too far off to notice and costs a whole extra drawing.
-    bake(g, false);
-  }
-
   private pad(): void {
     const g = this.grounds; this.scene.add(g);
     const slab = (tone: string, repeat: [number, number]) => new THREE.MeshStandardMaterial({ roughness: 0.85, map: canvasTexture(1024, 1024, (c) => { c.fillStyle = tone; c.fillRect(0, 0, 1024, 1024); grain(c, 1024, ['#7f8486', '#d2d0c8', '#8e8a80'], 120, 12000, 0.2); c.strokeStyle = 'rgba(50,55,58,.55)'; c.lineWidth = 5; c.strokeRect(0, 0, 1024, 1024); }, repeat) });
@@ -133,9 +88,9 @@ export class Site {
     add(g, new THREE.CircleGeometry(6, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: burnt, transparent: true, depthWrite: false }), 90, 0.215, 0); add(g, new THREE.RingGeometry(8, 8.25, 96).rotateX(-Math.PI / 2), paint(0xe6b32e, 0, 0.7), 90, 0.21, 0).castShadow = false;
     this.fixtures();
     // The hangar from outside: a curved roof so it is not just a box.
-    const curve = Array.from({ length: 41 }, (_, i) => { const a = (i / 40) * Math.PI; return new THREE.Vector2(Math.cos(a) * 9.8, 9.05 + Math.sin(a) * 2.6); }), arch = new THREE.Shape([...curve]);
-    const roof = add(g, new THREE.ExtrudeGeometry(arch, { depth: 30.4, bevelEnabled: false }).rotateY(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4d7389, roughness: 0.4, metalness: 0.3 }), -15.2, 0, 0.5); roof.castShadow = false;
-    sign(g, 'ORBITAL SHOP', 7, 15.12, 7.5, 0).rotation.y = Math.PI / 2;
+    const curve = Array.from({ length: 41 }, (_, i) => { const a = (i / 40) * Math.PI; return new THREE.Vector2(Math.cos(a) * (HALL.z1 + 0.3), HALL.high + 0.05 + Math.sin(a) * 4); }), arch = new THREE.Shape([...curve]);
+    const roof = add(g, new THREE.ExtrudeGeometry(arch, { depth: HALL.x1 - HALL.x0 + 0.4, bevelEnabled: false }).rotateY(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4d7389, roughness: 0.4, metalness: 0.3 }), HALL.x0 - 0.2, 0, 0); roof.castShadow = false;
+    sign(g, 'ORBITAL SHOP', 13, 15.12, 13.6, 0).rotation.y = Math.PI / 2;
     bake(g);
   }
 
@@ -188,7 +143,7 @@ export class Site {
       bake(a); root.add(a); return a;
     });
     sign(root, name, 0.42, 0, 1.72, 0); bake(body); bake(head);
-    return { root, arms, head };
+    return { root, arms, head, way: [], to: '' };
   }
 
   private idle(i: number): THREE.Vector3 { return new THREE.Vector3(-1.4 + i * 1.4, 0, -2.9); }
@@ -225,10 +180,11 @@ export class Site {
     state.robots.forEach((robot, i) => {
       const { root, arms, head } = this.crew[i], { job } = robot;
       const spec = job && part(job.part), installing = job?.kind === 'install';
-      const goal = !spec ? this.idle(i) : installing ? new THREE.Vector3(CRADLE.x + spec.at + spec.length / 2 + i * 0.8 - 0.8, 0, -1.5) : new THREE.Vector3(CELLS[spec.department] + i * 0.9 - 0.9, 0, -6);
-      const way = goal.sub(root.position), far = way.length();
-      let face = !spec || installing ? 0 : Math.PI;
-      if (far > 0.05) { root.position.addScaledVector(way, Math.min(1, (3 * dt) / far)); face = Math.atan2(way.x, way.z); }
+      const end: [number, number] = !spec ? [this.idle(i).x, this.idle(i).z] : installing ? [CRADLE.x + spec.at + spec.length / 2 + i * 0.8 - 0.8, -1.5] : [CELLS[spec.department][0] + i * 0.9 - 0.9, CELLS[spec.department][1] + (spec.department === 'avionics' ? -1.3 : 1.6)];
+      const crew = this.crew[i], to = end.join(); if (to !== crew.to) { crew.to = to; crew.way = route([root.position.x, root.position.z], end); } while (crew.way.length > 1 && Math.hypot(crew.way[0][0] - root.position.x, crew.way[0][1] - root.position.z) < 0.12) crew.way.shift();
+      const way = new THREE.Vector3(crew.way[0][0], 0, crew.way[0][1]).sub(root.position), last = crew.way.length < 2, far = last ? way.length() : Math.max(0.1, way.length());
+      let face = !spec || installing || spec.department === 'avionics' ? 0 : Math.PI;
+      if (far > 0.05) { root.position.addScaledVector(way, Math.min(1, (6 * dt) / far)); face = Math.atan2(way.x, way.z); }
       // Turn smoothly, the short way round.
       const off = Math.atan2(Math.sin(face - root.rotation.y), Math.cos(face - root.rotation.y)); root.rotation.y += off * Math.min(1, dt * 7);
       const working = !!spec && far <= 0.05;
@@ -236,6 +192,6 @@ export class Site {
       head.rotation.set(working ? 0.22 : 0.03 * Math.sin(this.time * 1.3 + i), 0.25 * Math.sin(this.time * 0.7 + i * 2), 0);
       arms.forEach((a, k) => { const want = working ? -0.2 + 0.35 * Math.sin(this.time * 6 + k * 2.4) : 1.25; a.rotation.x += (want - a.rotation.x) * Math.min(1, dt * 9); });
     });
-    Object.keys(CELLS).forEach((d, i) => { if (busy.has(d as Department)) this.spinners[i].rotation.y += dt * 14; });
+    for (const d of busy) this.facility.spinners[d].rotation.y += dt * (d === 'avionics' ? 3 : 14);
   }
 }

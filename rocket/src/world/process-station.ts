@@ -3,15 +3,19 @@ import { part } from '../sim/catalog';
 import { YOU } from '../sim/program';
 import { dollars, fee, isTest } from '../sim/money';
 import { RECIPES } from '../sim/shop';
+import { rigFor } from '../sim/rigs';
 import { LIBRARY } from '../sim/shop/library';
 import { isChoice, luck, mentor, showKnob, start, yes, type Hand, type Knob, type Op, type RecipeId, type Settings } from '../sim/shop/process';
+import { SPOTS, type Spot } from '../sim/plan';
 import { INK, Panel } from '../vr/panel';
 import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, rod, turned, type Shop } from './kit';
 import { Bender, HandStand } from './hand-stand';
+import type { RigStation } from './rig-station';
 import { LabBench } from './lab-bench';
 import { onBench, PATHS } from './process-models';
 
-const AT = new THREE.Vector3(1.6, 0, 6);
+/** Where each part is worked on. The bench stands in the bay the work belongs to. */
+const WHERE: Record<RecipeId, Spot> = { s1Tank: 'structures', downcomer: 'structures', fuelLine: 'structures', interstage: 'structures', press: 'winder', fairing: 'winder', design: 'desk', injector: 'engines', chamber: 'engines', pump: 'engines', valves: 'engines', gasgen: 'engines', s2Engine: 'engines', tvc: 'engines', harness: 'avionics', gnc: 'avionics' };
 type Shelf = 'structures' | 'engines' | 'avionics' | 'lab';
 const SHELVES: [Shelf, string, [RecipeId, string][]][] = [
   ['structures', 'Structures', [['s1Tank', 'Tanks'], ['downcomer', 'Oxygen line'], ['fuelLine', 'Methane line'], ['press', 'Helium'], ['interstage', 'Interstage'], ['fairing', 'Fairing']]],
@@ -59,8 +63,10 @@ export class ProcessStation {
   private readonly plugs: THREE.Group[] = [];
   private readonly names: THREE.Mesh[] = [];
 
-  constructor(private readonly shop: Shop) {
-    const g = this.root; g.position.copy(AT); shop.scene.add(g);
+  /** The office has not cleared this work. */
+  onHeld: (id: RecipeId) => void = () => {};
+  constructor(private readonly shop: Shop, private readonly machines: RigStation) {
+    const g = this.root; shop.scene.add(g); this.settle();
     const body = new THREE.Group(); g.add(body);
     // A steel welding table with a grid of holes, a gas bottle and a power supply.
     box(body, 1.9, 0.05, 0.72, 0, 0.885, 0, metal(), 0.012); for (const x of [-0.85, 0.85]) for (const z of [-0.29, 0.29]) box(body, 0.08, 0.86, 0.08, x, 0.43, z, paint(0x2f5f78, 0.1, 0.36), 0.015); box(body, 1.66, 0.04, 0.5, 0, 0.28, 0, darkMetal(), 0.01);
@@ -126,7 +132,11 @@ export class ProcessStation {
     this.names.forEach((m, k) => { const words = k % 2 ? l.plugs[k >> 1] : l.sockets[k >> 1], t = (m.material as THREE.MeshBasicMaterial).map!, c = (t.image as HTMLCanvasElement).getContext('2d')!; c.clearRect(0, 0, 256, 56); c.fillStyle = '#f4f7f9'; c.font = '650 34px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(words, 128, 30, 248); t.needsUpdate = true; });
   }
 
-  open(id: RecipeId): void { this.shelf = SHELVES.find(([, , list]) => list.some(([r]) => r === id))![0]; this.id = id; this.view = 'drawing'; this.page = 0; this.says = ''; this.trace = null; this.sure = false; this.firing = 0; this.back(); }
+  open(id: RecipeId): void { this.shelf = SHELVES.find(([, , list]) => list.some(([r]) => r === id))![0]; this.id = id; this.view = 'drawing'; this.page = 0; this.says = ''; this.trace = null; this.sure = false; this.firing = 0; this.back(); if (this.settle() && this.shop.at() === 'process') this.shop.travel('process'); }
+  /** Where the bench is now. */
+  get spot(): readonly [number, number] { return SPOTS[WHERE[this.id]]; }
+  /** Move the bench to the bay for this part. True if that is somewhere else. */
+  private settle(): boolean { const [x, z] = this.spot, { position: p } = this.root, moved = p.x !== x || p.z !== z; p.set(x, 0, z); this.root.updateMatrixWorld(true); return moved; }
   /** Put the part back in its cradle. */
   private back(): void { this.shop.hands.releaseAll(); this.stage.position.copy(this.home); this.stage.quaternion.identity(); }
   private get away(): boolean { return this.stage.position.distanceTo(this.home) > 0.004 || Math.abs(this.stage.quaternion.w) < 0.9999; }
@@ -145,8 +155,10 @@ export class ProcessStation {
   }
 
   private begin(op: Op): void {
-    if (this.closed()) return;
+    if (this.closed()) return; if (this.machines.busy) { this.shop.news(`Your part is still on the ${this.machines.rig!.name.toLowerCase()}.`); this.shop.travel('rig'); return; }
     const no = op.blocked?.(this.article?.n ?? {}); if (no) { this.says = no; return; }
+    const held = this.shop.program.held(this.id); if (held) { this.shop.news(held, true); this.onHeld(this.id); return; }
+    const kind = rigFor(this.id, op.id, this.settings(op)); if (kind) { this.back(); this.machines.open(kind, this.id, op.name, { ...this.settings(op) }, this.article?.serial ?? this.shop.program.state.seed, (hand) => { if (hand) this.finish(op, hand); }); return; }
     if (!op.hand) { this.finish(op); return; }
     const p = PATHS[this.id]; this.back(); if (op.hand === 'stack') { const serial = this.article?.serial ?? 1; this.stand.lay(op.pieces!, (n) => luck(serial + (this.article?.log.length ?? 0), n)); }
     if (op.hand === 'plug') { this.relabel(op); this.plugs.forEach((g, i) => g.position.set(this.across(i), -0.085, 0.03)); }

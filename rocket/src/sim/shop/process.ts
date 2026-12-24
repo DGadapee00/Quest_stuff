@@ -2,6 +2,7 @@
  * Hand work, step by step. A recipe is a list of things you *can* do to a part, not a script. Nothing here says
  * a step was wrong: it only reports what a person in the shop would have seen. What went wrong comes out later.
  */
+import type { PartId } from '../catalog';
 export type RecipeId = 's1Tank' | 'downcomer' | 'fuelLine' | 'press' | 'design' | 'injector' | 'chamber' | 'pump' | 'valves' | 'gasgen' | 's2Engine' | 'tvc' | 'interstage' | 'harness' | 'gnc' | 'fairing';
 /** Everything true about the part so far, seen or not. Plain values, so it can be saved. */
 export type Notes = Record<string, number | string | boolean>;
@@ -9,7 +10,7 @@ export type Settings = Record<string, number | string>;
 
 /** When a fault shows itself: loading on the pad, just after engine start, on the way up, as the stages part, or as the nose opens. */
 export type When = 'fill' | 'ignition' | 'climb' | 'staging' | 'jettison';
-export interface Fault { part: RecipeId; step: string; when: When; head: string; why: string; /** Seconds of burning before it shows. */ after?: number }
+export interface Fault { part: PartId; step: string; when: When; head: string; why: string; /** Seconds of burning before it shows. */ after?: number }
 
 export interface Choice { id: string; label: string; choices: string[] }
 export interface Dial { id: string; label: string; unit: string; min: number; max: number; step: number; digits: number }
@@ -20,7 +21,9 @@ export const isChoice = (k: Knob): k is Choice => 'choices' in k;
  * What the hand did: how much of the path it covered, how fast, and how evenly. `turn` is where a handwheel was left,
  * in degrees. `map` is which socket each plug went in, or the order bolts were tightened.
  */
-export interface Hand { cover: number; pace: number; steady: number; turn?: number; map?: number[] }
+export interface Hand { cover: number; pace: number; steady: number; turn?: number; map?: number[]; /** What a machine really did, if this step was run on one. */ rig?: Rigged }
+/** `set` replaces the plan. `marks` are flaws nobody saw. */
+export interface Rigged { set: Settings; marks: string[]; saw?: string; scrap?: string }
 export type HandWork = 'weld' | 'sweep' | 'turn' | 'plug' | 'bolts' | 'bend' | 'stack';
 /** Something to pick up and put on the stand. `top` says what is different about its top side. */
 export interface Piece { name: string; shape: string; /** Meters. */ tall: number; /** It matters how far round it is turned. */ marked?: boolean }
@@ -77,9 +80,11 @@ export function perform(recipe: Recipe, a: Article, opId: string, set: Settings,
   if (a.scrapped) return { saw: 'This one is scrap. Start another.' };
   const no = op.blocked?.(a.n);
   if (no) return { saw: no };
-  const k = { ...start(op), ...set };
-  const out = op.run(a.n, k, hand, { luck: (n) => luck(a.serial, n), inherited });
+  const { rig } = hand, k = { ...start(op), ...set, ...rig?.set };
+  if (rig) { if (rig.marks.length) a.n[`mark.${op.id}`] = rig.marks.join(' '); else delete a.n[`mark.${op.id}`]; }
+  const out = rig?.scrap ? { saw: rig.saw ?? '', scrap: rig.scrap } : op.run(a.n, k, hand, { luck: (n) => luck(a.serial, n), inherited });
   const r = typeof out === 'string' ? { saw: out } : out;
+  if (rig?.saw) r.saw = rig.saw;
   if (r.scrap) a.scrapped = r.scrap;
   a.log.push({ op: op.id, name: op.name, set: op.knobs.map((q) => `${q.label.toLowerCase()} ${showKnob(q, k[q.id])}`).join(', '), saw: r.saw });
   return r;

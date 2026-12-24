@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SPOTS } from '../sim/plan';
 import { inTolerance, limits, part } from '../sim/catalog';
 import { Lathe, LOAD, type Preset } from '../sim/lathe';
 import { YOU } from '../sim/program';
@@ -7,7 +8,7 @@ import { COLOR, add, bake, box, darkMetal, metal, paint, pipe, rod, turned, type
 import { INCH, flangeGeometry } from './rocket';
 import { detail } from './surface';
 
-const AT = new THREE.Vector3(-7, 0, 6);
+const AT = new THREE.Vector3(SPOTS.lathe[0], 0, SPOTS.lathe[1]);
 const SPINDLE = new THREE.Vector3(0, 1.18, 0);
 const STEPS: { feature: string; preset: Preset; how: string }[] = [
   { feature: 'od', preset: 'od', how: 'Dial X in to 2.000, then feed left across the rim' },

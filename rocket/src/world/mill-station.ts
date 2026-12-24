@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SPOTS } from '../sim/plan';
 import { DIAMETER, HOLES, Mill, SPEEDS, THICK, THROUGH, TIP, TOP, type Bit } from '../sim/mill';
 import { YOU } from '../sim/program';
 import { luck } from '../sim/shop/process';
@@ -7,7 +8,7 @@ import { COLOR, add, bake, box, darkMetal, metal, paint, pipe, rod, turned, type
 import { INCH, flangeGeometry } from './rocket';
 import { detail } from './surface';
 
-const AT = new THREE.Vector3(-10.6, 0, 6), FACE = 1.09; // height of the flange's drilled face
+const AT = new THREE.Vector3(SPOTS.mill[0], 0, SPOTS.mill[1]), FACE = 1.09; // height of the flange's drilled face
 const BITS: [Bit, string][] = [['finder', 'Edge finder'], ['spot', 'Center drill'], ['drill', 'Drill, 0.281']];
 
 /** The vertical mill: two table wheels, a quill lever and a readout. It does not know where the part is. */

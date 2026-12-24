@@ -1,11 +1,15 @@
-/** Plays the built game in a browser. `mouse`, `hands` and `mission` use a flat screen, `headset` an emulated Quest 3 with two controllers. */
+/** Plays the built game in a browser. `mouse`, `hands`, `mission` and `office` use a flat screen, `headset` an emulated Quest 3 with two controllers. */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { build } from 'esbuild';
 import { preview } from 'vite';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const which = process.argv[2]; if (!['mouse', 'hands', 'mission', 'headset'].includes(which)) throw new Error('Say mouse, hands, mission or headset');
+const which = process.argv[2]; if (!['mouse', 'hands', 'mission', 'office', 'headset'].includes(which)) throw new Error('Say mouse, hands, mission, office or headset');
+// The office questions and the careful operators, straight from the source, so the answers here cannot drift from it.
+const scratch = `node_modules/.smoke-${process.pid}`; process.env.OFFICE = `${process.cwd()}/${scratch}/office.mjs`; process.env.OPERATORS = `${scratch}/operators.js`;
+if (which === 'office') { await build({ entryPoints: ['src/sim/office/index.ts'], bundle: true, format: 'esm', outfile: process.env.OFFICE, logLevel: 'error' }); await build({ stdin: { contents: "export { CAREFUL } from './tests/operators'; import { AISLE } from './src/sim/plan'; window.WAY = (d) => d.z < 0 ? [[d.x, AISLE.north], [AISLE.cross, AISLE.north], [AISLE.cross, AISLE.south - 1.5], [-11, 5], [-6, 4.8]] : [[d.x, AISLE.south], [AISLE.cross, AISLE.south], [AISLE.cross + 0.6, 5.5], [-11, 5], [-6, 4.8]];", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'iife', globalName: 'OPS', outfile: process.env.OPERATORS, footer: { js: 'window.OPS = OPS;' }, logLevel: 'error' }); }
 const shots = process.env.SHOTS; if (shots) mkdirSync(shots, { recursive: true });
 const server = await preview({ preview: { port: 0 }, logLevel: 'silent' });
 const url = `http://localhost:${server.httpServer.address().port}/`;
@@ -20,6 +24,8 @@ const open = async (emulate) => {
     await page.addInitScript(() => { const device = new IWER.XRDevice(IWER.metaQuest3); device.installRuntime({ forceInstall: true }); device.stereoEnabled = false; window.device = device; });
   }
   await page.goto(url); await page.waitForFunction(() => window.shop);
+  // A new game starts in the program office. Most of these want the shop with nothing locked.
+  if (which !== 'office') await page.evaluate(() => { shop.program.state.office.mode = 'open'; shop.travel('hangar'); });
   // This checks what things do, not how they look, so draw cheaply. Machines without a graphics card need it.
   await page.evaluate((all) => { shop.renderer.setPixelRatio(0.4); if (all) shop.renderer.shadowMap.enabled = false; else shop.plain(); }, which === 'mission');
   return page;
@@ -28,6 +34,14 @@ const snap = async (page, name) => { if (shots) await page.screenshot({ path: `$
 /** Where a world point lands on the page. */
 const spot = (page, find) => page.evaluate((src) => { const o = new Function('shop', `return ${src}`)(window.shop), p = o.getWorldPosition(o.position.clone()).project(window.shop.camera); const r = document.querySelector('canvas').getBoundingClientRect(); return [r.x + (p.x + 1) / 2 * r.width, r.y + (1 - p.y) / 2 * r.height]; }, find);
 const skip = (page, seconds) => page.evaluate((s) => { for (let i = 0; i < s * 20; i++) window.shop.frame(0.05); }, seconds);
+
+/** Click the button that says this, on any screen in the world. */
+const click = async (page, panel, label) => {
+  const at = await page.evaluate(([src, label]) => { const p = new Function('shop', `return ${src}`)(window.shop), f = p.find(label); if (!f) return null; const m = p.mesh, { width, height } = m.geometry.parameters, o = m.position.clone().set((f[0] / p.w - 0.5) * width, (0.5 - f[1] / p.h) * height, 0); m.updateWorldMatrix(true, false); shop.camera.updateWorldMatrix(true, false); m.localToWorld(o).project(shop.camera); const r = document.querySelector('canvas').getBoundingClientRect(); return [r.x + (o.x + 1) / 2 * r.width, r.y + (1 - o.y) / 2 * r.height]; }, [panel, label]);
+  assert.ok(at, `no button says "${label}"`); await page.mouse.click(...at); await page.waitForTimeout(110);
+};
+/** Land whatever hangs on the crane, on the same keys a person has. */
+const land = (page) => page.evaluate(() => { const h = shop.hoist, c = h.crane, k = h.keys, set = (id, v) => { h.list.find((q) => q.id === id).value = v; }; c.roll = c.tilt = 0; set('tag', 1); for (let i = 0; i < 6000 && !c.landed; i++) { const [x, , z] = c.hook, y = c.at[1], near = Math.hypot(x, z) < 0.01, lim = (v) => Math.max(-1, Math.min(1, v)); set('slow', y < 0.3 ? 1 : 0); k.along = lim(-x * 2.5); k.away = lim(z * 2.5); k.up = near ? (y > 0.3 ? -0.7 : -0.8) : 0; shop.frame(0.05); } k.along = k.away = k.up = 0; return [c.landed, c.says, [...c.marks]]; });
 
 /** Click the workshop screen, in its own pixels. */
 const presser = (page) => async (x, y) => { const at = await page.evaluate(([x, y]) => { const m = shop.process.console.mesh, p = m.localToWorld(m.position.clone().set((x / 1000 - 0.5) * 0.83, (0.5 - y / 860) * 0.83 * 0.86, 0)).project(shop.camera), r = document.querySelector('canvas').getBoundingClientRect(); return [r.x + (p.x + 1) / 2 * r.width, r.y + (1 - p.y) / 2 * r.height]; }, [x, y]); await page.mouse.click(...at); await page.waitForTimeout(120); };
@@ -96,14 +110,14 @@ try {
   });
   await page.click('nav [data-place=hangar]'); await snap(page, '5-crane');
   const drag = async (from, to) => { await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps: 8 }); await page.waitForTimeout(150); await page.mouse.up(); };
-  const load = await spot(page, 'shop.hoist.load'), slot = await spot(page, 'shop.hoist.ghost');
-  await drag(load, slot);
+  assert.deepEqual(await land(page), [true, '', []]);
   assert.ok(await page.evaluate(() => shop.program.installed('s1Tank')), 'the crane put the tank in');
   // The downcomer slides in from the engine end.
   await page.waitForTimeout(300); await snap(page, '5b-downcomer');
-  await drag(await spot(page, 'shop.hoist.load'), await spot(page, 'shop.hoist.ghost'));
+  const push = async (id) => { await page.evaluate(() => document.activeElement.blur()); await page.keyboard.down('KeyD'); await page.waitForFunction(() => shop.hoist.keys.along > 0); await page.evaluate((id) => { for (let i = 0; i < 400 && !shop.program.installed(id); i++) shop.frame(0.05); }, id); await page.keyboard.up('KeyD'); };
+  await push('downcomer');
   assert.ok(await page.evaluate(() => shop.program.installed('downcomer')), 'the downcomer went in');
-  await page.waitForTimeout(300); await drag(await spot(page, 'shop.hoist.load'), await spot(page, 'shop.hoist.ghost'));
+  await page.waitForTimeout(300); await push('fuelLine');
   assert.ok(await page.evaluate(() => shop.program.installed('fuelLine')), 'the methane line went in');
   // Fit up to the joint, then do the flange by hand.
   await page.evaluate(() => { shop.program.install('s2Tank'); shop.travel('joint'); }); await snap(page, '6-flange');
@@ -133,6 +147,33 @@ try {
   await page.evaluate(() => shop.launch.revert()); assert.equal(await page.evaluate(() => shop.program.state.onPad), false);
   await page.waitForTimeout(2500); await page.reload(); await page.waitForFunction(() => window.shop);
   assert.ok(await page.evaluate(() => shop.program.complete()), 'the rocket was still there after a reload');
+  } else if (which === 'office') {
+  // A new person, from the letter to the first bench, on the real buttons.
+  page = await open(false); const P = 'shop.office.panel', said = (label) => click(page, P, label);
+  assert.equal(await page.evaluate(() => shop.at()), 'office', 'a new game starts at the letter'); await snap(page, 'o1-letter');
+  await page.click('nav [data-place=lathe]'); assert.equal(await page.evaluate(() => shop.at()), 'office', 'nobody cuts metal before the walk');
+  await said('Train me'); const { WALK, SIGN_ON, SUMS, NEEDS, TASKS, plan, drill } = await import(process.env.OFFICE);
+  await said(WALK[0].quiz.a[1]); assert.equal(await page.evaluate(() => shop.office.o.missed), 1, 'a wrong answer is remembered');
+  for (const w of WALK) { await said(w.quiz.a[0]); } assert.equal(await page.evaluate(() => shop.office.o.walk), WALK.length); await snap(page, 'o2-walked');
+  await said('Open the design book'); for (const c of `${SUMS[0].answer.toFixed(0)}`) await said(c); await said('Write it down');
+  for (const q of SUMS.slice(1)) { await page.keyboard.type(q.id === 'tw' ? '1.80' : q.answer.toFixed(q.digits)); await page.keyboard.press('Enter'); } await page.waitForTimeout(100); await snap(page, 'o3-book'); await said('Put it before the board');
+  assert.match(await page.evaluate(() => shop.office.o.marked.tw.says), /vacuum thrust/); await page.keyboard.type('1.66'); await page.keyboard.press('Enter'); await page.waitForTimeout(100); await said('Put it before the board'); await said('Go on to the test plan');
+  await page.evaluate((list) => { for (const [id, op] of list) shop.office.o.proof[id] = op; }, NEEDS.slice(1).map((n) => [n.id, n.best])); await page.waitForTimeout(100); await said('Put it before the board'); assert.match(await page.evaluate(() => shop.office.says), /1 line is blank/); await said('Proof test'); await said('Put it before the board'); await said('Go on to the build plan');
+  await said('▼'); await said('▲'); await snap(page, 'o4-plan'); const order = TASKS.map((t) => t.id); await page.evaluate(([o, c]) => Object.assign(shop.office.o, { order: o, critical: c }), [order, plan(order).critical]); await page.waitForTimeout(100); await said('Put it before the board'); await said('Start the engine design');
+  assert.equal(await page.evaluate(() => shop.office.page), 'sign'); for (const q of SIGN_ON.design) await said(q.a[0]); await snap(page, 'o5-sum');
+  const d = drill('design', 0); await page.keyboard.type((d.answer * 1.4).toFixed(1)); await page.keyboard.press('Enter'); const e = drill('design', 1); assert.notDeepEqual(d.given, e.given); await page.keyboard.type(e.answer.toFixed(1)); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+  assert.ok(await page.evaluate(() => shop.office.o.signed.design)); await said('Go and do it'); assert.deepEqual(await page.evaluate(() => [shop.at(), shop.process.id]), ['process', 'design']);
+  await page.waitForTimeout(2300); await page.reload(); await page.waitForFunction(() => window.shop); assert.ok(await page.evaluate(() => shop.office.o.planned && shop.office.o.signed.design), 'the paperwork is kept');
+  // The press, run on its own levers, by the same careful person the tests use.
+  await page.evaluate(() => { shop.office.o.mode = 'open'; shop.command('stop'); shop.program.state.books.cash = 1e6; }); await page.evaluate(readFileSync(process.env.OPERATORS, 'utf8'));
+  const job = await page.evaluate(() => { shop.process.open('pump'); let out; shop.machines.open('press', 'pump', 'Shrink the impellers on', { fit: 0.0015, heat: 400 }, 7, (hand) => { out = hand; }); for (let i = 0; i < 4; i++) shop.frame(0.05); const g = shop.machines.rig, st = {}, G = (l) => g.gauges().find((x) => x.label === l).value; let ok = false; for (let t = 0; t < 600 && !ok; t += 0.05) { ok = OPS.CAREFUL.press(g, G, st); shop.frame(0.05); } window.__out = () => out; return [ok, shop.at(), g.wreck]; });
+  assert.deepEqual(job.slice(0, 2), [true, 'rig'], JSON.stringify(job)); assert.ok(!job[2]); await page.evaluate(() => { shop.machines.touched = true; }); await snap(page, 'o6-rig'); await click(page, 'shop.machines.gauges', 'Take it out'); assert.ok(await page.evaluate(() => window.__out()?.rig), 'the machine gave the part back');
+  // Something has to be fetched: drive it, hand it over, land it.
+  await page.evaluate(() => { const nom = { wall: 2, flaw: 0.1, throat: 52, mix: 3.4, od: 4, hub: 1.75, thickness: 0.5, groove: 0.1, finish: 32, holes: 0.004, joints: 8, mass: 150, gap: 0.1 }, p = shop.program, first = ['s1Tank', 'downcomer', 'fuelLine']; p.state.moved = {}; for (const [id, x] of Object.entries(p.state.parts)) { x.measured = { ...nom }; x.status = first.includes(id) ? 'installed' : 'ready'; } shop.travel('hangar'); }); await page.waitForTimeout(150);
+  await click(page, 'shop.hoist.panel', 'Drive the cart'); assert.equal(await page.evaluate(() => shop.at()), 'haul'); await click(page, 'shop.haul.panel', 'Put the cover on'); for (let i = 0; i < 4; i++) await click(page, 'shop.haul.panel', 'Straps');
+  const ride = await page.evaluate(() => { const h = shop.haul, d = h.drive, k = h.keys, way = window.WAY(d); k.raise = 1; for (let i = 0; i < 70; i++) shop.frame(0.05); k.raise = 0; for (const [n, [x, z]] of way.entries()) for (let i = 0; i < 4000; i++) { const dx = x - d.x, dz = z - d.z, far = Math.hypot(dx, dz); if (far < (n === way.length - 1 ? 0.4 : 1.3)) break; let off = Math.atan2(-dx, -dz) - d.yaw; off = Math.atan2(Math.sin(off), Math.cos(off)); k.steer = -Math.max(-1, Math.min(1, off * 2)); k.go = Math.abs(off) > 0.5 ? 0.14 : Math.min(0.45, 0.12 + far * 0.2); shop.frame(0.05); } k.go = k.steer = 0; k.raise = -1; for (let i = 0; i < 90; i++) shop.frame(0.05); k.raise = 0; return [d.id, d.waiting, [...d.marks]]; });
+  assert.deepEqual(ride.slice(1), [false, []], JSON.stringify(ride)); await snap(page, 'o7-dock'); await click(page, 'shop.haul.panel', 'Hand it over'); assert.ok(await page.evaluate((id) => !shop.program.away(id), ride[0]));
+  await skip(page, 0.3); const hung = await page.evaluate(() => { const h = shop.hoist, id = h.next; h.keys.along = h.crane ? 0 : 1; for (let i = 0; i < 400 && !h.crane && h.next === id; i++) shop.frame(0.05); h.keys.along = 0; return [id, !!h.crane]; }); if (hung[1]) assert.deepEqual(await land(page), [true, '', []]); assert.ok(await page.evaluate((id) => shop.program.installed(id), hung[0]), hung[0]);
   } else if (which === 'hands') {
   page = await open(false); const press = presser(page); await page.evaluate(() => { shop.command('stop'); shop.program.state.books.cash = 1e6; });
   // The mill: the lathe hands the flange over, a wheel moves the table, the lever feeds the quill.
@@ -246,4 +287,5 @@ try {
   }
   assert.deepEqual(problems, []);
   console.log(`${which} play-through passed.`);
-} finally { if (problems.length) console.log(problems.slice(0, 5).join('\n')); await browser.close(); await server.close(); }
+} finally {
+  if (which === 'office') rmSync(scratch, { recursive: true, force: true }); if (problems.length) console.log(problems.slice(0, 5).join('\n')); await browser.close(); await server.close(); }

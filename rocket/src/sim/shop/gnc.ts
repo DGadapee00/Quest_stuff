@@ -5,7 +5,7 @@ import { dial, fault, num, pick, yes, type Notes, type Recipe } from './process'
 const sensors = (n: Notes) => !n.gyros && 'There are no gyros.';
 const tuned = (n: Notes) => n.kp === undefined && 'The autopilot has no gains.';
 /** The body's lowest ringing note, in Hz. It rises as the tanks empty. */
-const note = (l: (n: number) => number) => 2.6 + 1.2 * l(101);
+export const note = (l: (n: number) => number) => 2.6 + 1.2 * l(101);
 const trips = (n: Notes, ring: number) => [0.92, 1, 1.15].map((k) => ride({ kp: num(n, 'kp'), kd: num(n, 'kd'), notch: num(n, 'notch', 0.5), ring: ring * k, quick: 16 }));
 export const gnc: Recipe = {
   id: 'gnc', title: 'Guidance and control',
