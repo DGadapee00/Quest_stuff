@@ -18,6 +18,7 @@ function tank(g: G, n: Notes): void {
   // One twelfth size, with the near side cut away.
   const R = 0.105, L = 0.72, skin = !n.metal ? 0 : /titan/.test(String(n.metal)) ? 0x9a958f : /steel/.test(String(n.metal)) ? 0x7a6a60 : 0xd3d8dc, m = two(paint(skin, 0.9, 0.34));
   if (!n.metal) return;
+  if (n.disk && !yes(n, 'domes')) for (let i = 0; i < 3; i++) add(g, new THREE.CylinderGeometry(num(n, 'disk') * 0.0875, num(n, 'disk') * 0.0875, 0.004, 96), alu(), -0.68 + i * 0.012, -0.162 + i * 0.0045, i * 0.008);
   if (!n.wall) { for (let i = 0; i < 3; i++) box(g, 0.6, 0.007, 0.3, i * 0.01, -0.06 + i * 0.009, 0, alu(), 0.002); return; }
   const together = yes(n, 'fitted'), gap = together ? 0 : 0.05, coat = n.coat === 'Conversion coat and primer' ? two(paint(0xb9c36a, 0.1, 0.6)) : n.coat === 'House paint' ? two(paint(0xf4f2ec, 0, 0.4)) : m, foam = num(n, 'foam');
   for (const [x, long] of [[-L / 2 - gap, L * 0.42], [-L / 2 + L * 0.42, L * 0.58]] as const) open(g, R, long, x, coat);
@@ -115,7 +116,8 @@ function tvc(g: G, n: Notes): void {
 function interstage(g: G, n: Notes): void {
   if (!n.skin) return;
   const R = 0.14, L = 0.3, m = two(n.metal === 'Mild steel' ? paint(0x7a6a60, 0.8, 0.5) : n.metal === 'Magnesium' ? paint(0xb9bdb6, 0.6, 0.55) : paint(0xd3d8dc, 0.9, 0.36)); open(g, R, L, -L / 2, m, 2.1);
-  if (n.skin === 'Skin with stringers') for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2; if (Math.cos(a - 0.67) > 0.5) continue; const b = add(g, new THREE.BoxGeometry(L, 0.013, 0.005), alu(), 0, (R - 0.008) * Math.cos(a), (R - 0.008) * Math.sin(a)); b.rotation.x = a; }
+  if (n.skin === 'Skin with stringers' && n.angle === undefined) for (let i = 0; i < 9; i++) box(g, L, 0.0015, 0.016, 0.55 + 0.012 * (i % 3), -0.163 + (i % 3) * 0.0017, -0.03 + Math.floor(i / 3) * 0.022 + (i % 3) * 0.003, alu(), 0.0004);
+  if (n.skin === 'Skin with stringers' && n.angle !== undefined) for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2; if (Math.cos(a - 0.67) > 0.5) continue; const b = add(g, new THREE.BoxGeometry(L, 0.013, 0.005), alu(), 0, (R - 0.008) * Math.cos(a), (R - 0.008) * Math.sin(a)); b.rotation.x = a; }
   for (const s of [-1, 1]) ring(g, R, 0.0065, (s * L) / 2, m); if (n.holes !== undefined) for (const s of [-1, 1]) bolts(g, 32, R + 0.004, (s * L) / 2 + s * 0.007, 0.0034);
   if (n.joint) { ring(g, R + 0.004, 0.0075, L * 0.22, yes(n, 'spent') ? paint(0x3a3430, 0.3, 0.8) : paint(COLOR.orange, 0.1, 0.4)); if (n.init) for (let i = 0; i < (n.init === 'One' ? 1 : 2); i++) { box(g, 0.03, 0.02, 0.02, L * 0.22, R * Math.cos(2.4 + i * 0.5) + 0.0, R * Math.sin(2.4 + i * 0.5) * -1, brass(), 0.003); } }
   for (let i = 0; i < num(n, 'springs'); i++) { const a = (i / num(n, 'springs')) * Math.PI * 2, long = 0.09 - num(n, 'squeeze') * 0.0005, at: [number, number, number][] = Array.from({ length: 40 }, (_, k) => [L * 0.22 - (k / 39) * long, (R - 0.026) * Math.cos(a) + 0.01 * Math.cos(k * 0.95), (R - 0.026) * Math.sin(a) + 0.01 * Math.sin(k * 0.95)]); add(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(at.map((p) => new THREE.Vector3(...p))), 120, 0.0018, 6), darkMetal()); }

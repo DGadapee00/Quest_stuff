@@ -12,7 +12,7 @@ import { note } from './shop/gnc';
 
 export { Rig, type Control, type Gauge } from './rig-base';
 export type RigKind = 'press' | 'furnace' | 'autoclave' | 'hydro' | 'pit' | 'roll' | 'printer' | 'slots' | 'booth' | 'crimper' | 'shaker' | 'grinder' | 'balancer' | 'stirrer' | 'xray' | 'plater' | 'winder' | 'eroder' | 'sniffer' | Extra;
-/** Machines no step hangs on. You can only practice on them. */
+/** The machines that feed the others and check them. */
 export type Extra = 'saw' | 'jet' | 'brake' | 'bender' | 'spinner' | 'puller' | 'flow' | 'scanner';
 /** A hot impeller goes onto a cold shaft before it cools. One second is one second. */
 class Press extends Rig {
@@ -257,15 +257,22 @@ const MAKE: Record<RigKind, new (plan: Settings, luck: Luck, there?: Notes) => R
 /** Which steps are done on a machine. */
 export const ON: Record<string, RigKind> = { 'pump/shrink': 'press', 'injector/furnace': 'furnace', 'fairing/cure': 'autoclave', 's1Tank/proof': 'hydro', 'downcomer/proof': 'hydro', 'fuelLine/proof': 'hydro', 'press/proof': 'hydro', 'chamber/proof': 'hydro', 'pump/spin': 'pit', 'downcomer/roll': 'roll', 'gasgen/body': 'printer', 'chamber/mill': 'slots', 's1Tank/foam': 'booth', 'harness/crimp': 'crimper', 'gnc/tap': 'shaker',
   'pump/shaft': 'grinder', 'pump/balance': 'balancer', 's1Tank/weld': 'stirrer', 'downcomer/xray': 'xray', 'fuelLine/xray': 'xray', 'pump/dye': 'xray', 'chamber/plate': 'plater', 'press/wind': 'winder', 'injector/drill': 'eroder',
+  'downcomer/flange': 'saw', 'injector/blank': 'saw', 's1Tank/disk': 'jet', 'interstage/bend': 'brake', 'fuelLine/bend': 'bender', 's1Tank/domes': 'spinner', 's1Tank/sample': 'puller', 'chamber/coupon': 'puller', 'injector/flow': 'flow', 'injector/ultra': 'scanner',
   ...Object.fromEntries((['s1Tank', 'downcomer', 'fuelLine', 'press', 'injector', 'chamber', 'pump', 'gasgen'] as const).map((p) => [`${p}/leak`, 'sniffer' as const])) };
-/** Some choices need no machine: a guess, no foam at all, a twist drill, a brush of soap. */
+/** Some choices need no machine: a guess, no foam at all, a twist drill, a brush of soap. A tube packed with sand is bent by hand. */
 export function rigFor(id: RecipeId, op: string, set: Settings): RigKind | undefined {
   const kind = ON[`${id}/${op}`];
   if (kind === 'shaker' && String(set.how).startsWith('A guess')) return undefined;
   if (kind === 'booth' && !Number(set.mm)) return undefined;
   if (kind === 'eroder' && !String(set.how).startsWith('Spark')) return undefined;
   if (kind === 'sniffer' && (set.how !== 'Helium mass spectrometer' || set.gas !== 'Helium')) return undefined;
+  if (kind === 'bender' && set.fill !== 'Mandrel') return undefined;
   return kind;
+}
+/** What goes to the machine: the plan with the rest of the job card, and what it will meet in the part. */
+export function jobFor(id: RecipeId, op: string, set: Settings, n: Notes): { kind: RigKind; plan: Settings; there: Notes } | undefined {
+  const kind = rigFor(id, op, set), o = RECIPES[id].ops.find((q) => q.id === op); if (!kind || !o) return undefined;
+  return { kind, plan: { ...set, ...o.card?.(n, set) }, there: { ...n, hole: o.hides?.(n) ?? false, ...o.there?.(n) } };
 }
 export const startRig = (kind: RigKind, plan: Settings, serial: number, there: Notes = {}): Rig => new MAKE[kind](plan, (n) => roll(serial, n), there);
 
@@ -289,9 +296,20 @@ export const LEFT: Record<string, Mark> = {
   offseam: m('climb', 'The tank split along its long seam', 'The stirring pin wandered off the seam. Part of the joint was never welded.', 38), cold: m('climb', 'The tank split along its long seam', 'The stir weld was started before the metal was hot. There was a tunnel inside it.', 51),
   pitted: m('climb', 'The cooling jacket split', 'The nickel was full of pits. The bath was not stirred or not filtered, and bubbles sat on the metal.', 37), stressed: m('climb', 'The cooling jacket peeled', 'The nickel was plated from a bath that was too cold or had lost its acid. It went on under stress and pulled itself off the ribs.', 19),
   dryfiber: m('climb', 'A helium bottle burst', 'The fiber was wound too dry. Where there was no resin, nothing passed the load along.', 49), flooded: m('climb', 'A helium bottle burst', 'The fiber was wound too wet. It floated in the resin and took up slack before it pulled.', 57),
+  skewed: m('fill', 'The oxygen line leaked at its flange', 'The end flange was sawn crooked by a bent blade. It was thinner on one side, and the seal was never squeezed evenly.'), blunted: m('fill', 'The oxygen line leaked at its flange', 'The end flange was sawn with a blade that had lost its teeth. The heat tore its face, and a tear ran under the seal.'), hardened: m('climb', 'The downcomer cracked at a weld', 'The saw rubbed the flange blank more than it cut. That left a hard skin, and it cracked next to the weld.', 61),
+  uncut: m('climb', 'The top of the tank tore open', 'The water jet had not gone right through the plate. The last of the disk was torn off, and the tear grew when it was spun.', 48), sloped: m('climb', 'The tank unzipped along a weld', 'The dome disks were cut with a sloping edge. The rims did not sit square in the weld, and it was thin on one side.', 69),
+  slumped: m('climb', 'The top of the tank blew out', 'The disk was overheated on the spinning lathe. Its grains grew large, and no heat treatment brought the strength back.', 56), grooved: m('climb', 'The top of the tank tore open', 'The spinning roller was pushed into a disk that was not turning. A crack grew from the groove.', 62), wavy: m('climb', 'The tank unzipped along a weld', 'The rim of a dome came off the spinning lathe wavy. The weld round it had a gap in some places and a step in others.', 53), squeezed: m('climb', 'The top of the tank blew out', 'The roller was pushed so hard that the dome was spun thin. Less than 88 percent of its wall was left.', 59),
+  split: m('climb', 'The rocket folded in the middle', 'There were cracks along the bends of the stringers. The nose of the brake was too sharp for the metal, or the bend ran along the grain.', 45),
+  thinned: m('climb', 'The methane line burst', 'The outside of the bend had lost more than a fifth of its wall. Nothing pushed the tube along behind the bend.', 41), wrinkled: m('climb', 'The methane line cracked at its bend', 'There were ripples on the inside of the bend. Each shake bent them a little, until one cracked.', 58), galled: m('climb', 'An injector plugged and burned', 'The bending mandrel was run without oil. It scored the tube, and slivers came loose in the flow.', 22),
   recast: m('climb', 'The injector burned through at one edge', 'The holes were burned with too much current. A brittle skin inside them flaked and turned the streams.', 24), arced: m('ignition', 'The injector burned through', 'The electrode was pushed until it shorted. Arcs left pits in the oxygen holes and the streams hit the wall.', 7), tapered: m('climb', 'The injector burned through at one edge', 'The electrode was worn to a point. The last holes were narrow at one end and ran lean.', 31),
 };
-/** Hidden faults from how the machines were run. */
+/** The same slip on another part. */
+const ELSE: Record<string, Partial<Mark>> = {
+  'injector/skewed': { when: 'climb', head: 'The injector burned through at one edge', why: 'The body blank was sawn crooked by a bent blade. The holes were laid out from that face, so every stream leaned.', after: 26 },
+  'injector/blunted': { when: 'ignition', head: 'The injector bulged and leaked', why: 'The body blank was sawn with a blade that had lost its teeth. The heat tore the metal, and the tear was never cut away.', after: 9 },
+  'injector/hardened': { when: 'climb', head: 'The injector burned through at one edge', why: 'The saw rubbed the body blank more than it cut. That left a hard skin, and the next tools wandered on it.', after: 30 },
+};
+/** Hidden faults from how the machines were run. Marks that only spoil a measurement are not faults in the part. */
 export function markFaults(id: RecipeId, n: Notes): Fault[] {
-  return Object.entries(n).flatMap(([k, v]) => { if (!k.startsWith('mark.') || !v) return []; const op = RECIPES[id].ops.find((o) => o.id === k.slice(5)); return String(v).split(' ').map((code) => ({ part: id, step: op?.name ?? '', ...LEFT[code], ...(code === 'slammed' && !TANK.has(id) ? { when: 'ignition' as const, head: 'The cooling jacket split', after: 8 } : {}) })); });
+  return Object.entries(n).flatMap(([k, v]) => { if (!k.startsWith('mark.') || !v) return []; const op = RECIPES[id].ops.find((o) => o.id === k.slice(5)); return String(v).split(' ').filter((code) => code in LEFT).map((code) => ({ part: id, step: op?.name ?? '', ...LEFT[code], ...ELSE[`${id}/${code}`], ...(code === 'slammed' && !TANK.has(id) ? { when: 'ignition' as const, head: 'The cooling jacket split', after: 8 } : {}) })); });
 }

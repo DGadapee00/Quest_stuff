@@ -42,6 +42,7 @@ export function pipe(p: THREE.Object3D, points: [number, number, number][], radi
   return add(p, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((q) => new THREE.Vector3(...q)), false, 'catmullrom', 0.25), points.length * 14, radius, 14), m);
 }
 
+const isPlain = (m: THREE.MeshStandardMaterial): boolean => !!(m.userData.paint || m.userData.mixed) && m.side === THREE.FrontSide;
 /** Join everything still in this group into one mesh per material. Do this only where nothing moves on its own. */
 export function bake(group: THREE.Object3D, shadows = true): void {
   group.updateMatrixWorld(true);
@@ -50,11 +51,12 @@ export function bake(group: THREE.Object3D, shadows = true): void {
     if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || Array.isArray(o.material)) return;
     for (let up: THREE.Object3D | null = o; up && up !== group; up = up.parent) if (up.userData.target || up.userData.live) return;
     // Plain paints go together whatever their color.
-    const m = o.material as THREE.MeshStandardMaterial, plain = m.userData.paint || m.userData.mixed, key = plain ? `${m.userData.mixed ?? finishOf(m.metalness, m.roughness)}/${o.castShadow}` : m.uuid; const had = sets.get(key); if (had) had.push(o); else sets.set(key, [o]);
+    // A paint seen from both sides stays on its own, or its back would vanish.
+    const m = o.material as THREE.MeshStandardMaterial, plain = isPlain(m), key = plain ? `${m.userData.mixed ?? finishOf(m.metalness, m.roughness)}/${o.castShadow}` : m.uuid; const had = sets.get(key); if (had) had.push(o); else sets.set(key, [o]);
   });
   for (const meshes of sets.values()) {
     if (meshes.length < 2) { if (!shadows) meshes[0].castShadow = false; continue; }
-    const first = meshes[0].material as THREE.MeshStandardMaterial, plain = !!(first.userData.paint || first.userData.mixed), material = plain ? mixed(first.userData.mixed ?? finishOf(first.metalness, first.roughness)) : first;
+    const first = meshes[0].material as THREE.MeshStandardMaterial, plain = isPlain(first), material = plain ? mixed(first.userData.mixed ?? finishOf(first.metalness, first.roughness)) : first;
     const pieces = meshes.map((m) => {
       const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(home.clone().multiply(m.matrixWorld));
       for (const name of Object.keys(g.attributes)) if (!(plain ? ['position', 'normal', 'color', 'finish'] : ['position', 'normal', 'uv']).includes(name)) g.deleteAttribute(name);

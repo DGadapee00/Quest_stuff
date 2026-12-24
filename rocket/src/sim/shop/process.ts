@@ -44,6 +44,10 @@ export interface Op {
   ends?: (n: Notes, luck: (n: number) => number) => { plugs: string[]; sockets: string[] };
   /** Is there a flaw a test machine would react to? Only the machine is told. */
   hides?: (n: Notes) => boolean;
+  /** More for the job card, when the step is run on a machine. */
+  card?: (n: Notes, k: Settings) => Settings;
+  /** What the machine would feel in the part, seen by nobody. */
+  there?: (n: Notes) => Notes;
   /** For `stack`: what lies on the table. */
   pieces?: Piece[];
   /** Physical impossibility only, like welding a tube that is not there. Never "you should do X first". */
