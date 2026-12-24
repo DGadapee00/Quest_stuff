@@ -5,7 +5,8 @@ import { dollars, fee, isTest } from '../sim/money';
 import { RECIPES } from '../sim/shop';
 import { rigFor } from '../sim/rigs';
 import { LIBRARY } from '../sim/shop/library';
-import { isChoice, luck, mentor, showKnob, start, yes, type Hand, type Knob, type Op, type RecipeId, type Settings } from '../sim/shop/process';
+import { order, say, shown } from '../sim/shop/say';
+import { isChoice, luck, mentor, ready, start, yes, type Hand, type Knob, type Op, type RecipeId, type Settings } from '../sim/shop/process';
 import { SPOTS, type Spot } from '../sim/plan';
 import { INK, Panel } from '../vr/panel';
 import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, rod, turned, type Shop } from './kit';
@@ -15,7 +16,7 @@ import { LabBench } from './lab-bench';
 import { onBench, PATHS } from './process-models';
 
 /** Where each part is worked on. The bench stands in the bay the work belongs to. */
-const WHERE: Record<RecipeId, Spot> = { s1Tank: 'structures', downcomer: 'structures', fuelLine: 'structures', interstage: 'structures', press: 'winder', fairing: 'winder', design: 'desk', injector: 'engines', chamber: 'engines', pump: 'engines', valves: 'engines', gasgen: 'engines', s2Engine: 'engines', tvc: 'engines', harness: 'avionics', gnc: 'avionics' };
+export const WHERE: Record<RecipeId, Spot> = { s1Tank: 'structures', downcomer: 'structures', fuelLine: 'structures', interstage: 'structures', press: 'winder', fairing: 'winder', design: 'desk', injector: 'engines', chamber: 'engines', pump: 'engines', valves: 'engines', gasgen: 'engines', s2Engine: 'engines', tvc: 'engines', harness: 'avionics', gnc: 'avionics' };
 type Shelf = 'structures' | 'engines' | 'avionics' | 'lab';
 const SHELVES: [Shelf, string, [RecipeId, string][]][] = [
   ['structures', 'Structures', [['s1Tank', 'Tanks'], ['downcomer', 'Oxygen line'], ['fuelLine', 'Methane line'], ['press', 'Helium'], ['interstage', 'Interstage'], ['fairing', 'Fairing']]],
@@ -134,6 +135,8 @@ export class ProcessStation {
 
   open(id: RecipeId): void { this.shelf = SHELVES.find(([, , list]) => list.some(([r]) => r === id))![0]; this.id = id; this.view = 'drawing'; this.page = 0; this.says = ''; this.trace = null; this.sure = false; this.firing = 0; this.back(); if (this.settle() && this.shop.at() === 'process') this.shop.travel('process'); }
   /** Where the bench is now. */
+  /** The part on the bench. */
+  get current(): RecipeId { return this.id; }
   get spot(): readonly [number, number] { return SPOTS[WHERE[this.id]]; }
   /** Move the bench to the bay for this part. True if that is somewhere else. */
   private settle(): boolean { const [x, z] = this.spot, { position: p } = this.root, moved = p.x !== x || p.z !== z; p.set(x, 0, z); this.root.updateMatrixWorld(true); return moved; }
@@ -259,7 +262,7 @@ export class ProcessStation {
         op.knobs.forEach((k) => { this.knob(s, k, set, x + 22, y, right - 44); y += isChoice(k) ? 80 : 84; });
         if (!op.knobs.length) s.text(op.hand ? 'Done by hand.' : 'Nothing to set.', x + 22, y + 15, 25, INK.dim);
         s.text(`${isTest(op.id) ? 'Test' : 'Work'}, ${dollars(fee(op.id))}`, x + right - 22, 612, 21, INK.dim, 200, 'right');
-        s.button(op.hand ? { weld: 'Pick up the tool', sweep: 'Pick up the tool', turn: 'Take the wheel', bolts: 'Take the wrench', plug: 'Take the plugs', stack: 'Clear the stand', bend: 'Take the lever' }[op.hand] : 'Do it', x + 22, 628, right - 44, 62, () => this.begin(op), true);
+        s.button(op.hand ? { weld: 'Pick up the tool', sweep: 'Pick up the tool', turn: 'Take the wheel', bolts: 'Take the wrench', plug: 'Take the plugs', stack: 'Clear the stand', bend: 'Take the lever' }[op.hand] : 'Do it', x + 22, 628, right - 44, 62, ready(op, set) ? () => this.begin(op) : null, true);
       }
       s.box(20, 716, 960, 72, '#0b1218');
       const words = a?.scrapped ? 'The parts bin is that way.' : this.says; s.wrap(words, 38, words.length > 86 ? 738 : 752, words.length > 86 ? 21 : 24, 925, '#dfe9ef');
@@ -292,17 +295,17 @@ export class ProcessStation {
   }
   private lox(): number { const d = this.shop.program.get('design'), m = d.measured, mr = d.carry!.mr; return ((m.thrust * 1000) / (m.isp * 9.80665)) * (mr / (1 + mr)); }
 
-  private knob(s: Panel, k: Knob, set: Settings, x: number, y: number, w: number): void { drawKnob(s, k, set, x, y, w); }
+  private knob(s: Panel, k: Knob, set: Settings, x: number, y: number, w: number): void { drawKnob(s, k, set, x, y, w, this.article?.serial ?? this.shop.program.state.seed); }
 }
 /** One setting on a screen: a list to step through, or a slider with a readout. */
-export function drawKnob(s: Panel, k: Knob, set: Record<string, string | number>, x: number, y: number, w: number): void {
+export function drawKnob(s: Panel, k: Knob, set: Record<string, string | number>, x: number, y: number, w: number, serial = 0): void {
     s.text(k.label, x, y + 14, 23, INK.dim);
     if (isChoice(k)) {
-      const i = k.choices.indexOf(String(set[k.id])), go = (d: number) => () => { set[k.id] = k.choices[(i + d + k.choices.length) % k.choices.length]; };
-      s.button('‹', x, y + 29, 56, 44, go(-1)); s.box(x + 64, y + 29, w - 128, 44, '#0b1218'); s.text(k.choices[i], x + w / 2, y + 54, 24, INK.text, w - 150, 'center', true); s.button('›', x + w - 56, y + 29, 56, 44, go(1));
+      const list = order(k, serial), i = list.indexOf(String(set[k.id])), go = (d: number) => () => { set[k.id] = list[i < 0 ? (d > 0 ? 0 : list.length - 1) : (i + d + list.length) % list.length]; };
+      s.button('‹', x, y + 29, 56, 44, go(-1)); s.box(x + 64, y + 29, w - 128, 44, '#0b1218'); s.text(i < 0 ? `${list.length} ways. Pick one` : say(k, list[i]), x + w / 2, y + 54, 24, i < 0 ? INK.dim : INK.text, w - 150, 'center', true); s.button('›', x + w - 56, y + 29, 56, 44, go(1));
       return;
     }
     const v = Number(set[k.id]), put = (to: number) => { set[k.id] = Number(Math.min(k.max, Math.max(k.min, k.min + Math.round((to - k.min) / k.step) * k.step)).toFixed(6)); };
-    s.text(showKnob(k, v), x + w, y + 14, 27, '#7dffb0', 300, 'right', true);
+    s.text(shown(k, v), x + w, y + 14, 27, '#7dffb0', 300, 'right', true);
     s.button('−', x, y + 31, 56, 46, () => put(v - k.step)); s.slider(x + 84, y + 31, w - 168, 46, (v - k.min) / (k.max - k.min), (at) => put(k.min + at * (k.max - k.min))); s.button('+', x + w - 56, y + 31, 56, 46, () => put(v + k.step));
 }

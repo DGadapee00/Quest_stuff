@@ -8,9 +8,9 @@ import { detail, finishOf, mixed } from './surface';
 
 /** What every station is handed. */
 export interface Shop { scene: THREE.Scene; camera: THREE.Camera; program: Program; hands: Interaction; sound: Sound; news: (text: string, bad?: boolean) => void; travel: (place: Place) => void; /** Where the player is. */ at: () => Place }
-export type Place = 'lathe' | 'bench' | 'joint' | 'process' | 'mill' | 'rig' | 'haul' | 'office' | 'stand' | 'eng' | 'hangar' | 'pad' | 'space' | 'moon';
+export type Place = 'lathe' | 'bench' | 'joint' | 'process' | 'mill' | 'rig' | 'haul' | 'office' | 'stand' | 'eng' | 'inquiry' | 'hangar' | 'pad' | 'space' | 'moon' | 'floor';
 
-export const COLOR = { white: 0xf4f2ec, dark: 0x262d34, steel: 0xc3cad0, orange: 0xf47b2a, blue: 0x2f6f9f, gold: 0xd9a441, green: 0x14653f, rubber: 0x15181b };
+export const COLOR = { white: 0xb4b5ad, dark: 0x262d34, steel: 0xc3cad0, orange: 0xd9601a, blue: 0x25597f, gold: 0xd9a441, green: 0x14653f, rubber: 0x15181b };
 const cache = new Map<string, THREE.MeshStandardMaterial>();
 export function paint(color: number, metal = 0, rough = 0.42): THREE.MeshStandardMaterial {
   const key = `${color}/${metal}/${rough}`;
@@ -25,10 +25,10 @@ export function add(parent: THREE.Object3D, geometry: THREE.BufferGeometry, mate
   m.castShadow = m.receiveShadow = material instanceof THREE.MeshStandardMaterial && !material.transparent;
   return m;
 }
-/** A box with softened edges. `edge` is the radius in meters. */
+/** A box with broken edges, as a machinist would leave them. `edge` is the radius in meters, 14 mm at most. */
 export function box(p: THREE.Object3D, w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, edge?: number): THREE.Mesh {
   const least = Math.min(w, h, d), most = Math.max(w, h, d);
-  return add(p, new RoundedBoxGeometry(w, h, d, most < 0.06 ? 1 : 2, Math.min(edge ?? Math.min(0.03, least * 0.22), least * 0.49)), m, x, y, z);
+  return add(p, new RoundedBoxGeometry(w, h, d, most < 0.06 ? 1 : 2, Math.min(edge ?? 0.012, 0.014, least * 0.3)), m, x, y, z);
 }
 /** A cylinder lying along x, starting at x. */
 export const rod = (p: THREE.Object3D, r0: number, r1: number, length: number, x: number, y: number, z: number, m: THREE.Material, open = false, sides = 48) =>

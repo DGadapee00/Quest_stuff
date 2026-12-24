@@ -3,6 +3,7 @@
  * a step was wrong: it only reports what a person in the shop would have seen. What went wrong comes out later.
  */
 import type { PartId } from '../catalog';
+import { shown } from './say';
 export type RecipeId = 's1Tank' | 'downcomer' | 'fuelLine' | 'press' | 'design' | 'injector' | 'chamber' | 'pump' | 'valves' | 'gasgen' | 's2Engine' | 'tvc' | 'interstage' | 'harness' | 'gnc' | 'fairing';
 /** Everything true about the part so far, seen or not. Plain values, so it can be saved. */
 export type Notes = Record<string, number | string | boolean>;
@@ -10,7 +11,7 @@ export type Settings = Record<string, number | string>;
 
 /** When a fault shows itself: loading on the pad, just after engine start, on the way up, as the stages part, or as the nose opens. */
 export type When = 'fill' | 'ignition' | 'climb' | 'staging' | 'jettison';
-export interface Fault { part: PartId; step: string; when: When; head: string; why: string; /** Seconds of burning before it shows. */ after?: number }
+export interface Fault { part: PartId; step: string; when: When; head: string; why: string; /** Seconds of burning before it shows. */ after?: number; /** What physically happens, if the words do not say it. See modes.ts. */ mode?: string }
 
 export interface Choice { id: string; label: string; choices: string[] }
 export interface Dial { id: string; label: string; unit: string; min: number; max: number; step: number; digits: number }
@@ -62,9 +63,10 @@ export const dial = (id: string, label: string, unit: string, min: number, max: 
 export const pick = (id: string, label: string, ...choices: string[]): Choice => ({ id, label, choices });
 export const fault = (part: RecipeId) => (bad: boolean, step: string, when: When, head: string, why: string, after?: number): Fault[] => bad ? [{ part, step, when, head, why, after }] : [];
 
-/** Dials start at the low end and lists at the top, so a starting value is never a hint. */
-export const start = (op: Op): Settings => Object.fromEntries(op.knobs.map((k) => [k.id, isChoice(k) ? k.choices[0] : k.min]));
-export const showKnob = (k: Knob, v: number | string): string => isChoice(k) ? String(v) : `${Number(v).toFixed(k.digits)} ${k.unit}`.trim();
+/** Dials start at the low end and lists start empty, so a starting value is never a hint. */
+export const start = (op: Op): Settings => Object.fromEntries(op.knobs.map((k) => [k.id, isChoice(k) ? '' : k.min]));
+/** Every list has been answered. */
+export const ready = (op: Op, set: Settings): boolean => op.knobs.every((k) => !isChoice(k) || k.choices.includes(String(set[k.id])));
 
 /** Same part, same question, same answer, so reloading the game cannot reroll a hidden flaw. */
 export function luck(serial: number, n: number): number {
@@ -86,7 +88,7 @@ export function perform(recipe: Recipe, a: Article, opId: string, set: Settings,
   const r = typeof out === 'string' ? { saw: out } : out;
   if (rig?.saw) r.saw = rig.saw;
   if (r.scrap) a.scrapped = r.scrap;
-  a.log.push({ op: op.id, name: op.name, set: op.knobs.map((q) => `${q.label.toLowerCase()} ${showKnob(q, k[q.id])}`).join(', '), saw: r.saw });
+  a.log.push({ op: op.id, name: op.name, set: op.knobs.map((q) => `${q.label.toLowerCase()} ${shown(q, k[q.id])}`).join(', '), saw: r.saw });
   return r;
 }
 /** The mentor knows the usual order. It does not know, or say, what you already got wrong. */

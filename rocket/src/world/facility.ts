@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AISLE, BAYS, CELLS, DOCK, DOOR, HALL, SPOTS, doorOf, type Bay, type BayId } from '../sim/plan';
 import type { Department } from '../sim/catalog';
+import { glowAt, hang, shafts } from './lamps';
 import { worn } from './surface';
 import { bolts, stick } from './sticker';
 import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, sign, turned } from './kit';
@@ -14,10 +15,13 @@ const FLOOR: Record<BayId, number> = { stores: 0x6f7472, machining: 0x5f6b6f, pr
 const slab = (p: THREE.Object3D, w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material) => add(p, new THREE.BoxGeometry(w, h, d), m, x, y, z);
 const flat = (p: THREE.Object3D, w: number, d: number, x: number, z: number, m: THREE.Material, y = 0.004) => { const f = add(p, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), m, x, y, z); f.castShadow = false; return f; };
 const tube = (p: THREE.Object3D, r: number, h: number, x: number, y: number, z: number, m: THREE.Material, sides = 20) => add(p, new THREE.CylinderGeometry(r, r, h, sides), m, x, y, z);
-const PALE = () => paint(0xe6e8e6, 0.05, 0.4), YELLOW = () => paint(0xe3b32c, 0.05, 0.45), RED = () => paint(0xb8362f, 0.1, 0.35), BLUE = () => paint(0x2f5f78, 0.1, 0.36), WOOD = () => paint(0xb98a56, 0, 0.75), CARD = () => paint(0xc9a06a, 0, 0.85), BLACK = () => paint(COLOR.rubber, 0, 0.7);
+const PALE = () => paint(0xa9adab, 0.05, 0.42), YELLOW = () => paint(0xd8960f, 0.08, 0.42), RED = () => paint(0x9c2620, 0.1, 0.38), BLUE = () => paint(0x23495d, 0.15, 0.38), WOOD = () => paint(0x7d5a36, 0, 0.8), CARD = () => paint(0x94714a, 0, 0.88), BLACK = () => paint(COLOR.rubber, 0, 0.7);
 const glow = new Map<number, THREE.MeshBasicMaterial>();
-const lit = (c: number) => { let m = glow.get(c); if (!m) glow.set(c, m = new THREE.MeshBasicMaterial({ color: c })); return m; };
+/** A lamp face. `strong` is how far past white it goes, for reflections and glare. */
+const lit = (c: number, strong = 1) => { const key = c * 64 + strong; let m = glow.get(key); if (!m) { glow.set(key, m = new THREE.MeshBasicMaterial({ color: c })); m.color.multiplyScalar(strong); } return m; };
+const WARM = 0xffd9a0, WHITE = 0xe9f2ff, CYAN = 0x35d6ff, AMBER = 0xff6a1f, MOON = 0x6f9dff;
 
+const hazardTall = () => new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.2, map: canvasTexture(64, 128, (c) => { c.fillStyle = '#c98a10'; c.fillRect(0, 0, 64, 128); c.fillStyle = '#14171a'; for (let y = -64; y < 192; y += 64) { c.beginPath(); c.moveTo(0, y + 48); c.lineTo(64, y); c.lineTo(64, y + 32); c.lineTo(0, y + 80); c.fill(); } }, [1, 7]) });
 /** The building: the shell, the bays, and everything in them that stays put. */
 export class Facility {
   readonly root = new THREE.Group();
@@ -28,7 +32,7 @@ export class Facility {
   private readonly shade: THREE.MeshBasicMaterial;
   private readonly pane = new THREE.MeshStandardMaterial({ color: 0xcfe6ee, transparent: true, opacity: 0.13, roughness: 0.05, metalness: 0.2, depthWrite: false });
   private readonly wire: THREE.MeshBasicMaterial;
-  private readonly edge = worn(0xd9a62c, 0.5);
+  private readonly edge = worn(0xc48a14, 0.5);
 
   constructor() {
     this.shade = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTexture(128, 128, (c) => { const f = c.createRadialGradient(64, 64, 8, 64, 64, 64); f.addColorStop(0, 'rgba(10,14,18,.62)'); f.addColorStop(0.55, 'rgba(10,14,18,.36)'); f.addColorStop(1, 'rgba(10,14,18,0)'); c.fillStyle = f; c.fillRect(0, 0, 128, 128); }) });
@@ -46,32 +50,50 @@ export class Facility {
 
   private shell(): void {
     const g = new THREE.Group(); this.root.add(g); const { x0, x1, z0, z1, high } = HALL, w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2;
-    flat(g, w, d, cx, 0, worn(0x757d81, 0.32), 0);
-    const ribs = (repeat: number) => new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide, map: canvasTexture(256, 512, (c) => { const f = c.createLinearGradient(0, 0, 256, 0); for (const [t, s] of [[0, '#aeb8bd'], [0.12, '#e2e6e6'], [0.45, '#dbe1e2'], [0.55, '#c9cfd2'], [0.68, '#cfd6d8'], [1, '#aeb8bd']] as const) f.addColorStop(t, s); c.fillStyle = f; c.fillRect(0, 0, 256, 512); const v = c.createLinearGradient(0, 0, 0, 512); v.addColorStop(0, 'rgba(20,30,38,.24)'); v.addColorStop(0.35, 'rgba(20,30,38,0)'); v.addColorStop(0.9, 'rgba(20,30,38,0)'); v.addColorStop(1, 'rgba(20,30,38,.28)'); c.fillStyle = v; c.fillRect(0, 0, 256, 512); }, [repeat, 1]) });
+    flat(g, w, d, cx, 0, worn(0x2a2e31, 0.28), 0);
+    const ribs = (repeat: number) => new THREE.MeshStandardMaterial({ color: 0x6b7880, roughness: 0.5, metalness: 0.25, side: THREE.DoubleSide, map: canvasTexture(256, 512, (c) => { const f = c.createLinearGradient(0, 0, 256, 0); for (const [t, s] of [[0, '#aeb8bd'], [0.12, '#e2e6e6'], [0.45, '#dbe1e2'], [0.55, '#c9cfd2'], [0.68, '#cfd6d8'], [1, '#aeb8bd']] as const) f.addColorStop(t, s); c.fillStyle = f; c.fillRect(0, 0, 256, 512); const v = c.createLinearGradient(0, 0, 0, 512); v.addColorStop(0, 'rgba(20,30,38,.24)'); v.addColorStop(0.35, 'rgba(20,30,38,0)'); v.addColorStop(0.9, 'rgba(20,30,38,0)'); v.addColorStop(1, 'rgba(20,30,38,.28)'); c.fillStyle = v; c.fillRect(0, 0, 256, 512); }, [repeat, 1]) });
     const wall = (len: number, h: number, x: number, y: number, z: number, turn: number) => { const m = add(g, new THREE.PlaneGeometry(len, h), ribs(len / 0.6), x, y, z); m.rotation.y = turn; m.castShadow = false; };
     wall(w, high, cx, high / 2, z0, 0); wall(w, high, cx, high / 2, z1, Math.PI); wall(d, high, x0, high / 2, 0, Math.PI / 2);
     // The big door, with its panels run up and to the sides.
     const half = 4.6, up = 9; for (const s of [-1, 1]) wall(z1 - half, high, x1, high / 2, s * (half + (z1 - half) / 2), -Math.PI / 2); wall(half * 2, high - up, x1, up + (high - up) / 2, 0, -Math.PI / 2);
     for (const s of [-1, 1]) for (let i = 0; i < 3; i++) slab(g, 0.12, up, 1.7, x1 - 0.25 - i * 0.14, up / 2, s * (half + 1.1 + i * 1.5), paint(0x6f8fa3, 0.2, 0.45)); slab(g, 0.5, 0.5, 20, x1 - 0.35, up + 0.3, 0, darkMetal());
-    slab(g, w, 1.2, 0.08, cx, 0.6, z0 + 0.05, paint(0x35607a, 0.05, 0.5)); slab(g, w, 1.2, 0.08, cx, 0.6, z1 - 0.05, paint(0x35607a, 0.05, 0.5)); slab(g, 0.08, 1.2, d, x0 + 0.05, 0.6, 0, paint(0x35607a, 0.05, 0.5));
+    slab(g, w, 1.2, 0.08, cx, 0.6, z0 + 0.05, paint(0x2c4756, 0.1, 0.5)); slab(g, w, 1.2, 0.08, cx, 0.6, z1 - 0.05, paint(0x2c4756, 0.1, 0.5)); slab(g, 0.08, 1.2, d, x0 + 0.05, 0.6, 0, paint(0x2c4756, 0.1, 0.5));
+    for (const s of [-1, 1]) { const f = add(g, new THREE.PlaneGeometry(0.7, 8.6), hazardTall(), x1 - 0.07, 4.4, s * (half + 0.42)); f.rotation.y = -Math.PI / 2; slab(g, 0.06, 7, 0.06, x1 - 0.1, 4.6, s * (half + 0.86), lit(AMBER, 3)); hang(x1 - 1, 4.6, s * (half + 0.9), AMBER, 9, 9, 0); glowAt(this.root, x1 - 0.2, 4.6, s * (half + 0.86), 7, AMBER, 0.16); }
     // A long band of windows high on both sides.
-    const day = lit(0xe4f1f8); for (let x = x0 + 4; x < x1 - 2; x += 6) for (const z of [z0 + 0.06, z1 - 0.06]) { slab(g, 4.6, 2.6, 0.06, x, 13.6, z, darkMetal()); for (const k of [-1.12, 1.12]) for (const j of [-0.6, 0.6]) { const p = add(g, new THREE.PlaneGeometry(2.1, 1.1), day, x + k, 13.6 + j, z + (z < 0 ? 0.04 : -0.04)); if (z > 0) p.rotation.y = Math.PI; } }
-    const roof = add(g, new THREE.PlaneGeometry(w, d).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xaeb8be, roughness: 0.85, emissive: 0x7f8b93, emissiveIntensity: 0.34, side: THREE.DoubleSide }), cx, high, 0); roof.castShadow = false;
+    const hazard = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.2, map: canvasTexture(128, 256, (c) => { c.fillStyle = '#c98a10'; c.fillRect(0, 0, 128, 256); c.fillStyle = '#14171a'; for (let y = -128; y < 384; y += 86) { c.beginPath(); c.moveTo(0, y + 64); c.lineTo(128, y); c.lineTo(128, y + 43); c.lineTo(0, y + 107); c.fill(); } for (let i = 0; i < 260; i++) { c.fillStyle = Math.random() > 0.5 ? 'rgba(58,54,50,.8)' : 'rgba(20,18,16,.35)'; const s = Math.random() * 7; c.fillRect(Math.random() * 128, 256 - Math.random() ** 2 * 256, s * 1.6, s); } }) });
+    const day = lit(0x3f5f96, 0.55); for (let x = x0 + 4; x < x1 - 2; x += 12) hang(x, 12.6, z0 + 1.2, MOON, 16, 11, 0.2); for (let x = x0 + 4; x < x1 - 2; x += 6) for (const z of [z0 + 0.06, z1 - 0.06]) { slab(g, 4.6, 2.6, 0.06, x, 13.6, z, darkMetal()); for (const k of [-1.12, 1.12]) for (const j of [-0.6, 0.6]) { const p = add(g, new THREE.PlaneGeometry(2.1, 1.1), day, x + k, 13.6 + j, z + (z < 0 ? 0.04 : -0.04)); if (z > 0) p.rotation.y = Math.PI; } }
+    const roof = add(g, new THREE.PlaneGeometry(w, d).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2a3034, roughness: 0.85, side: THREE.DoubleSide }), cx, high, 0); roof.castShadow = false;
     // Steel: columns, crane rails, roof trusses.
-    const steel = paint(0xe3e6e7, 0.2, 0.45), beam = YELLOW(); for (let x = -58; x <= 14; x += 8) {
+    const steel = paint(0x434d54, 0.45, 0.45), beam = YELLOW(); for (let x = -58; x <= 14; x += 8) {
       for (const z of [-7.75, 7.75]) if (Math.abs(x - AISLE.cross) > 2.6) { slab(g, 0.36, high, 0.05, x, high / 2, z - 0.16, steel); slab(g, 0.36, high, 0.05, x, high / 2, z + 0.16, steel); slab(g, 0.05, high, 0.3, x, high / 2, z, steel); slab(g, 0.44, 1.1, 0.44, x, 0.55, z, beam); const s = z < 0 ? -1 : 1; box(g, 0.6, 0.03, 0.6, x, 0.015, z, darkMetal(), 0.004); bolts(g, [[x - 0.25, 0.03, z - 0.25], [x + 0.25, 0.03, z - 0.25], [x - 0.25, 0.03, z + 0.25], [x + 0.25, 0.03, z + 0.25]], 0.02, 'y'); stick(g, 'stripe', 0.44, x, 1.02, z + s * 0.222, s < 0 ? Math.PI : 0); stick(g, 'stripe', 0.44, x, 1.02, z - s * 0.222, s < 0 ? 0 : Math.PI); if (Math.round((x + 58) / 8) % 2) { turned(g, [[0.0001, 0.98], [0.075, 0.98], [0.078, 1.02], [0.078, 1.4], [0.05, 1.48], [0.022, 1.51], [0.022, 1.56]], RED(), x, 0.2, z + s * 0.31, 16); box(g, 0.05, 0.04, 0.12, x, 1.77, z + s * 0.32, darkMetal(), 0.006); stick(g, 'fire', 0.34, x, 2.3, z + s * 0.19, s < 0 ? Math.PI : 0); } else { box(g, 0.34, 0.5, 0.16, x, 1.7, z + s * 0.27, PALE(), 0.01); stick(g, 'breakers', 0.28, x, 1.7, z + s * 0.352, s < 0 ? Math.PI : 0); pipe(g, [[x, 1.95, z + s * 0.27], [x, 4, z + s * 0.27], [x, 7, z + s * 0.4]], 0.025, metal()); } } else slab(g, 0.3, high - RAIL, 0.3, x, (high + RAIL) / 2, z, steel);
       for (const y of [high - 0.3, high - 1.7]) slab(g, 0.16, 0.12, d, x, y, 0, steel); for (let z = z0; z < z1; z += 2) { const web = slab(g, 0.06, 0.06, 1.96, x, high - 1, z + 1, steel); web.rotation.x = (Math.round((z - z0) / 2) % 2 ? 1 : -1) * 0.62; }
     }
     for (const z of [-7.75, 7.75]) { slab(g, w - 0.6, 0.5, 0.3, cx, RAIL - 0.3, z, steel); slab(g, w - 0.6, 0.08, 0.07, cx, RAIL, z, darkMetal()); }
     // Rows of long lamps, and the pools of light they make on the floor.
-    const lamp = lit(0xfdfaf0), pool = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, map: canvasTexture(128, 128, (c) => { const f = c.createRadialGradient(64, 64, 0, 64, 64, 64); f.addColorStop(0, 'rgba(255,250,232,.13)'); f.addColorStop(1, 'rgba(255,250,232,0)'); c.fillStyle = f; c.fillRect(0, 0, 128, 128); }) });
-    for (let x = -57; x < 14; x += 7) { for (const z of [-4.2, 4.2]) { slab(g, 2.6, 0.12, 0.5, x, 13, z, darkMetal()); add(g, new THREE.PlaneGeometry(2.4, 0.38).rotateX(Math.PI / 2), lamp, x, 12.93, z); flat(g, 9, 8, x, z, pool, 0.02); } for (const z of [AISLE.north, AISLE.south]) { slab(g, 1.6, 0.1, 0.3, x, 6.8, z, darkMetal()); add(g, new THREE.PlaneGeometry(1.45, 0.22).rotateX(Math.PI / 2), lamp, x, 6.74, z); flat(g, 6, 4.4, x, z, pool, 0.02); } }
+    const cones: Parameters<typeof shafts>[1] = [];
+    for (let x = -57, n = 0; x < 14; x += 7, n++) {
+      for (const z of [-4.2, 4.2]) { const cool = (n + (z > 0 ? 1 : 0)) % 3 === 0, c = cool ? 0xbfd8ff : WARM; slab(g, 1.1, 0.34, 1.1, x, 12.6, z, darkMetal()); tube(g, 0.02, high - 12.8, x, (high + 12.8) / 2, z, darkMetal(), 6); add(g, new THREE.CircleGeometry(0.46, 32).rotateX(Math.PI / 2), lit(c, 9), x, 12.42, z); hang(x, 12.3, z, c, n % 2 === (z > 0 ? 0 : 1) ? 210 : 70, 16, 1); cones.push({ x, y: 12.4, z, tall: 11.8, wide: 4.4, color: c, strong: n % 2 === (z > 0 ? 0 : 1) ? 0.03 : 0.012 }); glowAt(this.root, x, 12.3, z, 3.4, c); }
+      for (const z of [AISLE.north, AISLE.south]) if (n % 2 === (z > 0 ? 1 : 0)) { slab(g, 1.6, 0.1, 0.2, x, 6.2, z, darkMetal()); add(g, new THREE.PlaneGeometry(1.45, 0.12).rotateX(Math.PI / 2), lit(WHITE, 5), x, 6.14, z); hang(x, 5.9, z, WHITE, 30, 8, 0.9); cones.push({ x, y: 6.1, z, tall: 5.6, wide: 2.2, color: WHITE, strong: 0.035 }); }
+    }
+    // Strip lamps down the columns, amber beacons, and hazard paint at the foot.
+    for (let x = -58, n = 0; x <= 14; x += 8, n++) for (const z of [-7.75, 7.75]) if (Math.abs(x - AISLE.cross) > 2.6) {
+      const s = z < 0 ? 1 : -1; if (n % 2 === (z > 0 ? 0 : 1)) { slab(g, 0.05, 1.9, 0.05, x, 4.4, z + s * 0.2, lit(CYAN, 3.5)); hang(x, 4.4, z + s * 0.7, CYAN, 5, 6.5, 0); glowAt(this.root, x, 4.4, z + s * 0.24, 2.8, CYAN, 0.45); }
+      else { slab(g, 0.22, 0.12, 0.12, x, 3.3, z + s * 0.24, lit(AMBER, 5)); hang(x, 3.3, z + s * 0.8, AMBER, 4, 6, 0); glowAt(this.root, x, 3.3, z + s * 0.3, 1.5, AMBER); }
+      for (const k of [-1, 1]) { const f = add(g, new THREE.PlaneGeometry(0.42, 1.6), hazard, x, 1.9, z + k * 0.19); if (k < 0) f.rotation.y = Math.PI; }
+    }
+    // Long strips under the crane rails.
+    for (const z of [-7.75, 7.75]) for (let x = -56; x < 14; x += 14) { const s = z < 0 ? 1 : -1; slab(g, 5, 0.05, 0.05, x, RAIL - 0.62, z + s * 0.16, lit(AMBER, 3)); hang(x, RAIL - 0.9, z + s * 0.9, AMBER, 6, 7, 0.2); glowAt(this.root, x, RAIL - 0.62, z + s * 0.2, 1.2, AMBER, 5); }
+    const cable = (at: [number, number, number][], r: number, m: THREE.Material) => add(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(at.map((q) => new THREE.Vector3(...q))), 14, r, 5), m);
+    // Cables, slung between the trusses and hanging where nobody tidied them.
+    let luck = 7; const next = () => (luck = (luck * 16807) % 2147483647) / 2147483647, rubber = BLACK(); for (let i = 0; i < 46; i++) { const x = x0 + 4 + next() * (w - 8), z = -7 + next() * 14, far = 3 + next() * 7, y = high - 1.8 - next() * 0.6, sag = 0.6 + next() * 1.9, side = (next() - 0.5) * 3; cable([[x, y, z], [x + far * 0.25, y - sag * 0.75, z + side * 0.3], [x + far / 2, y - sag, z + side * 0.5], [x + far * 0.75, y - sag * 0.75, z + side * 0.8], [x + far, y, z + side]], 0.014 + next() * 0.016, rubber); }
+    for (let i = 0; i < 34; i++) { const s = next() > 0.5 ? 1 : -1, x = x0 + 3 + next() * (w - 6), y = 6.9 + next() * 0.6, far = 1.4 + next() * 3; cable([[x, y, s * 7.95], [x + far / 2, y - 0.4 - next() * 0.8, s * 8], [x + far, y, s * 7.95]], 0.012, rubber); }
+    shafts(this.root, cones);
     // Aisles: a green walkway with yellow edges, and stripes where the crane swings.
-    const green = worn(0x4a7763, 0.4), line = worn(0xd9a62c, 0.5), len = w - 1.6;
+    const green = worn(0x24473a, 0.36), line = worn(0xc48a14, 0.5), len = w - 1.6;
     for (const z of [AISLE.north, AISLE.south]) { flat(g, len, 2.7, cx, z, green, 0.003); for (const s of [-1, 1]) flat(g, len, 0.1, cx, z + s * 1.4, line, 0.007); } flat(g, 3.6, 15.7, AISLE.cross, 0, green, 0.0035); for (const s of [-1, 1]) flat(g, 0.1, 15.7, AISLE.cross + s * 1.85, 0, line, 0.0075);
     for (let i = 0; i < 9; i++) for (const z of [-6.9, 6.9]) flat(g, 0.4, 0.95, AISLE.cross - 1.6 + i * 0.4 + 0.02 * i, z, i % 2 ? line : lit(0xeef1f0), 0.009);
     // Air ducts, cable trays and pipes, high up.
-    for (const z of [-10.6, 10.6]) { const duct = tube(g, 0.42, w - 4, cx, 7.9, z, paint(0xc7ced1, 0.6, 0.4), 28); duct.rotation.z = Math.PI / 2; for (let x = x0 + 5; x < x1; x += 6) slab(g, 0.5, 0.35, 0.5, x, 7.45, z, darkMetal()); } for (const [y, c] of [[7.0, 0x4f8f5a], [6.8, 0x3b6ea5], [6.6, 0xb8492f]]) for (const z of [-10.98, 10.98]) { const p = tube(g, 0.045, w - 3, cx, y, z, paint(c, 0.2, 0.4), 12); p.rotation.z = Math.PI / 2; }
+    for (const z of [-10.6, 10.6]) { const duct = tube(g, 0.42, w - 4, cx, 7.9, z, paint(0x6b757b, 0.75, 0.42), 28); duct.rotation.z = Math.PI / 2; for (let x = x0 + 5; x < x1; x += 6) slab(g, 0.5, 0.35, 0.5, x, 7.45, z, darkMetal()); } for (const [y, c] of [[7.0, 0x4f8f5a], [6.8, 0x3b6ea5], [6.6, 0xb8492f]]) for (const z of [-10.98, 10.98]) { const p = tube(g, 0.045, w - 3, cx, y, z, paint(c, 0.2, 0.4), 12); p.rotation.z = Math.PI / 2; }
     sign(g, 'ORBITAL SHOP', 13, -12, 15.9, z0 + 0.1);
     bake(g, false);
   }
@@ -82,7 +104,7 @@ export class Facility {
     flat(g, w - 0.1, d - 0.1, cx, cz, worn(FLOOR[b.id], b.wall === 'glass' ? 0.24 : 0.42, b.wall === 'glass' ? 0 : 1), middle ? 0.0022 : 0.005);
     const edge = this.edge;
     if (middle) { for (const z of [b.z0 + 0.35, b.z1 - 0.35]) flat(g, w - 0.4, 0.1, cx, z, edge, 0.008); const tag = sign(g, b.name, 5, b.id === 'high' ? 8.5 : -40, 9.2, -7.5); tag.userData.live = true; return; }
-    const frame = paint(b.wall === 'block' ? 0x8f8a80 : 0xf0f2f1, 0.1, 0.45), T = 0.12;
+    const frame = paint(b.wall === 'block' ? 0x57534c : 0x8d9599, 0.1, 0.45), T = 0.12;
     const wall = (len: number, x: number, z: number, along: boolean, clear: boolean) => {
       const put = (h: number, y: number, m: THREE.Material, t = T) => along ? slab(g, len, h, t, x, y, z, m) : slab(g, t, h, len, x, y, z, m);
       if (!clear) { put(ROOM, ROOM / 2, frame, b.wall === 'block' ? 0.3 : T); return; }
@@ -91,14 +113,15 @@ export class Facility {
     if (b.wall === 'open') {
       flat(g, w, 0.1, cx, face, edge, 0.009); for (const x of [b.x0, b.x1]) { flat(g, 0.1, d, x, cz, edge, 0.009); slab(g, 0.14, 2.6, 4.5, x + (x < cx ? 0.09 : -0.09), 1.3, north ? b.z0 + 2.3 : b.z1 - 2.3, PALE()); }
       slab(g, 0.08, 1.3, 0.08, b.x0 + 0.3, 3.9, face, darkMetal()); slab(g, 0.08, 1.3, 0.08, b.x1 - 0.3, 3.9, face, darkMetal()); slab(g, w, 0.08, 0.08, cx, 4.5, face, darkMetal());
+      for (let x = b.x0 + 2; x < b.x1 - 1; x += 4.2) { const c = b.id === 'heat' ? 0xffa050 : WARM, z = cz - out * 0.6; tube(g, 0.012, 3, x, 6.2, z, darkMetal(), 6); add(g, new THREE.ConeGeometry(0.36, 0.3, 32, 1, true), paint(0x2b3338, 0.5, 0.4), x, 4.75, z); add(g, new THREE.CircleGeometry(0.26, 24).rotateX(Math.PI / 2), lit(c, 7), x, 4.63, z); hang(x, 4.5, z, c, 32, 8.5, 0.85); glowAt(this.root, x, 4.6, z, 1.5, c); }
     } else {
       const clear = b.wall === 'glass', left = door - DOOR / 2 - b.x0, right = b.x1 - door - DOOR / 2; if (left > 0.1) wall(left, b.x0 + left / 2, face, true, clear); if (right > 0.1) wall(right, b.x1 - right / 2, face, true, clear);
       slab(g, DOOR, ROOM - 3.1, T, door, (ROOM + 3.1) / 2, face, frame); wall(d, b.x0 + T / 2, cz, false, clear); wall(d, b.x1 - T / 2, cz, false, clear);
       // Clear strips hang in the doorway, tied back. A sticky mat lies across it.
       if (clear) { for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const p = slab(g, 0.16, 3, 0.01, door + s * (DOOR / 2 - 0.12 - i * 0.14), 1.55, face, this.pane); p.castShadow = false; } flat(g, DOOR - 0.6, 1, door, face - out * 0.9, new THREE.MeshStandardMaterial({ color: 0x5da9d8, roughness: 0.2 }), 0.011); } else slab(g, 0.5, 3.1, 0.35, door - DOOR / 2 - 0.2, 1.55, face, YELLOW());
       // Ceiling: a grid of filters and light panels.
-      const top = add(g, new THREE.PlaneGeometry(w, d).rotateX(Math.PI / 2), paint(b.wall === 'block' ? 0x9b9890 : 0xf3f5f4, 0, 0.8), cx, ROOM, cz); top.castShadow = false; slab(g, w, 0.1, d, cx, ROOM + 0.06, cz, paint(0xb7bec1, 0.2, 0.6));
-      const panel = lit(b.id === 'control' ? 0x9fb4c2 : b.wall === 'block' ? 0xffeccb : 0xfafdff); for (let x = b.x0 + 1.3; x < b.x1 - 0.7; x += 2.4) for (let z = b.z0 + 1.6; z < b.z1 - 0.8; z += 2.6) { add(g, new THREE.PlaneGeometry(1.15, 0.55).rotateX(Math.PI / 2), panel, x, ROOM - 0.01, z); if (clear && b.id !== 'control' && b.id !== 'design') { slab(g, 1.15, 0.03, 1.15, x, ROOM - 0.02, z + 1.2, PALE()); for (let k = -2; k <= 2; k++) slab(g, 1.1, 0.012, 0.03, x, ROOM - 0.045, z + 1.2 + k * 0.2, darkMetal()); } }
+      const top = add(g, new THREE.PlaneGeometry(w, d).rotateX(Math.PI / 2), paint(b.wall === 'block' ? 0x55534e : 0x7f878b, 0, 0.8), cx, ROOM, cz); top.castShadow = false; slab(g, w, 0.1, d, cx, ROOM + 0.06, cz, paint(0x3d464c, 0.2, 0.6));
+      const tone = b.id === 'control' ? 0x7fc4ff : b.wall === 'block' ? 0xffc98a : 0xe6f1ff, dim = b.id === 'control' ? 0.8 : 1, off = lit(0x20262a); let count = 0; for (let x = b.x0 + 1.3; x < b.x1 - 0.7; x += 2.4) for (let z = b.z0 + 1.6; z < b.z1 - 0.8; z += 2.6) { const on = count++ % 2 === 0, panel = on ? lit(tone, 5 * dim) : off; if (on) hang(x, ROOM - 0.25, z, tone, 13 * dim, 6.5, 0.7); add(g, new THREE.PlaneGeometry(1.15, 0.55).rotateX(Math.PI / 2), panel, x, ROOM - 0.01, z); if (clear && b.id !== 'control' && b.id !== 'design') { slab(g, 1.15, 0.03, 1.15, x, ROOM - 0.02, z + 1.2, PALE()); for (let k = -2; k <= 2; k++) slab(g, 1.1, 0.012, 0.03, x, ROOM - 0.045, z + 1.2 + k * 0.2, darkMetal()); } }
       if (clear) for (let i = 0; i < 2; i++) { slab(g, 1.6, 0.9, 1.6, b.x0 + w * (0.3 + 0.4 * i), ROOM + 0.6, cz, paint(0xd3d9db, 0.4, 0.45)); }
     }
     const tag = sign(g, b.name, Math.min(w - 0.4, 4.4), cx, b.wall === 'open' ? 4.95 : ROOM + 0.55, face + out * 0.1); if (!north) tag.rotation.y = Math.PI; tag.userData.live = true;
@@ -215,6 +238,8 @@ export class Facility {
   }
   private chair(g: THREE.Object3D, x: number, z: number): void { box(g, 0.46, 0.07, 0.44, x, 0.5, z, BLACK(), 0.03); box(g, 0.42, 0.5, 0.06, x, 0.82, z - 0.22, BLACK(), 0.03); tube(g, 0.03, 0.42, x, 0.27, z, metal()); for (let i = 0; i < 5; i++) { const l = slab(g, 0.28, 0.03, 0.04, x + 0.13 * Math.cos(i * 1.257), 0.06, z + 0.13 * Math.sin(i * 1.257), darkMetal()); l.rotation.y = -i * 1.257; } }
   private control(g: THREE.Group): void {
+    // Task lamps over the engineering desk and the wreck table.
+    for (const [x, z, c] of [[8.2, 20.4, WHITE], [11, 20.4, WHITE], [2.9, 17.2, WARM]] as const) { tube(g, 0.01, 1.1, x, 3.6, z, darkMetal(), 6); add(g, new THREE.ConeGeometry(0.3, 0.24, 32, 1, true), paint(0x2b3338, 0.5, 0.4), x, 3.0, z); add(g, new THREE.CircleGeometry(0.22, 24).rotateX(Math.PI / 2), lit(c, 7), x, 2.9, z); hang(x, 2.8, z, c, 34, 7, 0.6); }
     // Two rows of desks facing a wall of screens.
     for (const [i, z] of [15.4, 18.6].entries()) { slab(g, 8.4, 0.06, 0.9, 9.5, 0.78, z, paint(0x2b3640, 0.1, 0.5)); slab(g, 8.4, 0.76, 0.06, 9.5, 0.38, z - 0.4, paint(0x222b33, 0.1, 0.5)); for (let k = 0; k < 6; k++) { this.screen(g, 6.1 + k * 1.36, 1.12, z - 0.05, 0, [0x2e7fa3, 0x5fb489, 0xe58a3a][(k + i) % 3], 0.56); this.chair(g, 6.1 + k * 1.36, z + 0.85); } }
     // Hung high, on the aisle side, so everyone at a desk can see.
@@ -240,5 +265,6 @@ export class Facility {
   /** A platform on wheels beside the rocket. */
   private steps(g: THREE.Object3D, x: number, z: number): void { const f = YELLOW(); slab(g, 2.6, 0.06, 1, x, 1.2, z, darkMetal()); for (const a of [-1.25, 1.25]) for (const s of [-0.46, 0.46]) { slab(g, 0.06, 2.2, 0.06, x + a, 1.15, z + s, f); const w = tube(g, 0.08, 0.05, x + a, 0.08, z + s, BLACK()); w.rotation.x = Math.PI / 2; } for (const y of [1.7, 2.2]) slab(g, 2.5, 0.04, 0.04, x, y, z - 0.46, f); for (let i = 0; i < 4; i++) slab(g, 0.28, 0.04, 0.8, x + 1.45 + i * 0.26, 1.0 - i * 0.26, z, darkMetal()); this.under(g, 3, 1.2, x, z); }
   /** Only draw the rooms you could see from here. */
+  whole(): void { for (const r of Object.values(this.rooms)) r.visible = true; }
   look(x: number, z: number): void { const inside = BAYS.find((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1), shut = inside && inside.wall !== 'open' ? inside : undefined; for (const b of BAYS) { const near = Math.max(b.x0 - x, x - b.x1, 0); this.rooms[b.id].visible = shut?.wall === 'block' ? b === shut : near < (Math.abs(z) > 8 ? 26 : 60); } }
 }

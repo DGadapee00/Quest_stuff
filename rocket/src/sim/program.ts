@@ -6,7 +6,10 @@ import { CREW_FEE, MOVED, RIDES, SET, moveFaults } from './haul';
 import { markFaults } from './rigs';
 import { gate, openOffice, settle, type Office } from './office';
 import { nextEng, openEng, type Eng } from './eng';
-import { nextCampaign, openCampaign, type Campaign, type Outcome, type TestId } from './stand';
+import { nextCampaign, openCampaign, type Campaign, type Outcome, type TestId, TEARDOWN } from './stand';
+import { openCase, seekHelp, type Case } from './inquiry';
+import type { Go } from './countdown';
+import type { Flight } from './flight';
 import { FEE, sample, type Reading, type Test } from './shop/lab';
 import { bill, mission, refusal } from './space/missions';
 import { deal, slipOf, type Deal, type Slip } from './space/voyage';
@@ -23,7 +26,7 @@ export interface PartState { id: PartId; status: Status; maker: string; measured
 export interface Lesson { measured: Record<string, number>; faults: Fault[]; carry: Record<string, number> }
 export interface Job { part: PartId; kind: 'make' | 'rework' | 'install'; t: number; total: number }
 export interface Robot { id: string; name: string; order: Order | null; job: Job | null }
-export interface ProgramState { office: Office; stand: Campaign; eng: Eng; seed: number; parts: Record<PartId, PartState>; robots: Robot[]; bolts: number[]; flights: number; onPad: boolean; /** Finished parts that are waiting beside the rocket. */ moved: Partial<Record<PartId, true>>; work: Partial<Record<RecipeId, Article>>; taught: Partial<Record<RecipeId, Lesson>>; books: Books; /** What the test lab has found, newest last. */ lab: Reading[]; /** What this rocket is for. Nothing signed means the 150 kg satellite. */ deal: Deal | null; /** Sizes of a flange that is off the lathe and still needs its holes. */ turned: Record<string, number> | null; /** Missions flown and paid for. */ done: string[] }
+export interface ProgramState { /** The last failure, and what is known about it. */ inquiry?: Case | null; office: Office; stand: Campaign; eng: Eng; seed: number; parts: Record<PartId, PartState>; robots: Robot[]; bolts: number[]; flights: number; onPad: boolean; /** Finished parts that are waiting beside the rocket. */ moved: Partial<Record<PartId, true>>; work: Partial<Record<RecipeId, Article>>; taught: Partial<Record<RecipeId, Lesson>>; books: Books; /** What the test lab has found, newest last. */ lab: Reading[]; /** What this rocket is for. Nothing signed means the 150 kg satellite. */ deal: Deal | null; /** Sizes of a flange that is off the lathe and still needs its holes. */ turned: Record<string, number> | null; /** Missions flown and paid for. */ done: string[] }
 
 export const YOU = 'You';
 const INSTALL_SECONDS = 8;
@@ -112,8 +115,10 @@ export class Program {
   /** A run on the stand is over: pay for it, keep the numbers, and lose what blew up. */
   tested(id: TestId, out: Outcome, fee: number, parts: PartId[]): void {
     this.pay(fee, 'test'); if (out.bill) this.pay(out.bill, 'lost'); this.state.stand.runs++; delete this.state.stand.signed[id]; this.state.stand.last[id] = { out, sums: {} };
-    if (out.wreck) for (const p of parts) { const x = this.get(p); if (x.status === 'installed') this.pull(p); if (x.status === 'ready') { this.dropped(p); x.history[x.history.length - 1] = `Lost on the test stand: ${out.wreck.head.toLowerCase()}`; delete this.state.office.ledger[p]; } }
+    if (out.wreck) for (const p of parts) { const x = this.get(p); if (x.status === 'installed') this.pull(p); if (x.status === 'ready') { this.dropped(p); x.history[x.history.length - 1] = 'Lost on the test stand'; delete this.state.office.ledger[p]; } }
   }
+  /** Pay to have the pieces of a test laid out and read. */
+  teardown(id: TestId): void { const l = this.state.stand.last[id]; if (!l?.out.wreck || l.known) return; l.known = true; this.pay(TEARDOWN, 'test'); }
   /** Sizes and design choices that carry into the next part. */
   private kept(id: RecipeId): Record<string, number> { return { ...this.get(id).carry, ...(id === 'chamber' ? { throat: this.get(id).measured.throat } : {}) }; }
   private inherited(id: RecipeId): Fault[] {
@@ -194,6 +199,11 @@ export class Program {
   get cost(): number { const { deal: d } = this.state; return d ? Math.max(0, bill(d.plan, mission(d.id), this.value)) : this.value; }
   /** What the whole rocket costs to build again. */
   get value(): number { return PARTS.reduce((a, p) => a + p.price, 0); }
+  /** It failed. Keep the recording and open a case. */
+  impound(go: Go, f: Flight): void { this.state.inquiry = openCase(this.state, go, f); }
+  /** Lab work and outside help are paid for as they happen. */
+  settleLab(before: number): void { const c = this.state.inquiry; if (c && c.spent > before) this.pay(c.spent - before, 'test'); }
+  seekHelp(): boolean { const c = this.state.inquiry; if (!c) return false; const was = c.spent, ok = seekHelp(c); this.settleLab(was); return ok; }
   /** After a flight. The crew builds the same rocket again from your drawings, mistakes included, and sends the bill. */
   revert(how: 'orbit' | 'missed' | 'lost' | 'aborted' | 'scrubbed' | 'not flown' = 'not flown'): void {
     this.state.onPad = false; const { books } = this.state; if (how === 'not flown') return;
@@ -205,7 +215,7 @@ export class Program {
     if (!this.state.done.includes(d?.id ?? 'watcher')) this.state.done.push(d?.id ?? 'watcher'); this.state.deal = null;
   }
   /** A new program, with new money. What the crew has learned, they keep. */
-  restart(seed: number): void { const { flights, taught, books, lab, done } = this.state, broke = this.broke; const office = settle(this.state.office), stand = nextCampaign(this.state.stand), eng = nextEng(this.state.eng, seed); this.state = { ...freshState(seed), office, stand, eng, flights, taught, lab, done, books: broke ? openBooks() : books }; }
+  restart(seed: number): void { const { flights, taught, books, lab, done, inquiry } = this.state, broke = this.broke; const office = settle(this.state.office), stand = nextCampaign(this.state.stand), eng = nextEng(this.state.eng, seed); this.state = { ...freshState(seed), office, stand, eng, flights, taught, lab, done, inquiry, books: broke ? openBooks() : books }; }
 
   // ---- robots ----
   tick(dt: number): void {

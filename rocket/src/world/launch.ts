@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { Countdown, RATES, WIND_LIMIT, type Bottles, type Rate } from '../sim/countdown';
 import { failsCold, fly, type Flight, type Sample } from '../sim/flight';
+import { CHANNELS, type Trace } from '../sim/plant';
+import { GROUPS, strip } from './inquiry-station';
+import type { Go } from '../sim/countdown';
 import { ABORT, CONTRACT, PAD_REPAIR, SCRUB, dollars } from '../sim/money';
 import { mission } from '../sim/space/missions';
 import { PAD_BOOK } from '../sim/shop/library';
@@ -30,6 +33,10 @@ export class Launch {
   private frost = 0;
   /** The payload has farther to go than the first orbit. */
   onFollow: () => void = () => {};
+  /** It was lost, and nobody knows why yet. */
+  onInquiry: () => void = () => {};
+  /** What the plan says every reading should be doing, and which of them are on the screen. */
+  private plan: Trace | null = null; private flew: Go | null = null; private group = GROUPS[1];
 
   constructor(private readonly shop: Shop, private readonly site: Site, at: THREE.Vector3, yaw: number) {
     this.desk.position.copy(at); this.desk.rotation.y = yaw; shop.scene.add(this.desk);
@@ -56,16 +63,18 @@ export class Launch {
   go(): void {
     if (!this.site.standing || this.flight || !this.count) return;
     const go = this.count.launch(); if (typeof go === 'string') { this.shop.news(go, true); this.shop.sound.beep(180, 0.3); return; }
-    this.begin(fly(this.shop.program.state, 0.1, go), -5 - go.hold, go.hold);
+    this.begin(go, -5 - go.hold, go.hold);
   }
-  private begin(f: Flight, t: number, hold: number): void { this.flight = f; this.t = t; this.hold = hold; this.burst = 0; this.book = false; this.shop.sound.beep(700, 0.2); }
+  private begin(go: Go, t: number, hold: number): void {
+    const { state } = this.shop.program, f = fly(state, 0.1, go); this.flew = go; this.plan = fly(state, 0.1, { ...go, faults: [], prop: Math.max(go.prop, 1) }, [], f.trace.t).trace; this.flight = f; this.t = t; this.hold = hold; this.burst = 0; this.book = false; this.shop.sound.beep(700, 0.2);
+  }
   /** Loading, while nothing has been lit. */
   private tick(dt: number, here: boolean): void {
     if (!this.site.standing) { this.count = null; return; }
     const c = this.count ??= new Countdown(Math.floor(Math.random() * 1e6)), said = c.heard; if (!here) return;
     c.tick(dt); if (c.heard !== said) { this.shop.news(c.heard, true); this.shop.sound.beep(130, 0.35); }
-    if (c.lost) this.begin(fly(this.shop.program.state, 0.1, { faults: [c.lost], prop: 1, hold: 0 }), -0.05, 0);
-    else if (c.g.lox > 45 && failsCold(this.shop.program.state)) this.begin(fly(this.shop.program.state), -0.05, 0);
+    if (c.lost) this.begin({ faults: [c.lost], prop: 1, hold: 0 }, -0.05, 0);
+    else if (c.g.lox > 45 && failsCold(this.shop.program.state)) this.begin({ faults: [], prop: 1, hold: 0 }, -0.05, 0);
     // Cold tanks breathe.
     if (c.g.lox > 2 && c.set.ventLox && (this.frost += dt) > 0.35 && this.puffs.length < 40) { this.frost = 0; this.puffs.push({ p: new THREE.Vector3(PAD.x + 0.6 * this.site.k, (PAD.y + 5.6) * this.site.k, 0.3 * this.site.k), v: new THREE.Vector3(1.2 + Math.random(), -0.5 - Math.random() * 0.4, 0.8 * Math.random()), age: 1.5 }); }
   }
@@ -73,7 +82,8 @@ export class Launch {
   revert(told?: 'orbit' | 'missed'): void {
     const f = this.flight; this.flight = null; this.flash.visible = this.flame.visible = this.smoke.visible = false; this.puffs.length = 0; this.shop.sound.rocket(0);
     const how = told ?? (!f ? (this.count?.g.lox ?? 0) > 1 ? 'scrubbed' as const : 'not flown' as const : f.ok ? 'orbit' as const : f.aborted ? 'aborted' as const : 'lost' as const);
-    this.shop.program.revert(how); this.count = null; this.site.backInside(); this.shop.travel('hangar');
+    if (f && this.flew && (how === 'lost' || how === 'aborted')) this.shop.program.impound(this.flew, f);
+    this.shop.program.revert(how); this.count = null; this.site.backInside(); if (f && this.shop.program.state.inquiry?.state === 'open' && (how === 'lost' || how === 'aborted')) this.onInquiry(); else this.shop.travel('hangar');
   }
 
   private sample(): Sample {
@@ -117,7 +127,7 @@ export class Launch {
   private draw(): void {
     const { program } = this.shop, f = this.flight, km = (m: number) => (m / 1000).toFixed(m < 1e4 ? 1 : 0);
     const c = this.count;
-    this.panel.draw(f ? `${this.t.toFixed(this.t < 20 ? 1 : 0)}` : `${program.state.onPad}${this.site.standing}${this.book}${this.page}${c && JSON.stringify([c.set, c.heard, Math.round(c.g.t * 4)])}`, (s) => {
+    this.panel.draw(f ? `${this.t.toFixed(this.t < 20 ? 1 : 0)}${this.group}${this.t >= this.last()}` : `${program.state.onPad}${this.site.standing}${this.book}${this.page}${c && JSON.stringify([c.set, c.heard, Math.round(c.g.t * 4)])}`, (s) => {
       s.text('Mission control', 28, 44, 38, INK.text, 400, 'left', true);
       if (!f && c && this.site.standing) { this.switches(s, c); return; }
       if (!f) {
@@ -133,13 +143,18 @@ export class Launch {
       s.box(px, py, pw, ph, '#0b1218'); s.path([[px, Y(0)], [px + pw, Y(0)]], INK.good, 4); s.path([[px, Y(300e3)], [px + pw, Y(300e3)]], INK.line, 2); s.text('300 km', px + 12, Y(300e3) - 18, 20, INK.dim);
       const flown = f.samples.filter((q) => q.t <= this.t).map((q): [number, number] => [X(q.downrange), Y(q.h)]); if (flown.length > 1) s.path(flown, INK.on, 4); s.dot(X(now.downrange), Y(now.h), 8, INK.text);
       f.events.filter((e) => e.t <= this.t).slice(-7).forEach((e, i) => { s.text(`+${e.t.toFixed(0)}`, 670, 206 + i * 48, 22, INK.dim); s.text(e.text, 735, 206 + i * 48, 24, e.bad ? INK.bad : INK.text, 340); });
-      if (!done) return;
-      s.text(f.ok ? `In orbit: ${km(f.perigee)} by ${km(f.apogee)} km` : f.cause!, 28, 602, 38, f.ok ? INK.good : INK.bad, 1040, 'left', true);
-      if (!f.ok) s.text(`Why: ${f.why}.`, 28, 644, 26, INK.dim, 1040);
+      if (!done) { this.live(s, f); return; }
+      s.text(f.ok ? `In orbit: ${km(f.perigee)} by ${km(f.apogee)} km` : f.seen!, 28, 602, 38, f.ok ? INK.good : INK.bad, 1040, 'left', true);
+      if (!f.ok) s.text('Nobody knows why yet. The recordings are safe, and the boats are picking up the pieces.', 28, 644, 26, INK.dim, 1040);
       const deal = program.state.deal; if (f.ok && deal) { s.text(`Stage 2 is empty. ${mission(deal.id).name} is on its own now, in the parking orbit.`, 28, 688, 26, INK.text, 1040); s.button('Follow it out', 28, 740, 400, 80, () => this.onFollow(), true); return; }
       s.text(f.ok ? `The customer pays ${dollars(CONTRACT)} and the next rocket.` : f.aborted ? `The rocket is fine. Going round again costs ${dollars(ABORT)}.` : `Gone. Your share is ${dollars(program.cost)}, and ${dollars(PAD_REPAIR)} to put the pad right.`, 28, 688, 26, f.ok ? INK.good : INK.text, 1040);
-      s.button(f.aborted ? 'Back to the hangar' : f.ok ? 'Build the next one' : 'Back to the hangar', 28, 740, 330, 80, () => this.revert(), !f.ok);
+      s.button(f.ok ? 'Build the next one' : 'Find out why', 28, 740, 330, 80, () => this.revert(), !f.ok);
     });
+  }
+  /** What the engineers at the desks see: every reading against its plan, as it comes in. */
+  private live(s: Panel, f: Flight): void {
+    GROUPS.forEach((g, i) => s.button(g, 28 + i * 176, 576, 168, 42, () => { this.group = g; }, this.group === g)); if (!this.plan) return; const t0 = Math.max(f.trace.t[0], this.t - 40), list = CHANNELS.filter((c) => c.system === this.group).slice(0, 8), cols = Math.min(4, list.length), w = Math.floor((1044 - (cols - 1) * 8) / cols), h = list.length > 4 ? 108 : 224;
+    list.forEach((c, i) => strip(s, c.id, f.trace, this.plan!, 28 + (i % cols) * (w + 8), 626 + Math.floor(i / cols) * 114, w, h, t0, t0 + 44, { upTo: this.t, small: true }));
   }
   private manual(s: Panel, y: number): void {
     const p = PAD_BOOK[this.page], dark = '#1d2a33'; s.box(20, y, 1060, 610, '#f3efe4'); s.text(p.title, 52, y + 48, 38, dark, 990, 'left', true); s.text(p.source, 52, y + 92, 23, /NASA/.test(p.source) ? '#0b4f8a' : '#a14a12', 990);

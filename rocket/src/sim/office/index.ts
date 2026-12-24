@@ -29,6 +29,7 @@ export const settle = (o: Office): Office => ({ ...o, ledger: {}, ready: {} });
 /** Why this may not go ahead yet. `crew` skips your own sign-on: they have theirs. */
 export function gate(s: ProgramState, what: PartId | 'flight', crew = false): string | null {
   const o = s.office; if (o.mode === 'open') return null;
+  if (what === 'flight' && s.inquiry?.state === 'open') return 'The last failure is still open. The board wants to know what happened before anything else flies.';
   if (what === 'flight') { const left = NEEDS.filter((n) => !o.ready[n.id]).length; if (left) return `The readiness review is open. ${left} ${left === 1 ? 'requirement is' : 'requirements are'} not signed.`; const t = owed(s, true); return t ? `Not finished in the engineering office: ${TOPICS.find(([k]) => k === t)![1].toLowerCase()}.` : null; }
   if (o.walk < WALK.length) return 'Walk the building first, so you know where this fits.';
   if (!o.sized) return 'The design book is not approved. Nobody knows yet what this has to be.';
@@ -56,13 +57,14 @@ export const board = {
 /** The right answer first in the data, shuffled on the screen, and differently each time you come back. */
 export const shuffled = (q: Quiz, salt: number): { text: string; right: boolean }[] => q.a.map((text, i) => ({ text, right: i === 0, at: Math.sin((i + 1) * 97.3 + q.q.length * 13.7 + salt * 31.9) })).sort((a, b) => a.at - b.at).map(({ text, right }) => ({ text, right }));
 
-export type Go = { place: 'office'; page: 'home' | 'walk' | 'sums' | 'proof' | 'plan' | 'ready' } | { place: 'part'; id: PartId } | { place: 'stand'; test: string } | { place: 'eng'; topic: Topic } | { place: 'hangar' } | { place: 'pad' } | { place: 'board'; id: PartId } | { place: 'sign'; id: PartId };
+export type Go = { place: 'office'; page: 'home' | 'walk' | 'sums' | 'proof' | 'plan' | 'ready' } | { place: 'part'; id: PartId } | { place: 'stand'; test: string } | { place: 'eng'; topic: Topic } | { place: 'hangar' } | { place: 'pad' } | { place: 'inquiry' } | { place: 'board'; id: PartId } | { place: 'sign'; id: PartId };
 const PAPER: Record<Topic, string> = { part: 'Draw the bracket that holds the oxygen line, and prove it on paper.', joints: 'Read both sides of every joint before anyone cuts metal.', code: 'Test the flight code until nothing breaks it, then load it.', range: 'Find a safe path out to sea, and get the licence.' };
 /** What a new person should do next, and why it is next. */
 export function next(s: ProgramState): { text: string; go: Go } {
   const o = s.office, st = (id: PartId) => s.parts[id].status, name = (id: PartId) => part(id).name.toLowerCase();
   if (s.onPad) return { text: 'The rocket is on the pad. Load it, count it down, launch it.', go: { place: 'pad' } };
   if (o.mode === 'new') return { text: 'Read the customer’s letter in the program office.', go: { place: 'office', page: 'home' } };
+  if (s.inquiry?.state === 'open') return { text: 'Find out what broke. The recordings and the pieces are in the investigation room.', go: { place: 'inquiry' } };
   if (o.mode === 'train') {
     if (o.walk < WALK.length) return { text: `Walk the building. Next stop: ${WALK[o.walk].title.toLowerCase()}.`, go: { place: 'office', page: 'walk' } };
     if (!o.sized) return { text: 'Work the design book: can this rocket do the job at all?', go: { place: 'office', page: 'sums' } };

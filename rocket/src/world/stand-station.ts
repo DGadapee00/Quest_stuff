@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Control } from '../sim/rigs';
 import { dollars } from '../sim/money';
-import { ARTICLES, GAUGES, LINES, TestDay, VALVES, article, fitted, flaws, reduction, review, signTest, truth, waits, type Medium, type TestId, type Valve } from '../sim/stand';
+import { ARTICLES, GAUGES, LINES, TestDay, VALVES, article, fitted, flaws, reduction, review, signTest, truth, waits, type Medium, type TestId, type Valve, type Article, type Campaign, TEARDOWN, blame, guesses, known } from '../sim/stand';
+import { modeById } from '../sim/modes';
 import { part } from '../sim/catalog';
 import type { Verdict } from '../sim/office/sizing';
 import { INK, Panel } from '../vr/panel';
@@ -15,6 +16,7 @@ type Page = 'list' | 'loads' | 'pid' | 'lines' | 'run' | 'data';
 const TABS: [Page, string][] = [['list', 'Test list'], ['loads', 'Loads'], ['pid', 'P&ID'], ['lines', 'Red lines and clock'], ['run', 'Run'], ['data', 'Data']];
 const W = 1600, H = 1060, TINT: Record<Medium, string> = { lox: '#6fc3ff', fuel: '#ff9b5c', gas: '#b9c6cf', water: '#4f8fd8', spark: '#ffe27a' }, HUE = ['#6fc3ff', '#ff9b5c', '#63d297', '#ffe27a', '#d79bff', '#ff7d9c', '#b9c6cf', '#54d6d0', '#f2f6f9'];
 
+type Last = NonNullable<Campaign['last'][TestId]>;
 /** The control room of the test site: what to test, whether the stand will hold it, the live drawing, the run, and what it means. */
 export class StandStation {
   /** Built on the first visit, so the game starts sooner. */ private made: Yard | null = null; private lean = false; readonly panel = new Panel(W, H, 1.75); private readonly tag = new Panel(700, 420, 0.7); private readonly wheels: Controls; private readonly hand: Control[] = [];
@@ -24,7 +26,8 @@ export class StandStation {
     this.wheels = new Controls(shop); this.sheet.onWrite = () => { this.says = ''; this.bad = false; }; shop.hands.touchable.add(this.panel.mesh); shop.hands.touchable.add(this.tag.mesh);
     this.wheels.root.position.copy(VALVES_AT).add(new THREE.Vector3(0, 0.98, -0.75)); this.tag.mesh.position.copy(VALVES_AT).add(new THREE.Vector3(0.95, 1.45, -1.05)); this.tag.mesh.rotation.y = -0.55;
   }
-  get yard(): Yard { if (!this.made) { this.made = new Yard(this.renderer, this.shop.camera); this.made.scene.add(this.panel.mesh, this.tag.mesh, this.wheels.root); if (this.lean) this.made.lean(); } return this.made; }
+  /** Told once, when the test site is first built. */ onYard: (scene: THREE.Scene) => void = () => {};
+  get yard(): Yard { if (!this.made) { this.made = new Yard(this.renderer, this.shop.camera); this.made.scene.add(this.panel.mesh, this.tag.mesh, this.wheels.root); if (this.lean) this.made.lean(); this.onYard(this.made.scene); } return this.made; }
   /** Draw it cheaply. */
   plain(): THREE.Scene[] { this.lean = true; this.made?.lean(); return this.made ? [this.made.scene] : []; }
   get spot(): { x: number; z: number } { return this.outside ? VALVES_AT : { x: 0, z: 0 }; }
@@ -49,7 +52,7 @@ export class StandStation {
     // While it runs, the screen moves aside so the window is clear.
     const m = this.panel.mesh; const right = day && !['engine', 'stage'].includes(day.a.id) ? 1 : -1; m.position.set(live ? 0.62 * right : 0, live ? 1.66 : 1.5, live ? -1.2 : -1.35); m.rotation.set(0, live ? -0.42 * right : 0, 0); m.scale.setScalar(live ? 0.52 : 1);
     if (this.outside) { this.tagDraw(); return; } const s = program.state.stand;
-    this.panel.draw(JSON.stringify([this.page, this.id, this.sheet.state, this.marks, this.pick, this.says, this.sure, this.fast, s.sums[this.id], s.cleared, s.signed, s.last[this.id]?.sums, day && [day.valves, day.open, day.set, day.red, day.out && 1, day.log.length, day.running, Math.floor((day.T ?? day.t) * 5), this.page === 'pid' && Object.values(day.now).map((v) => v.toPrecision(3))]]), (p) => {
+    this.panel.draw(JSON.stringify([this.page, this.id, this.sheet.state, this.marks, this.pick, this.says, this.sure, this.fast, s.sums[this.id], s.cleared, s.signed, s.last[this.id]?.sums, s.last[this.id]?.no, s.last[this.id]?.known, day && [day.valves, day.open, day.set, day.red, day.out && 1, day.log.length, day.running, Math.floor((day.T ?? day.t) * 5), this.page === 'pid' && Object.values(day.now).map((v) => v.toPrecision(3))]]), (p) => {
       TABS.forEach(([k, name], i) => p.button(name, 20 + i * 262, 16, 254, 54, day?.running && k !== 'run' && k !== 'pid' ? null : () => this.go(k), this.page === k)); p.text(`${article(this.id).name}. ${day ? day.running ? 'Running' : day.out ? 'Run is over' : day.open ? 'Crew at the stand' : 'Area clear' : 'Nothing is on the stand'}`, 24, 98, 25, INK.dim, 1500); ({ list: this.list, loads: this.loads, pid: this.pid, lines: this.lines, run: this.run, data: this.data })[this.page].call(this, p);
     });
   }
@@ -59,7 +62,7 @@ export class StandStation {
   private list(s: Panel): void {
     const { state } = this.shop.program, c = state.stand; ARTICLES.forEach((a, i) => { const y = 128 + i * 96, no = waits(state, a), done = c.signed[a.id]; s.zone(a.name, 20, y, 620, 88, () => { if (!this.day?.running) { this.id = a.id; if (this.day && this.day.a.id !== a.id) this.day = null; this.says = ''; } }); s.box(20, y, 620, 88, a.id === this.id ? '#35556f' : INK.card); s.dot(50, y + 44, 13, done ? done.ok ? INK.good : INK.bad : INK.line); s.text(a.name, 80, y + 30, 27, INK.text, 540, 'left', true); s.text(done ? done.says : no ?? (c.cleared[a.id] ? 'Ready for the stand' : 'The load sums come first'), 80, y + 63, 21, INK.dim, 545); });
     const a = article(this.id), x = 664; s.box(x, 128, 916, 760, INK.card); s.text(a.name, x + 26, 168, 38, INK.text, 860, 'left', true); let y = s.wrap(a.what, x + 26, 222, 28, 860) + 24; s.text('What it has to show', x + 26, y, 26, INK.dim); y += 40; for (const m of a.must) { s.dot(x + 38, y, 5, INK.on); y = s.wrap(m, x + 58, y, 27, 820) + 8; }
-    const last = c.last[a.id]; if (last) { y += 16; s.text('Last run', x + 26, y, 26, INK.dim); y = s.wrap(`${last.out.secs.toFixed(1)} s. ${last.out.wreck ? `${last.out.wreck.head}. ${last.out.wreck.why}` : last.out.cut ? `Cut by ${last.out.cut}.` : 'Ran to the end.'}`, x + 26, y + 38, 26, 860); } s.text(`Each run costs ${dollars(a.fee)}`, x + 26, 850, 25, INK.dim);
+    const last = c.last[a.id]; if (last) { y += 16; s.text('Last run', x + 26, y, 26, INK.dim); y = s.wrap(`${last.out.secs.toFixed(1)} s. ${last.out.wreck ? known(last) ? `${last.out.wreck.head}. ${last.out.wreck.why}` : 'It was lost. What broke has not been worked out.' : last.out.cut ? `Cut by ${last.out.cut}.` : 'Ran to the end.'}`, x + 26, y + 38, 26, 860); } s.text(`Each run costs ${dollars(a.fee)}`, x + 26, 850, 25, INK.dim);
     const on = this.day?.a.id === a.id && !this.day.out; s.button(on ? 'It is on the stand' : !c.cleared[a.id] ? 'Work out the loads' : 'Put it on the stand', 1180, 930, 400, 84, () => { if (on) this.go('pid'); else if (!c.cleared[a.id]) this.go('loads'); else this.mount(); }, true); this.foot(s, 'Test small things first. Every piece that fails out here alone is one that does not take an engine with it.');
   }
   private loads(s: Panel): void {
@@ -98,9 +101,21 @@ export class StandStation {
     d.a.channels.forEach((c, i) => { const y = 220 + i * 62; s.box(1060, y, 520, 56, INK.card); s.dot(1082, y + 28, 9, HUE[i]); s.text(c.name, 1104, y + 29, 24, INK.text, 280); s.text(`${(d.now[c.tag] ?? 0).toFixed(c.digits)} ${c.unit}`, 1566, y + 29, 27, c.breaks && d.now[c.tag] > d.red[c.tag] ? INK.bad : INK.text, 210, 'right', true); }); const l = d.log.at(-1); if (l) s.wrap(l.text, 24, 850, 32, 1000, l.bad ? INK.bad : INK.text);
     if (d.running) s.button('CUT', 1060, 830, 520, 190, () => d.stop(), true); else s.button(d.out ? 'Go to the data' : 'Start the sequence', 1060, 830, 520, 190, () => { if (d.out) { this.go('data'); return; } const no = d.start(); this.shop.news(no ?? 'The sequencer has it.', !!no); if (no) this.tell(no); }, true); if (this.says) s.wrap(this.says, 24, 960, 30, 1000, INK.bad);
   }
+  /** It broke. The tape, what it might have been, and nobody who will say. */
+  private pieces(s: Panel, a: Article, l: Last): void {
+    const { program } = this.shop, { out } = l, { state } = program, tape = out.tape ?? {}, list = a.channels, cols = list.length > 4 ? 2 : 1, rows = Math.ceil(list.length / cols), w = cols === 2 ? 480 : 968, h = Math.floor((600 - (rows - 1) * 8) / rows), t = truth(state);
+    list.forEach((c, i) => {
+      const x = 20 + (i % cols) * (w + 8), y = 130 + Math.floor(i / cols) * (h + 8), pts = tape[c.tag] ?? [], usual = c.real(t); s.box(x, y, w, h, '#0b1218'); s.text(`${c.tag}  ${c.name}`, x + 10, y + 18, 20, INK.dim, w * 0.62); if (pts.length < 2) return; s.text(`${pts[pts.length - 1][1].toFixed(c.digits)} ${c.unit}`, x + w - 10, y + 18, 21, INK.text, w * 0.34, 'right', true);
+      const before = pts.slice(0, -3).map((p) => p[1]), lo = Math.min(0, ...before), hi = Math.max(usual * 1.15, ...before) + 1e-6, t0 = pts[0][0], t1 = pts[pts.length - 1][0], put = ([u, v]: [number, number]): [number, number] => [x + 6 + ((u - t0) / Math.max(1e-6, t1 - t0)) * (w - 12), y + h - 6 - (Math.max(0, Math.min(1, (v - lo) / (hi - lo)))) * (h - 42)];
+      if (!/14$|103$/.test(c.tag)) s.path([put([t0, usual]), put([t1, usual])], '#7f98ab', 2); s.path(pts.map(put), INK.on, 3);
+    });
+    const x = 1010; s.box(x, 130, 570, 600, INK.card); s.text('What broke it?', x + 22, 164, 32, INK.text, 520, 'left', true); s.text('Gray is where each needle should have sat.', x + 22, 200, 21, INK.dim, 530);
+    guesses(a, out).forEach((m, i) => s.button(modeById(m).name, x + 16, 222 + i * 62, 538, 54, l.no?.includes(m) ? null : () => { const no = blame(state, this.id, m); this.tell(no); if (!no) this.shop.sound.beep(740, 0.12); }));
+    s.wrap(this.says || 'It is gone, and only the tape is left. Pick what fits every needle, not just the loudest one.', x + 22, 562, 24, 528, this.bad ? INK.on : INK.dim); s.button(`Have the pieces read, ${dollars(TEARDOWN)}`, x + 16, 666, 538, 52, () => program.teardown(this.id));
+  }
   private data(s: Panel): void {
     const { state } = this.shop.program, l = state.stand.last[this.id], a = article(this.id), done = state.stand.signed[this.id]; if (!l) { s.wrap('No run to look at yet.', 24, 180, 36, 1400); return; } const { out } = l, q = reduction(state, this.id);
-    if (q.length) this.sheet.draw(s, 130, q, l.sums, null, (p, _, x, y, w, h) => { this.chart(p, x, y, w, h); return true; }); else { s.box(20, 130, 1560, 600, INK.card); let y = s.wrap(out.wreck ? out.wreck.head : 'It never ran.', 50, 190, 44, 1500, INK.bad) + 16; if (out.wreck) { y = s.wrap(`${out.wreck.step}. ${out.wreck.why}`, 50, y, 32, 1500) + 20; s.wrap(`${a.parts.map((p) => part(p).name).join(', ')}: gone. A new one has to be made. Better here than at 40 km.`, 50, y, 30, 1500, INK.dim); } }
+    if (q.length) this.sheet.draw(s, 130, q, l.sums, null, (p, _, x, y, w, h) => { this.chart(p, x, y, w, h); return true; }); else if (out.wreck && !known(l)) this.pieces(s, a, l); else { s.box(20, 130, 1560, 600, INK.card); let y = s.wrap(out.wreck ? out.wreck.head : 'It never ran.', 50, 190, 44, 1500, INK.bad) + 16; if (out.wreck) { y = s.wrap(`${out.wreck.step}. ${out.wreck.why}`, 50, y, 32, 1500) + 20; s.wrap(`${a.parts.map((p) => part(p).name).join(', ')}: gone. A new one has to be made. Better here than at 40 km.`, 50, y, 30, 1500, INK.dim); } }
     let y = 756; y = s.wrap(`It ran ${out.secs.toFixed(1)} s${out.cut ? `, and was cut by ${out.cut}` : ''}. ${out.bill ? `Damage: ${dollars(out.bill)}. ` : ''}It had to show: ${a.must.join('. ')}.`, 24, y, 25, 1550, INK.text) + 6; if (out.found) y = s.wrap(`Taken apart afterward: ${out.found.head.toLowerCase()}. ${out.found.step}: ${out.found.why}`, 24, y, 25, 1550, INK.bad) + 6;
     if (done) s.wrap(done.says, 24, 956, 25, 760, done.ok ? INK.good : INK.bad); else this.foot(s, 'Your name goes on this. The readiness review will read it.');
     const sign = (ok: boolean) => { const no = signTest(state, this.id, ok); this.tell(no); if (!no) this.shop.news(`${a.name}: ${ok ? 'signed as meeting the requirement' : 'signed as not good enough'}.`); }; if (!done) { s.button('It meets the requirement', 800, 930, 380, 84, out.ran && !out.wreck ? () => sign(true) : null, true); s.button('It does not', 1200, 930, 380, 84, () => sign(false)); } else s.button('Back to the list', 1200, 930, 380, 84, () => { this.day = null; this.go('list'); }, true);

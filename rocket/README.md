@@ -6,7 +6,7 @@ Build an orbital rocket in a hangar, by hand and with a robot crew, then fly it 
 npm ci
 npm run dev      # http://localhost:5173
 npm test         # the rules, the machines and the flight
-npm run smoke    # plays the built game eight ways, one in an emulated Quest 3 (needs Playwright)
+npm run smoke    # plays the built game ten ways, one in an emulated Quest 3 (needs Playwright)
 npm run build
 ```
 
@@ -16,7 +16,14 @@ Open <https://dgadapee00.github.io/Quest_stuff/> in the Quest browser and press 
 
 To run your own copy: VR needs HTTPS or `localhost`. With the headset plugged in and developer mode on, run `npm run dev`, then `adb reverse tcp:5173 tcp:5173`, and open `http://localhost:5173` in the Quest browser. Or put `dist/` on any HTTPS host.
 
-Trigger or grip grabs, presses and turns. Left stick walks, right stick turns.
+## Getting about
+
+You go everywhere on foot. Walls, benches and machines are solid. A machine wakes when you step up to it. A line on the floor leads to your next job, or to wherever you last asked to go. The big door leads to the launch pad. The blue doors lead to the test stand and the flight room, and back.
+
+- **Screen:** W, A, S and D walk, Shift runs, drag to look. E steps off a cart. The arrow keys, R and F work the crane.
+- **Headset:** left stick walks, hold X to run, right stick turns, Y steps off a cart. Trigger or grip grabs, presses and turns. The edges of the view darken while you move, which helps with motion sickness.
+
+**Map** (or M) lists every place, for skipping a long walk. "Always jump" there turns walking off.
 
 The part on the workshop bench, and the loose pieces of the valve, pump and engine, can be picked up and turned any way, with one hand or two. With a mouse: drag, Shift-drag, and the wheel to bring it nearer.
 
@@ -45,8 +52,8 @@ A new game starts in the **program office**. Choose training, or open the whole 
    - Run it, then work out thrust, mixture, efficiency or stress from your own recording. Every gauge has a zero shift to take off.
    - Sign that it meets the requirement, or that it does not. The readiness review reads what you signed.
 4. **Assemble.** Move parts from their bays on carts, stands and the overhead crane, by the marked aisles. Steer them in. Bolt the flange up with the torque wrench and leak test it.
-5. **Roll out, load and launch.** Every valve and switch at the pad is yours. Chill, fill, bubble, pressurize, go to batteries, arm, and choose how long to hold down. The flight is worked out from the parts as built, and a failure names the size that caused it.
-6. **Revert to the hangar,** take the bad part out, and try again.
+5. **Roll out, load and launch.** Every valve and switch at the pad is yours. Chill, fill, bubble, pressurize, go to batteries, arm, and choose how long to hold down. The flight is worked out from the parts as built, and 35 instruments record it as it happens. If it is lost you are told only what a camera would see.
+6. **Find out why.** Nobody names the bad part. In the investigation room you mark the reading that moved first, send pieces to the lab, read how each part was made, and tell the review board what failed, in which part, and which job left it that way. They fly your story and send it back with the number that does not fit. Then they offer another cause, and you find the reading that rules it out. No launch until it is settled. Failures on the test stand work the same way. A hired expert will tell you, for $180k, after three tries. Then take the bad part out and try again.
 7. **Mind the money.** You start with $40M. A rocket is about $12M, and a test is a few thousand. Lose two or three rockets and the program closes.
 8. **Fly for customers.** In the flight room, sign for one of seven jobs, from a 150 kg satellite to landers in the class of Peregrine, Griffin and Blue Moon Mark 1. Choose the launch site, the size of the rocket, the propellant, the burns and how the lander is set up. Rehearse for $25k. Then fly it: the guidance you built decides how far off course the ship starts, you nudge it once on the way, and you watch the landing from the ground.
 
@@ -81,6 +88,8 @@ The mill's drill feeds, the tube bender's spring-back, and which way round the v
 
 The test stand uses textbook formulas for loads, choked flow, pump head and thrust, with the usual instrument letters. The stand itself, where hardware lets go, how fast trouble grows, its boil-off and chill times and the price of each run are our estimates.
 
+One model runs the whole flight, so a fault in one place shows up in others: a seal leak warms its drain long before the pump goes, and a low pump speed drops the chamber pressure, the thrust and the climb. There are 52 ways to fail. Each leaves its own trace, and the tests check that every one can be told from its nearest look-alike. The relations are simple textbook ones. How far each reading moves, how quickly, what the lab finds and what it costs are our estimates.
+
 The building follows how real ones are laid out: parts move one way, clean work is walled off, and the rocket is joined lying down. Its size and machines are our own.
 
 Weld heat, spring-back, bellows travel, plating limits, start timing, how long each fault takes to show, and the gas properties behind the engine design are our estimates. So are all prices, the lab's numbers (round, handbook-style), and most of engine steering, wiring, guidance and composite work, which come from common practice and not from a NASA document. The cooling sums use textbook formulas (Bartz and Dittus-Boelter) and are good to maybe 15 percent. This is a game to learn from, not a work instruction.
@@ -97,13 +106,16 @@ The engineering office calculates for real:
 | Folder | What |
 |---|---|
 | `src/sim/` | The rules. No graphics, all tested. `catalog.ts` lists every part and is the place to add one. |
+| `src/sim/plant.ts`, `modes.ts` | The rocket's instruments, and the ways it can fail. |
+| `src/sim/inquiry.ts`, `clues.ts` | The investigation: what the lab can find, and how the board checks a story. |
+| `src/sim/walk.ts` | The floor map: what is solid, and the way round it. |
 | `src/sim/shop/` | Step-by-step work. One file per part lists its steps, settings and hidden faults. `library.ts` holds the reference pages. |
 | `src/sim/office/` | The design book, test plan, build plan, sign-ons and readiness review. |
 | `src/sim/eng/` | The engineering office: `fem.ts` is the stress solver, `bracket.ts` the part, `icd.ts` the interfaces, `code.ts` the flight code and the rocket it flies, `range.ts` the path and who is under it. |
 | `src/sim/stand/` | The test stand: `articles.ts` lists the tests and their sums, `pid.ts` is the drawing, `day.ts` runs one test. |
 | `src/sim/space/` | Missions, the path to the Moon and the landing. |
 | `src/vr/` | Hands, mouse and in-world screens. |
-| `src/world/` | The hangar, the stations, the pad. Each station draws one piece of `sim`. `surface.ts` adds the fine scratches and brush marks. |
+| `src/world/` | The hangar, the stations, the pad. Each station draws one piece of `sim`. `surface.ts` adds scratches, chipped paint, dirt and the wet floor. `lamps.ts` works out the building's light and shade once at the start. `post.ts` is the camera lens on flat screens. |
 
 ## Pictures
 
@@ -111,4 +123,4 @@ The Earth, cloud and Moon maps in `public/space/` are NASA imagery in the public
 
 ## Next
 
-- Try it on a real Quest: comfort, reach, text size, frame rate, hand tracking. None of that is checked yet. If it runs slowly, the game turns off shadows and fine surface detail by itself.
+- Try it on a real Quest: comfort, reach, text size, frame rate, hand tracking. None of that is checked yet. The night lighting has not been timed on a real headset or graphics card either. If the game runs slowly it gives things up by itself: first the mirror in the floor, then the lens effects, then shadows and fine wear. The lamps stay. In a headset there is no floor mirror and no lens effect.

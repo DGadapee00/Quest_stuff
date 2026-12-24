@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { EYE, indoors } from './occlude';
+import { EYE, indoors, pool } from './occlude';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { part, type Department } from '../sim/catalog';
 import type { Program } from '../sim/program';
@@ -20,6 +20,7 @@ export class Site {
   private readonly mover = new THREE.Group();
   private readonly crew: Crew[] = [];
   readonly facility = new Facility();
+  private readonly sky = new THREE.HemisphereLight(0x9fb6d0, 0x4a4238, 0.1);
   private readonly sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
   /** The launch mount, tower, masts and tanks. */
   private readonly stand = new THREE.Group();
@@ -29,20 +30,23 @@ export class Site {
 
   constructor(private readonly scene: THREE.Scene, private readonly program: Program, renderer: THREE.WebGLRenderer) {
     const maker = new THREE.PMREMGenerator(renderer); scene.environment = maker.fromScene(new RoomEnvironment(), 0.03).texture; scene.environmentIntensity = 0.5;
-    scene.add(new THREE.HemisphereLight(0xe4eef8, 0x8d867a, 0.42), this.sun, this.sun.target);
+    scene.add(this.sky, this.sun, this.sun.target);
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.03; this.sun.shadow.radius = 3;
     this.land(); scene.add(this.facility.root); this.pad();
     scene.add(this.rocket.root); this.transporter();
     program.state.robots.forEach((r, i) => this.crew.push(this.robot(r.name, [COLOR.orange, 0x3b8fd0, 0x4fb07a][i], i)));
     this.roll = program.state.onPad ? 1 : 0;
     this.update(0);
-    // What shiny things reflect is this building: its lamps, its windows and its floor.
-    this.grounds.visible = false; const hall = maker.fromScene(scene, 0.02, 0.1, 200, { size: 256, position: EYE }).texture; scene.environment.dispose(); scene.environment = hall; scene.environmentIntensity = 0.85; maker.dispose();
+  }
+  /** What shiny things reflect is this building: its lamps, its windows and its floor. */
+  reflect(renderer: THREE.WebGLRenderer): void {
+    const { scene } = this, maker = new THREE.PMREMGenerator(renderer); this.grounds.visible = false; this.facility.whole(); const hall = maker.fromScene(scene, 0.02, 0.1, 200, { size: 256, position: EYE }).texture; scene.environment?.dispose(); scene.environment = hall; scene.environmentIntensity = 0.9; maker.dispose();
   }
   /** Keep the sharp shadows where the player is looking. */
-  light(place: Place, x: number, z = 0): void {
-    indoors(place !== 'space' && place !== 'moon' && place !== 'stand');
-    this.grounds.visible = place === 'pad'; this.facility.look(x, z);
+  light(place: Place, x: number, z = 0, yard = place === 'pad'): void {
+    indoors(place !== 'space' && place !== 'moon' && place !== 'stand'); pool(place === 'pad' ? PAD.x - 4 : x, place === 'pad' ? 6 * this.k : z - 1.2, place === 'pad' ? 30 * this.k : 4.4);
+    const out = place === 'pad'; this.sun.intensity = out ? 3.4 : 0.95; this.sun.color.set(out ? 0xf2f4ff : 0xffe6c4); this.sky.intensity = out ? 0.7 : 0.08;
+    this.grounds.visible = yard; this.facility.look(x, z);
     const [center, reach] = place === 'pad' ? [new THREE.Vector3(PAD.x - 2, 6 * this.k, 8 * this.k), 34 * this.k] : [new THREE.Vector3(x, 1, z - 2.6), 7];
     this.sun.target.position.copy(center); this.sun.position.copy(center).add(place === 'pad' ? new THREE.Vector3(-34, 50, 40).multiplyScalar(this.k) : new THREE.Vector3(-5, 14, 8));
     const c = this.sun.shadow.camera; c.left = c.bottom = -reach; c.right = c.top = reach; c.near = 1; c.far = place === 'pad' ? 150 * this.k : 32; c.updateProjectionMatrix();
@@ -51,19 +55,19 @@ export class Site {
   private land(): void {
     const { scene } = this;
     const sky = canvasTexture(2048, 1024, (g) => {
-      const f = g.createLinearGradient(0, 0, 0, 560); f.addColorStop(0, '#2a6db5'); f.addColorStop(0.55, '#6faee0'); f.addColorStop(0.92, '#cfe4f0'); f.addColorStop(1, '#e9eee9'); g.fillStyle = f; g.fillRect(0, 0, 2048, 1024);
+      const f = g.createLinearGradient(0, 0, 0, 560); f.addColorStop(0, '#070c18'); f.addColorStop(0.45, '#14233c'); f.addColorStop(0.72, '#3a3f58'); f.addColorStop(0.88, '#8a5442'); f.addColorStop(0.97, '#d98a4a'); f.addColorStop(1, '#e8a862'); g.fillStyle = f; g.fillRect(0, 0, 2048, 1024);
       for (let c = 0; c < 34; c++) {
         // A cloud: a flat-bottomed heap of soft puffs, smaller toward the horizon.
         const y = 220 + Math.random() * 250, s = 0.35 + (490 - y) / 300, x = Math.random() * 2048;
         for (let i = 0; i < 26; i++) {
           const t = Math.random() * 2 - 1, r = (14 + 30 * (1 - Math.abs(t)) * Math.random()) * s, [px, py] = [x + t * 95 * s, y - Math.random() * 26 * (1 - Math.abs(t)) * s];
-          for (const wrap of [-2048, 0, 2048]) { const p = g.createRadialGradient(px + wrap, py - r * 0.2, 0, px + wrap, py, r); p.addColorStop(0, 'rgba(255,255,255,.34)'); p.addColorStop(0.6, 'rgba(250,251,253,.16)'); p.addColorStop(1, 'rgba(235,241,247,0)'); g.fillStyle = p; g.fillRect(px + wrap - r, py - r, 2 * r, 2 * r); }
+          for (const wrap of [-2048, 0, 2048]) { const p = g.createRadialGradient(px + wrap, py - r * 0.2, 0, px + wrap, py, r); const low = Math.max(0, Math.min(1, (py - 250) / 220)), tint = `${Math.round(38 + 150 * low)},${Math.round(44 + 60 * low)},${Math.round(62 + 12 * low)}`; p.addColorStop(0, `rgba(${tint},.3)`); p.addColorStop(0.6, `rgba(${tint},.14)`); p.addColorStop(1, `rgba(${tint},0)`); g.fillStyle = p; g.fillRect(px + wrap - r, py - r, 2 * r, 2 * r); }
         }
       }
     });
-    sky.mapping = THREE.EquirectangularReflectionMapping; scene.background = sky; scene.fog = new THREE.Fog(0xcfe0e8, 180, 1300);
+    sky.mapping = THREE.EquirectangularReflectionMapping; scene.background = sky; scene.fog = new THREE.Fog(0x4a3a3c, 120, 1100);
     const grass = canvasTexture(1024, 1024, (g) => { g.fillStyle = '#6f8f4c'; g.fillRect(0, 0, 1024, 1024); grain(g, 1024, ['#4f7236', '#8fa85f', '#5f8040', '#a5a868'], 170, 26000, 0.3); }, [150, 150]);
-    add(scene, new THREE.CircleGeometry(1500, 96).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: grass, roughness: 1 }), 0, -0.06, 0).castShadow = false;
+    add(scene, new THREE.CircleGeometry(1500, 96).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: grass, roughness: 1, color: 0x59604e }), 0, -0.06, 0).castShadow = false;
     // Rolling hills in the distance.
     const hill = new THREE.PlaneGeometry(1, 1, 180, 10), at = hill.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < at.count; i++) { const a = (at.getX(i) + 0.5) * Math.PI * 2, t = at.getY(i) + 0.5, d = 620 + t * 420, up = (1 + 0.5 * Math.sin(a * 5) + 0.35 * Math.sin(a * 11 + 2) + 0.2 * Math.sin(a * 23 + 1)) * 48 * Math.sin(t * Math.PI * 0.75); at.setXYZ(i, Math.cos(a) * d, up - 3, Math.sin(a) * d); }
@@ -125,24 +129,27 @@ export class Site {
 
   private robot(name: string, color: number, i: number): Crew {
     const root = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group(); root.position.copy(this.idle(i)); this.scene.add(root); root.add(body, head);
-    const shell = paint(color, 0.05, 0.3), white = paint(COLOR.white, 0.05, 0.28), dark = paint(COLOR.rubber, 0.1, 0.3);
-    // A round base on a rubber skirt, a slim waist and a pear-shaped body.
-    turned(body, [[0.0001, 0.02], [0.27, 0.02], [0.29, 0.06], [0.275, 0.1]], dark); turned(body, [[0.275, 0.09], [0.27, 0.15], [0.2, 0.23], [0.09, 0.28], [0.065, 0.34], [0.062, 0.52]], white); for (const y of [0.36, 0.41, 0.46, 0.51]) add(body, new THREE.TorusGeometry(0.066, 0.014, 14, 40).rotateX(Math.PI / 2), dark, 0, y, 0);
-    const torso = turned(body, [[0.0001, 0.52], [0.09, 0.525], [0.165, 0.58], [0.225, 0.74], [0.24, 0.92], [0.215, 1.06], [0.14, 1.14], [0.055, 1.165]], shell); torso.scale.z = 0.78;
-    const chest = add(body, new THREE.SphereGeometry(0.1, 40, 24), white, 0, 0.92, 0.135); chest.scale.set(1.15, 0.9, 0.62); add(body, new THREE.TorusGeometry(0.035, 0.007, 14, 40), new THREE.MeshBasicMaterial({ color: 0x8ff0ff }), 0, 0.92, 0.198);
-    add(body, new THREE.CylinderGeometry(0.045, 0.052, 0.09, 32), dark, 0, 1.19, 0);
-    for (const x of [-0.245, 0.245]) add(body, new THREE.SphereGeometry(0.068, 32, 20), white, x, 1.03, 0);
-    // The head: an egg on its side with a dark glass face.
-    head.position.y = 1.35; const skull = add(head, new THREE.SphereGeometry(0.17, 48, 32), white); skull.scale.set(1.12, 0.86, 0.95); const visor = add(head, new THREE.SphereGeometry(0.15, 48, 32), paint(0x0a0f14, 0.3, 0.08), 0, 0, 0.042); visor.scale.set(1.06, 0.68, 0.86);
-    for (const x of [-0.055, 0.055]) { const eye = add(head, new THREE.SphereGeometry(0.02, 24, 16), new THREE.MeshBasicMaterial({ color: 0x8ff0ff }), x, 0.005, 0.158); eye.scale.set(0.85, 1.35, 0.4); }
-    for (const x of [-0.19, 0.19]) add(head, new THREE.CylinderGeometry(0.045, 0.045, 0.03, 36).rotateZ(Math.PI / 2), shell, x, 0, 0); add(head, new THREE.CylinderGeometry(0.004, 0.004, 0.09, 12), darkMetal(), 0.12, 0.17, 0); add(head, new THREE.SphereGeometry(0.013, 20, 14), shell, 0.12, 0.22, 0);
+    const shell = paint(color, 0.1, 0.42), dark = paint(0x1b1f23, 0.35, 0.5), steel = paint(0x7d858b, 0.92, 0.32), rubber = paint(COLOR.rubber, 0, 0.8), eye = new THREE.MeshBasicMaterial({ color: 0x9fe8ff }); eye.color.multiplyScalar(4); const lampy = new THREE.MeshBasicMaterial({ color }); lampy.color.multiplyScalar(3);
+    // Two rubber tracks on a low steel chassis.
+    for (const x of [-0.24, 0.24]) { const loop = new THREE.Shape(); loop.absarc(-0.19, 0.115, 0.115, Math.PI / 2, Math.PI * 1.5); loop.absarc(0.19, 0.115, 0.115, -Math.PI / 2, Math.PI / 2); loop.closePath(); add(body, new THREE.ExtrudeGeometry(loop, { depth: 0.11, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2, curveSegments: 14 }).translate(0, 0, -0.055).rotateY(Math.PI / 2), rubber, x); for (let k = 0; k < 9; k++) for (const y of [0.0, 0.232]) box(body, 0.126, 0.014, 0.018, x, y + 0.006, -0.2 + k * 0.05, rubber, 0.003); for (const z of [-0.19, -0.06, 0.06, 0.19]) { add(body, new THREE.CylinderGeometry(0.062, 0.062, 0.135, 28).rotateZ(Math.PI / 2), steel, x, 0.112, z); add(body, new THREE.CylinderGeometry(0.02, 0.02, 0.15, 12).rotateZ(Math.PI / 2), dark, x, 0.112, z); } box(body, 0.15, 0.02, 0.46, x, 0.262, 0, shell, 0.008); }
+    box(body, 0.36, 0.13, 0.42, 0, 0.17, 0, dark, 0.02); box(body, 0.3, 0.1, 0.34, 0, 0.28, 0, shell, 0.02); for (const x of [-0.09, 0.09]) box(body, 0.07, 0.03, 0.01, x, 0.19, 0.213, eye, 0.004);
+    // The mast: a turntable, a square column, two rams and the hoses that feed them.
+    add(body, new THREE.CylinderGeometry(0.12, 0.13, 0.05, 40), steel, 0, 0.35, 0); box(body, 0.13, 0.42, 0.12, 0, 0.56, -0.02, dark, 0.014); for (const x of [-0.105, 0.105]) { add(body, new THREE.CylinderGeometry(0.024, 0.024, 0.24, 20), shell, x, 0.47, 0.03); add(body, new THREE.CylinderGeometry(0.013, 0.013, 0.24, 16), steel, x, 0.68, 0.03); for (const y of [0.37, 0.79]) add(body, new THREE.CylinderGeometry(0.022, 0.022, 0.05, 16).rotateZ(Math.PI / 2), dark, x, y, 0.03); pipe(body, [[x * 0.7, 0.36, -0.09], [x * 1.5, 0.52, -0.14], [x * 0.9, 0.74, -0.12]], 0.009, rubber); }
+    // The trunk: a cast frame, bolted armor, a vent, a work light and a battery on its back.
+    box(body, 0.36, 0.34, 0.2, 0, 0.95, -0.01, dark, 0.03); const plate = (w: number, h: number, x: number, y: number, z: number, lean = 0) => { const q = box(body, w, h, 0.024, x, y, z, shell, 0.008); q.rotation.x = lean; for (const a of [-1, 1]) for (const b of [-1, 1]) add(body, new THREE.CylinderGeometry(0.0065, 0.0065, 0.008, 6).rotateX(Math.PI / 2), steel, x + a * (w / 2 - 0.018), y + b * (h / 2 - 0.018), z + 0.014 - b * lean * (h / 2)); };
+    plate(0.17, 0.17, -0.093, 1.02, 0.106, -0.12); plate(0.17, 0.17, 0.093, 1.02, 0.106, -0.12); plate(0.2, 0.1, 0, 0.86, 0.104); for (let k = 0; k < 5; k++) box(body, 0.13, 0.007, 0.012, 0, 0.83 + k * 0.014, 0.117, dark, 0.002); box(body, 0.1, 0.018, 0.012, -0.093, 0.955, 0.12, lampy, 0.004); box(body, 0.3, 0.27, 0.11, 0, 0.95, -0.16, paint(0x2c3136, 0.2, 0.5), 0.02); box(body, 0.2, 0.03, 0.02, 0, 1.03, -0.22, lampy, 0.005); for (const x of [-0.12, 0.12]) pipe(body, [[x, 0.84, -0.16], [x * 1.5, 0.74, -0.12], [x * 0.6, 0.68, -0.06]], 0.011, rubber);
+    for (const x of [-1, 1]) { add(body, new THREE.CylinderGeometry(0.068, 0.068, 0.1, 36).rotateZ(Math.PI / 2), steel, x * 0.215, 1.03, 0); add(body, new THREE.CylinderGeometry(0.05, 0.05, 0.13, 6).rotateZ(Math.PI / 2), dark, x * 0.215, 1.03, 0); const cap = box(body, 0.13, 0.045, 0.19, x * 0.24, 1.125, 0, shell, 0.018); cap.rotation.z = -x * 0.28; }
+    // The head: a camera cluster on a neck, two lenses of different size, a light bar and a roll hoop.
+    add(body, new THREE.CylinderGeometry(0.035, 0.045, 0.12, 24), steel, 0, 1.17, 0); head.position.y = 1.3; box(head, 0.23, 0.13, 0.17, 0, 0, 0, dark, 0.022); box(head, 0.24, 0.04, 0.18, 0, 0.07, -0.004, shell, 0.014); for (const x of [-1, 1]) box(head, 0.025, 0.11, 0.13, x * 0.122, 0, -0.01, shell, 0.008);
+    for (const [x, q] of [[-0.05, 0.042], [0.056, 0.028]] as const) { add(head, new THREE.CylinderGeometry(q, q * 1.08, 0.05, 36).rotateX(Math.PI / 2), steel, x, -0.004, 0.1); add(head, new THREE.CylinderGeometry(q * 0.8, q * 0.8, 0.004, 36).rotateX(Math.PI / 2), paint(0x05080c, 0.2, 0.04), x, -0.004, 0.126); add(head, new THREE.TorusGeometry(q * 0.6, 0.0022, 8, 36), eye, x, -0.004, 0.129); } box(head, 0.17, 0.012, 0.014, 0, 0.052, 0.09, eye, 0.003);
+    pipe(head, [[-0.11, 0.08, -0.05], [-0.1, 0.15, -0.05], [0.1, 0.15, -0.05], [0.11, 0.08, -0.05]], 0.008, steel); add(head, new THREE.CylinderGeometry(0.003, 0.003, 0.2, 8), dark, 0.09, 0.2, -0.06);
     const arms = [-1, 1].map((side) => {
-      const a = new THREE.Group(); a.position.set(side * 0.275, 1.03, 0);
-      add(a, new THREE.CapsuleGeometry(0.036, 0.17, 10, 28).rotateX(Math.PI / 2), shell, 0, 0, 0.12); add(a, new THREE.SphereGeometry(0.044, 28, 18), dark, 0, 0, 0.245); add(a, new THREE.CapsuleGeometry(0.031, 0.15, 10, 28).rotateX(Math.PI / 2), white, 0, 0, 0.345); add(a, new THREE.CylinderGeometry(0.036, 0.036, 0.03, 32).rotateX(Math.PI / 2), dark, 0, 0, 0.445);
-      for (let k = 0; k < 3; k++) { const f = (k * 2 * Math.PI) / 3; const finger = add(a, new THREE.CapsuleGeometry(0.009, 0.045, 8, 16).rotateX(Math.PI / 2), darkMetal(), Math.cos(f) * 0.025, Math.sin(f) * 0.025, 0.485); finger.rotation.set(-Math.sin(f) * 0.2, Math.cos(f) * 0.2, 0); }
+      const a = new THREE.Group(); a.position.set(side * 0.3, 1.03, 0);
+      add(a, new THREE.CylinderGeometry(0.05, 0.05, 0.09, 32).rotateZ(Math.PI / 2), steel); box(a, 0.055, 0.075, 0.24, 0, 0, 0.13, shell, 0.014); add(a, new THREE.CylinderGeometry(0.014, 0.014, 0.17, 14).rotateX(Math.PI / 2), steel, 0, -0.052, 0.14); add(a, new THREE.CylinderGeometry(0.02, 0.02, 0.09, 16).rotateX(Math.PI / 2), dark, 0, -0.052, 0.09); add(a, new THREE.CylinderGeometry(0.046, 0.046, 0.085, 30).rotateZ(Math.PI / 2), steel, 0, 0, 0.26); add(a, new THREE.CylinderGeometry(0.022, 0.022, 0.1, 6).rotateZ(Math.PI / 2), dark, 0, 0, 0.26); box(a, 0.045, 0.055, 0.16, 0, 0, 0.35, dark, 0.012); box(a, 0.05, 0.02, 0.12, 0, 0.032, 0.35, shell, 0.006);
+      add(a, new THREE.CylinderGeometry(0.03, 0.034, 0.05, 28).rotateX(Math.PI / 2), steel, 0, 0, 0.45); pipe(a, [[side * 0.03, 0.02, 0.08], [side * 0.075, 0.05, 0.24], [side * 0.03, 0.02, 0.42]], 0.007, rubber); for (const s of [-1, 1]) { const f = box(a, 0.012, 0.03, 0.07, s * 0.026, 0, 0.5, dark, 0.004); f.rotation.y = s * 0.22; const tip = box(a, 0.01, 0.026, 0.045, s * 0.027, 0, 0.55, steel, 0.003); tip.rotation.y = -s * 0.3; }
       bake(a); root.add(a); return a;
     });
-    sign(root, name, 0.42, 0, 1.72, 0); bake(body); bake(head);
+    sign(root, name, 0.3, 0, 1.62, 0); bake(body); bake(head);
     return { root, arms, head, way: [], to: '' };
   }
 
