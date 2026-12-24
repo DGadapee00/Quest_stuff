@@ -68,6 +68,10 @@ export class Panel {
     this.c.strokeStyle = color; this.c.lineWidth = width; this.c.beginPath();
     points.forEach(([x, y], i) => i ? this.c.lineTo(x, y) : this.c.moveTo(x, y)); this.c.stroke();
   }
+  /** Many small filled shapes at once, as for a stress picture. Each is a list of corners and a color. */
+  shapes(list: { at: [number, number][]; fill: string }[]): void { this.c.lineWidth = 0.7; for (const { at, fill } of list) { this.c.fillStyle = this.c.strokeStyle = fill; this.c.beginPath(); at.forEach(([x, y], i) => i ? this.c.lineTo(x, y) : this.c.moveTo(x, y)); this.c.closePath(); this.c.fill(); this.c.stroke(); } }
+  /** A line of code. */
+  code(s: string, x: number, y: number, size: number, color: string, fit: number): void { this.c.font = `600 ${size}px ui-monospace, Menlo, Consolas, monospace`; this.c.textAlign = 'left'; this.c.textBaseline = 'middle'; this.c.fillStyle = color; this.c.fillText(s, x, y, fit); }
   dot(x: number, y: number, r: number, color: string): void { this.c.fillStyle = color; this.c.beginPath(); this.c.arc(x, y, r, 0, Math.PI * 2); this.c.fill(); }
   /** Press at a texture coordinate. Returns false on empty space. */
   press(uv: THREE.Vector2): boolean {

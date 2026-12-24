@@ -7,6 +7,7 @@ import { Program, freshState } from '../src/sim/program';
 import { RECIPES } from '../src/sim/shop';
 import { fly, stages } from '../src/sim/flight';
 import { ARTICLES, TestDay, article, flaws, reduction, signTest, trulyMet, truth, type TestId } from '../src/sim/stand';
+import { engineer } from './eng-hand';
 import { burn, lineUp } from './stand-hand';
 import { GOLDEN, make } from './golden';
 import { perfect } from './helpers';
@@ -48,6 +49,7 @@ test('someone who only follows the next line gets to the pad', () => {
     if (go.place === 'sign') p.state.office.signed[go.id] = true;
     else if (go.place === 'board') { if (p.get(go.id).status === 'inspect') { if (p.badFeatures(go.id).length) p.reject(go.id); else p.accept(go.id); } else p.order('ada', go.id); }
     else if (go.place === 'part') { if (go.id in RECIPES) assert.equal(make(p, go.id as keyof typeof RECIPES), null, go.id); else p.submit(go.id, go.id === 'loxFlange' ? { od: 4, hub: 1.75, thickness: 0.5, groove: 0.1, finish: 32, holes: 0.004 } : { joints: 8 }); }
+    else if (go.place === 'eng') { assert.ok(!p.rollOut()); engineer(p.state, [go.topic]); }
     else if (go.place === 'hangar') { const id = p.nextInstall(); if (id) { if (p.away(id)) p.arrive(id); assert.ok(p.install(id)); if (id === 'loxFlange') p.state.bolts.fill(100); } else if (/Roll out/.test(text)) break; }
     else if (go.place === 'stand') { const id = go.test as TestId, d = new TestDay(id, truth(p.state), flaws(p.state, article(id)), p.state.seed); lineUp(d); burn(d); assert.ok(!d.out!.wreck && !d.out!.found, `${id}: ${JSON.stringify(d.out!.wreck ?? d.out!.found)}`); p.tested(id, d.out!, article(id).fee, article(id).parts); for (const q of reduction(p.state, id)) p.state.stand.last[id]!.sums[q.id] = +q.answer.toFixed(q.digits); assert.equal(signTest(p.state, id, true), null); assert.ok(trulyMet(p.state, id), `${id} ${JSON.stringify(d.out!.data)}`); }
     else if (go.place === 'office') { assert.ok(!p.rollOut()); for (const n of NEEDS) { assert.ok(board.shown(p.state, n.id), `${n.id} has no evidence`); board.sign(p.state, n.id, 'proven'); } }

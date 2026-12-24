@@ -19,6 +19,7 @@ import { measure, settleAll } from './world/occlude';
 import { OfficeStation, type Page } from './world/office-station';
 import { next, type Go } from './sim/office';
 import { Specks } from './world/speck';
+import { EngStation } from './world/eng-station';
 import { StandStation } from './world/stand-station';
 import type { TestId } from './sim/stand';
 import { ProcessStation } from './world/process-station';
@@ -55,6 +56,7 @@ const STANDS: Record<Place, Stand> = {
   haul: { at: v(0, 0, 0), yaw: 0, look: -0.22, fov: 70, back: 0.15 },
   office: { at: v(0, 0, 0), yaw: 0, look: -0.05, fov: 58, back: 0.12 },
   stand: { at: v(0, 0, 0), yaw: 0, look: -0.03, fov: 60, back: 0.16 },
+  eng: { at: v(0, 0, 0), yaw: 0, look: -0.07, fov: 52, back: 0.12 },
   hangar: { at: v(0, 0, 5.4), yaw: 0, look: -0.05, fov: 72, back: 0.45 },
   pad: { at: v(74, 0, 34), yaw: Math.atan2(74 - 90, 34), look: 0.12, fov: 62 },
   space: { at: v(0, 0, 0.35), yaw: 0, look: -0.13, fov: 64, back: 0.42 },
@@ -69,7 +71,7 @@ hands.onLook = (dx, dy) => { camera.rotation.y += dx * 0.0032; camera.rotation.x
 const news = (text: string, bad = false) => { board.latest = { text, bad }; $('news').textContent = text; $('news').className = bad ? 'bad' : ''; };
 const shop: Shop = { scene, camera, program, hands, sound, news, travel, at: () => here };
 const site = new Site(scene, program, renderer), board = new CrewBoard(shop), hoist = new Hoist(shop);
-const lathe = new LatheStation(shop), mill = new MillStation(shop), bench = new BenchStation(shop), joint = new JointStation(shop), machines = new RigStation(shop), process = new ProcessStation(shop, machines), haul = new HaulStation(shop), office = new OfficeStation(shop);
+const lathe = new LatheStation(shop), mill = new MillStation(shop), bench = new BenchStation(shop), joint = new JointStation(shop), machines = new RigStation(shop), process = new ProcessStation(shop, machines), haul = new HaulStation(shop), office = new OfficeStation(shop), engineering = new EngStation(shop);
 const specks = new Specks(scene);
 const proving = new StandStation(shop, renderer);
 const launch = new Launch(shop, site, STANDS.pad.at, STANDS.pad.yaw);
@@ -77,7 +79,7 @@ const space = new Space(shop, scene.environment);
 program.onNews = news; measure([site.facility.root, ...machines.still]); settleAll(scene);
 /** Take the player to whatever comes next. */
 function go(to: Go): void {
-  if (to.place === 'stand') proving.open(to.test as TestId); else if (to.place === 'office') office.open(to.page); else if (to.place === 'sign') office.open('sign', to.id); else if (to.place === 'part') work(to.id); else if (to.place === 'board') { board.show(to.id); travel('hangar'); camera.rotation.y = 0.75; } else travel(to.place);
+  if (to.place === 'stand') proving.open(to.test as TestId); else if (to.place === 'eng') engineering.open(to.topic); else if (to.place === 'office') office.open(to.page); else if (to.place === 'sign') office.open('sign', to.id); else if (to.place === 'part') work(to.id); else if (to.place === 'board') { board.show(to.id); travel('hangar'); camera.rotation.y = 0.75; } else travel(to.place);
 }
 /** Start on a part, if you may. */
 function work(id: PartId): void {
@@ -98,7 +100,7 @@ function stand(place: Place, x = STANDS[place].at.x): void {
     // Put the player's head, not the middle of their room, on the spot.
     const head = camera.position.clone().setY(0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); rig.position.sub(head);
   } else { camera.position.set(0, 1.6, back); camera.rotation.set(look, 0, 0); camera.fov = fov; camera.updateProjectionMatrix(); }
-  const close = place === 'joint' || place === 'process', turn = place === 'office' ? 1.8 : place === 'rig' ? 1.35 : close ? 1.1 : 0.85, reach = place === 'office' ? v(-2.6, 1.5, 0.9) : place === 'rig' ? v(-1.75, 1.5, 0.35) : place === 'joint' ? v(-0.85, 1.45, -0.35) : close ? v(-1.4, 1.5, -0.2) : v(-1.05, 1.5, -0.8);
+  const close = place === 'joint' || place === 'process', turn = place === 'office' || place === 'eng' ? 1.8 : place === 'rig' ? 1.35 : close ? 1.1 : 0.85, reach = place === 'office' || place === 'eng' ? v(-2.6, 1.5, 0.9) : place === 'rig' ? v(-1.75, 1.5, 0.35) : place === 'joint' ? v(-0.85, 1.45, -0.35) : close ? v(-1.4, 1.5, -0.2) : v(-1.05, 1.5, -0.8);
   board.place(reach.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).add(v(x, 0, at.z)), yaw + turn);
 }
 function travel(place: Place): void {
@@ -109,6 +111,7 @@ function travel(place: Place): void {
   if (place === 'process') STANDS.process.at.set(process.spot[0], 0, process.spot[1] + 0.9);
   if (place === 'rig') STANDS.rig.at.set(machines.spot[0], 0, machines.spot[1]);
   if (place === 'office') { const s = office.spot; STANDS.office.at.set(s.x, 0, s.z); STANDS.office.yaw = s.yaw; STANDS.office.look = office.page === 'walk' ? 0 : -0.05; STANDS.office.fov = office.page === 'walk' ? 66 : 58; office.place(); }
+  if (place === 'eng') { const s = engineering.spot; STANDS.eng.at.set(s.x, 0, s.z); STANDS.eng.yaw = s.yaw; engineering.place(); }
   if (place === 'haul') { const s = haul.spot; STANDS.haul.at.set(s.x, 0, s.z); STANDS.haul.yaw = s.yaw; }
   if (place === 'stand') { const s = proving.spot; STANDS.stand.at.set(s.x, 0, s.z); STANDS.stand.fov = proving.outside ? 70 : 60; STANDS.stand.look = proving.outside ? -0.2 : -0.03; }
   if (place === 'moon') STANDS.moon.at.z = space.standAt;
@@ -121,6 +124,7 @@ function travel(place: Place): void {
     joint: 'Drag the flange onto the pipe. Then drag the wrench handle clockwise on each bolt.',
     process: 'Pick a step, set it up, do it. Drag the part to turn it, Shift-drag to move it, roll the wheel to bring it closer.',
     office: 'The paperwork that keeps rockets whole. Press the buttons. In the design book, type numbers on the keyboard.',
+    eng: 'The work that happens on paper. Press the buttons, type numbers on the keyboard, drag the part to turn it.',
     stand: 'Work out the loads, line up the valves, set the red lines, run it, then work out what it did. Type numbers on the keyboard.',
     rig: 'Read the card on the right. Drag a wheel round, push a lever up, press a switch. Watch the gauges on the left.',
     haul: 'W and S drive, A and D steer, R and F raise and lower. Lift it before you roll.',
@@ -132,7 +136,7 @@ function travel(place: Place): void {
 }
 board.onMake = (id) => work(id);
 board.onRollOut = () => { const no = program.held('flight'); if (no) { news(no, true); office.open('ready'); } else if (program.grounded) news(program.grounded, true); else if (program.rollOut()) { site.rollOut(); travel('pad'); news('Rolling out.'); } };
-board.onNewRocket = () => { if (sure !== 'new') { sure = 'new'; news('Press it again to scrap this rocket and start over. What the crew has learned, they keep.', true); setTimeout(() => { sure = ''; }, 4000); return; } sure = ''; program.restart(seed()); machines.forget(); haul.forget(); proving.forget(); lathe.lathe.reset(); mill.fresh(); bench.board.reset(); save(store, program.state); news('A clean hangar. What first?'); };
+board.onNewRocket = () => { if (sure !== 'new') { sure = 'new'; news('Press it again to scrap this rocket and start over. What the crew has learned, they keep.', true); setTimeout(() => { sure = ''; }, 4000); return; } sure = ''; program.restart(seed()); machines.forget(); haul.forget(); proving.forget(); engineering.forget(); lathe.lathe.reset(); mill.fresh(); bench.board.reset(); save(store, program.state); news('A clean hangar. What first?'); };
 let sure = '';
 
 // ---- orders, typed or spoken ----
@@ -161,7 +165,7 @@ if (Speech) {
 
 // ---- flat screen and headset controls ----
 document.querySelectorAll<HTMLButtonElement>('nav button').forEach((b) => b.addEventListener('click', () => { if (b.dataset.place) travel(b.dataset.place as Place); else camera.rotation.set(-0.05, camera.rotation.y > 0.4 ? 0 : here === 'joint' ? 1.1 : 0.92, 0); }));
-addEventListener('keydown', (e) => { if (here === 'office' && !(e.target instanceof HTMLInputElement) && !e.ctrlKey && !e.metaKey && office.key(e.key)) e.preventDefault(); if (here === 'stand' && !(e.target instanceof HTMLInputElement) && !e.ctrlKey && !e.metaKey && proving.key(e.key)) e.preventDefault(); });
+addEventListener('keydown', (e) => { if (here === 'office' && !(e.target instanceof HTMLInputElement) && !e.ctrlKey && !e.metaKey && office.key(e.key)) e.preventDefault(); if (here === 'eng' && !(e.target instanceof HTMLInputElement) && !e.ctrlKey && !e.metaKey && engineering.key(e.key)) e.preventDefault(); if (here === 'stand' && !(e.target instanceof HTMLInputElement) && !e.ctrlKey && !e.metaKey && proving.key(e.key)) e.preventDefault(); });
 addEventListener('keydown', (e) => { if (e.code === 'Space' && e.target === document.body) { bench.feeding = true; e.preventDefault(); } });
 addEventListener('keyup', (e) => { if (e.code === 'Space') bench.feeding = false; });
 const KEYS: Record<string, [string, number][]> = { KeyW: [['go', 1], ['away', 1]], KeyS: [['go', -1], ['away', -1]], KeyA: [['steer', -1], ['along', -1]], KeyD: [['steer', 1], ['along', 1]], KeyR: [['raise', 1], ['up', 1]], KeyF: [['raise', -1], ['up', -1]] };
@@ -213,7 +217,7 @@ function frame(dt: number): void {
   if (settle && --settle === 0) stand(here);
   if (renderer.xr.isPresenting) sticks(dt);
   hands.update(dt); program.tick(dt);
-  site.update(dt, launch.flying); hoist.update(dt, here === 'hangar' && !program.state.onPad); machines.update(dt, here === 'rig'); haul.update(dt, here === 'haul'); office.update(here === 'office'); proving.update(dt, here === 'stand'); if (here !== 'stand' && here !== 'space' && here !== 'moon') specks.update(dt, camera); sound.update(); ride();
+  site.update(dt, launch.flying); hoist.update(dt, here === 'hangar' && !program.state.onPad); machines.update(dt, here === 'rig'); haul.update(dt, here === 'haul'); office.update(here === 'office'); engineering.update(dt, here === 'eng'); proving.update(dt, here === 'stand'); if (here !== 'stand' && here !== 'space' && here !== 'moon') specks.update(dt, camera); sound.update(); ride();
   // Stand in front of whatever is on the hook.
   if (here === 'hangar' && !program.state.onPad && Math.abs(hoist.standAt - shownX) > 0.01) stand('hangar', hoist.standAt);
   lathe.update(dt, here === 'lathe'); mill.update(dt, here === 'mill'); bench.update(dt, here === 'bench'); joint.update(here === 'joint'); process.update(dt, here === 'process'); space.update(dt, here === 'space' || here === 'moon' ? here : null); launch.update(dt, here === 'pad'); board.update(here);
@@ -224,4 +228,4 @@ travel(program.state.onPad ? 'pad' : program.state.office.mode === 'new' ? 'offi
 renderer.setAnimationLoop(() => { const dt = clock.getDelta(); watch(dt); frame(Math.min(0.05, dt)); renderer.render(rig.parent as THREE.Scene, camera); });
 
 // For the browser test, and for poking at things from the console.
-Object.assign(window, { shop: { at: shop.at, program, lathe, mill, bench, joint, process, machines, haul, office, proving, specks, hoist, site, launch, hands, board, space, camera, rig, renderer, travel, command, frame, plain } });
+Object.assign(window, { shop: { at: shop.at, program, lathe, mill, bench, joint, process, machines, haul, office, engineering, proving, specks, hoist, site, launch, hands, board, space, camera, rig, renderer, travel, command, frame, plain } });

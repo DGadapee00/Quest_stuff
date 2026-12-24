@@ -1,6 +1,7 @@
 import { PARTS, part, type PartId } from '../catalog';
 import type { ProgramState } from '../program';
 import { nextTest } from '../stand';
+import { TOPICS, WAITS, done, owed, type Topic } from '../eng';
 import { NEEDS } from './evidence';
 import { SIGN_ON, WALK, type Quiz } from './lessons';
 import { FIRST_DRAFT, SHORTEST, TASKS, plan, task } from './schedule';
@@ -28,10 +29,11 @@ export const settle = (o: Office): Office => ({ ...o, ledger: {}, ready: {} });
 /** Why this may not go ahead yet. `crew` skips your own sign-on: they have theirs. */
 export function gate(s: ProgramState, what: PartId | 'flight', crew = false): string | null {
   const o = s.office; if (o.mode === 'open') return null;
-  if (what === 'flight') { const left = NEEDS.filter((n) => !o.ready[n.id]).length; return left ? `The readiness review is open. ${left} ${left === 1 ? 'requirement is' : 'requirements are'} not signed.` : null; }
+  if (what === 'flight') { const left = NEEDS.filter((n) => !o.ready[n.id]).length; if (left) return `The readiness review is open. ${left} ${left === 1 ? 'requirement is' : 'requirements are'} not signed.`; const t = owed(s, true); return t ? `Not finished in the engineering office: ${TOPICS.find(([k]) => k === t)![1].toLowerCase()}.` : null; }
   if (o.walk < WALK.length) return 'Walk the building first, so you know where this fits.';
   if (!o.sized) return 'The design book is not approved. Nobody knows yet what this has to be.';
   if (what !== 'design') { if (!o.matched) return 'There is no test plan. Decide how you will prove each requirement first.'; if (!o.planned) return 'The build plan is not approved.'; if (s.parts.design.status !== 'ready' && TASKS.some((t) => t.parts?.includes(what) && t.after.includes('design'))) return 'This comes from the engine design, and that is not signed off.'; }
+  const paper = WAITS[what]; if (paper && !done(s.eng, paper)) return 'It hangs from a bracket that nobody has drawn yet.';
   if (!crew && SIGN_ON[what] && !o.signed[what]) return 'You are not signed on for this work yet.';
   return null;
 }
@@ -54,7 +56,8 @@ export const board = {
 /** The right answer first in the data, shuffled on the screen, and differently each time you come back. */
 export const shuffled = (q: Quiz, salt: number): { text: string; right: boolean }[] => q.a.map((text, i) => ({ text, right: i === 0, at: Math.sin((i + 1) * 97.3 + q.q.length * 13.7 + salt * 31.9) })).sort((a, b) => a.at - b.at).map(({ text, right }) => ({ text, right }));
 
-export type Go = { place: 'office'; page: 'home' | 'walk' | 'sums' | 'proof' | 'plan' | 'ready' } | { place: 'part'; id: PartId } | { place: 'stand'; test: string } | { place: 'hangar' } | { place: 'pad' } | { place: 'board'; id: PartId } | { place: 'sign'; id: PartId };
+export type Go = { place: 'office'; page: 'home' | 'walk' | 'sums' | 'proof' | 'plan' | 'ready' } | { place: 'part'; id: PartId } | { place: 'stand'; test: string } | { place: 'eng'; topic: Topic } | { place: 'hangar' } | { place: 'pad' } | { place: 'board'; id: PartId } | { place: 'sign'; id: PartId };
+const PAPER: Record<Topic, string> = { part: 'Draw the bracket that holds the oxygen line, and prove it on paper.', joints: 'Read both sides of every joint before anyone cuts metal.', code: 'Test the flight code until nothing breaks it, then load it.', range: 'Find a safe path out to sea, and get the licence.' };
 /** What a new person should do next, and why it is next. */
 export function next(s: ProgramState): { text: string; go: Go } {
   const o = s.office, st = (id: PartId) => s.parts[id].status, name = (id: PartId) => part(id).name.toLowerCase();
@@ -66,6 +69,7 @@ export function next(s: ProgramState): { text: string; go: Go } {
     if (!o.matched) return { text: 'Decide how you will prove each requirement.', go: { place: 'office', page: 'proof' } };
     if (!o.planned) return { text: 'Put the work in an order that can happen, and find what sets the date.', go: { place: 'office', page: 'plan' } };
   }
+  if (o.mode === 'train') { const t = owed(s, false); if (t) return { text: PAPER[t], go: { place: 'eng', topic: t } }; }
   const look = PARTS.find((p) => st(p.id) === 'inspect'); if (look) return { text: `Inspect the ${name(look.id)}. Nothing moves on until you sign.`, go: { place: 'board', id: look.id } };
   if (o.mode === 'train') { const t = nextTest(s); if (t) return { text: `Take it out to the test stand: ${t.name.toLowerCase()}.`, go: { place: 'stand', test: t.id } }; }
   // The order the plan puts them in, with every part's own needs first.
@@ -75,6 +79,7 @@ export function next(s: ProgramState): { text: string; go: Go } {
   if (todo) { const no = o.mode === 'train' && !o.signed[todo] && SIGN_ON[todo]; return no ? { text: `Sign on for the ${name(todo)}, then make it.`, go: { place: 'sign', id: todo } } : { text: `${st(todo) === 'todo' ? 'Make' : 'Finish'} the ${name(todo)}.`, go: { place: 'part', id: todo } }; }
   if (fit) return { text: `Bring the ${name(fit.id)} to the rocket and fit it.`, go: { place: 'hangar' } };
   if (PARTS.some((p) => !p.sub && st(p.id) !== 'installed')) return { text: 'The crew is busy. Look over what they are doing.', go: { place: 'hangar' } };
+  if (o.mode === 'train') { const t = owed(s, true); if (t) return { text: PAPER[t], go: { place: 'eng', topic: t } }; }
   if (gate(s, 'flight')) return { text: 'Hold the readiness review. Every requirement needs evidence, or a name.', go: { place: 'office', page: 'ready' } };
   return { text: 'Roll out to the pad.', go: { place: 'hangar' } };
 }

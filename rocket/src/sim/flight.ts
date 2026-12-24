@@ -2,6 +2,7 @@ import type { Go } from './countdown';
 import { mission, siteOf, spin, stack } from './space/missions';
 import { part, used, ROCKET, type PartId } from './catalog';
 import { LEAK_LIMIT, leakRate } from './joint';
+import { paperFaults } from './eng';
 import type { ProgramState } from './program';
 import type { When } from './shop/process';
 
@@ -66,6 +67,8 @@ const VIOLENT = /explo|blew|burst|fire|broke loose|hit each other|came apart|scr
 /** Hidden faults from hand work, soonest first. `t` is seconds after liftoff; loading oxygen comes before it. */
 function hidden(s: ProgramState, on: (id: PartId) => boolean): Hidden[] {
   const all = Object.values(s.parts).flatMap((p) => p.status === 'installed' && on(p.id) ? p.faults ?? [] : []);
+  // What is wrong on paper flies too. It belongs to stage 1's clock, whichever part it names.
+  if (on('s1Tank')) all.push(...paperFaults(s));
   return all.map(hide).sort((a, b) => a.t - b.t);
 }
 
@@ -88,7 +91,7 @@ export function fly(s: ProgramState, dt = 0.1, go: Go = { faults: [], prop: 1, h
   const broken = faults(s); broken.separation ??= all.find((h) => h.when === 'staging')?.fault; broken.fairing ??= all.find((h) => h.when === 'jettison')?.fault;
   /** When the stage 2 engine lit. Its own faults count from there. */
   let lit = Infinity;
-  const SPIN = s.deal ? spin(siteOf(s.deal.plan), mission(s.deal.id).kind === 'polar') : EAST;
+  const SPIN = s.deal ? spin(siteOf(s.deal.plan), mission(s.deal.id).kind === 'polar') : EAST * Math.sin(((s.eng?.licence?.plan.az ?? 90) * Math.PI) / 180);
   const area = (Math.PI * ROCKET.diameter ** 2) / 4;
   let [x, y, vx, vy] = [0, RE, SPIN, 0];
   let stage: 1 | 2 = 1;
