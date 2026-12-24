@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Afar } from './afar';
 import { SPOTS, type Spot } from '../sim/plan';
 import { part } from '../sim/catalog';
 import { LESSONS, practise, review, type Review } from '../sim/practice';
@@ -64,6 +65,8 @@ function console_(root: THREE.Object3D, z: number): void {
 }
 export class RigStation {
   private readonly machines = {} as Record<RigKind, Machine>;
+  /** The rest of the hall's heavy things are kept here too. */
+  readonly afar = new Afar();
   private readonly desk = new THREE.Group();
   readonly controls: Controls;
   private readonly gauges = new Panel(760, 700, 0.62);
@@ -77,7 +80,7 @@ export class RigStation {
 
   constructor(private readonly shop: Shop) {
     const make: Record<RigKind, () => Machine> = { press: press_, furnace, autoclave, hydro, pit, roll, printer, slots, booth, crimper, shaker, ...MORE, ...EXTRA };
-    for (const k of Object.keys(make) as RigKind[]) { const m = this.machines[k] = make[k](), [x, z] = SPOTS[AT[k]]; if (!(k in MORE) && !(k in EXTRA)) dress(k as Exclude<RigKind, More | Extra>, m.root); console_(m.root, DESK[k] ?? 0.92); bake(m.root); m.root.position.set(x, 0, z); shop.scene.add(m.root); m.show(null, 0); }
+    for (const k of Object.keys(make) as RigKind[]) { const m = this.machines[k] = make[k](), [x, z] = SPOTS[AT[k]]; if (!(k in MORE) && !(k in EXTRA)) dress(k as Exclude<RigKind, More | Extra>, m.root); console_(m.root, DESK[k] ?? 0.92); bake(m.root); m.root.position.set(x, 0, z); shop.scene.add(m.root); m.show(null, 0); this.afar.add(m.root); }
     const d = this.desk; this.controls = new Controls(shop); this.controls.root.position.y = 0.978; d.add(this.controls.root); shop.scene.add(d);
     this.gauges.mesh.position.set(-0.78, 1.5, -0.28); this.gauges.mesh.rotation.set(0, 0.6, 0); this.card.mesh.position.set(0.78, 1.5, -0.28); this.card.mesh.rotation.set(0, -0.6, 0);
     for (const p of [this.gauges, this.card]) { d.add(p.mesh); shop.hands.touchable.add(p.mesh); } d.visible = false;
@@ -109,8 +112,8 @@ export class RigStation {
 
   update(dt: number, here: boolean): void {
     const { rig } = this; if (rig && here && !this.verdict) { rig.tick(dt); this.noise(rig); } if (rig && !here && (!this.touched || this.practicing) && !this.coming) this.forget();
-    const eye = this.shop.camera.getWorldPosition(new THREE.Vector3());
-    for (const k of Object.keys(this.machines) as RigKind[]) { const m = this.machines[k]; m.root.visible = m.root.position.distanceTo(eye) < 34 && Math.abs(eye.y) < 20; if (m.root.visible) m.show(k === this.kind ? this.rig : null, dt); }
+    this.afar.update(this.shop.camera.getWorldPosition(new THREE.Vector3()));
+    for (const k of Object.keys(this.machines) as RigKind[]) { const m = this.machines[k]; if (m.root.visible) m.show(k === this.kind ? this.rig : null, dt); }
     if (!rig || !here) return; this.controls.pose(); this.draw(rig);
   }
   private noise(r: Rig): void {

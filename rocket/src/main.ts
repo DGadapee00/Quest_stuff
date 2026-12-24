@@ -52,7 +52,7 @@ camera.rotation.order = 'YXZ'; rig.add(camera); scene.add(rig);
 interface Stand { at: THREE.Vector3; yaw: number; look: number; fov: number; back?: number }
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const STANDS: Record<Place, Stand> = {
-  lathe: { at: v(SPOTS.lathe[0], 0, SPOTS.lathe[1] + 0.78), yaw: 0, look: -0.24, fov: 62, back: 0.42 },
+  lathe: { at: v(SPOTS.lathe[0], 0, SPOTS.lathe[1] + 0.78), yaw: 0, look: -0.16, fov: 62, back: 0.42 },
   bench: { at: v(SPOTS.bench[0], 0, SPOTS.bench[1] + 0.62), yaw: 0, look: -0.35, fov: 64, back: 0.2 },
   joint: { at: v(CRADLE.x + part('loxFlange').at - 0.68, 0, 0), yaw: -Math.PI / 2, look: -0.1, fov: 50, back: 0.3 },
   mill: { at: v(SPOTS.mill[0] - 0.14, 0, SPOTS.mill[1] + 0.85), yaw: 0, look: -0.24, fov: 58, back: 0.28 },

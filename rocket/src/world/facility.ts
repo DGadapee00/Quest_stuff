@@ -4,6 +4,7 @@ import type { Department } from '../sim/catalog';
 import { glowAt, hang, shafts } from './lamps';
 import { worn } from './surface';
 import { bolts, stick } from './sticker';
+import { chamber, drafting, drum, lift, meeting, plotter, power, reflow, scope, shelves, turntable, washer } from './fittings';
 import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, sign, turned } from './kit';
 
 const ROOM = 4.2; // ceiling of the rooms along the sides
@@ -45,10 +46,20 @@ export class Facility {
     this.shell();
     for (const b of BAYS) { const g = this.rooms[b.id] = new THREE.Group(); this.root.add(g); this.bay(b, g); }
     const r = this.rooms; this.stores(r.stores); this.machining(r.machining); this.printing(r.printing); this.heat(r.heat); this.engines(r.engines); this.lifts(r.lifts); this.composites(r.composites); this.proof(r.proof); this.booth(r.booth); this.avionics(r.avionics); this.design(r.design); this.control(r.control); this.tanks(r.tanks); this.high(r.high);
-    this.places(); for (const g of [this.cart()]) this.moving.add(g);
+    this.fit(r); this.places(); for (const g of [this.cart()]) this.moving.add(g);
     this.spinners = { structures: this.gantry(r.tanks, ...CELLS.structures, 1.7), engines: this.gantry(r.machining, ...CELLS.engines, 1), avionics: this.placer(r.avionics, ...CELLS.avionics) };
     // It throws no sharp shadows of its own: soft ones are painted on the floor instead.
     for (const g of Object.values(r)) bake(g, false);
+  }
+
+  /** Equipment that runs by itself, along the walls and out of the way. */
+  private fit(r: Record<BayId, THREE.Group>): void {
+    const N = Math.PI, E = Math.PI / 2, W = -Math.PI / 2, run = (...all: ((t: number, dt: number) => void)[][]) => { for (const set of all) this.turns.push(...set); };
+    const a = r.avionics; run(reflow(a, -19.3, 18.7, E), chamber(a, -12.95, 22.3, N), scope(a, -5.55, 13.7, W), scope(a, -7.7, 11.65)); shelves(a, -19.7, 14.2, E, 2.4, false); for (const [w, d, x, z] of [[1.1, 2.8, -19.3, 18.7], [1.4, 1.2, -12.95, 22.3], [0.9, 1.6, -5.55, 13.7], [1.6, 0.9, -7.7, 11.65]]) this.under(a, w, d, x, z);
+    const d = r.design; run(plotter(d, 2.9, 11.9)); shelves(d, -4.72, 19.1, E, 2.4, true); drafting(d, -3.7, 12.4); meeting(d, -2.9, 18.5, (g, x, z) => this.chair(g, x, z)); this.under(d, 2, 2, -2.9, 18.5); this.under(d, 1.8, 0.9, 2.9, 11.9); this.under(d, 1.5, 1, -3.7, 12.4);
+    const e = r.engines; run(turntable(e, -4.1, -21.4), washer(e, 3.75, -12, N)); shelves(e, 7.72, -17.4, W, 3, false); shelves(e, -7.72, -13.6, E, 2.4, false); this.under(e, 1.6, 1.6, -4.1, -21.4); this.under(e, 2.6, 1, 3.75, -12);
+    const l = r.lifts; run(lift(l, 9.6, -14, 0, (p, x, y, z, s) => this.bell(p, x, y, z, s)), power(l, 14.2, -18.6, W)); this.under(l, 1.7, 1.7, 9.6, -14); this.under(l, 0.9, 1.6, 14.2, -18.6);
+    const h = r.high; run(power(h, -5.2, -6.5)); drum(h, 1.4, -6.5, 0xd96f2a); drum(h, 2.6, -6.5, 0x2f6fa8); drum(h, -2.4, -6.5, 0x15191c); this.under(h, 1.6, 0.9, -5.2, -6.5); for (const x of [1.4, 2.6, -2.4]) this.under(h, 0.9, 0.9, x, -6.5);
   }
 
   /** A soft dark patch where something stands. */

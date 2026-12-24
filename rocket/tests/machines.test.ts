@@ -4,7 +4,12 @@ import { inTolerance, part } from '../src/sim/catalog';
 import { Lathe, type Preset } from '../src/sim/lathe';
 import { Board, GROUND } from '../src/sim/solder';
 import { luck } from '../src/sim/shop/process';
-import { BOLTS, LEAK_LIMIT, LUBES, boltState, leakRate, openSeal, swing, turnBolt, type Lube } from '../src/sim/joint';
+import { BOLTS, LEAK_LIMIT, LUBES, boltState, greased, leakRate, openSeal, swing, turnBolt, type Lube } from '../src/sim/joint';
+
+import { perfect } from './helpers';
+import { fly } from '../src/sim/flight';
+import { clue } from '../src/sim/clues';
+import type { ModeId } from '../src/sim/modes';
 
 const DT = 1 / 72;
 const feed = (l: Lathe, axis: 'x' | 'z', to: number, speed: number) => {
@@ -77,7 +82,7 @@ const center = (l: Lathe) => { for (let k = 0; k < 40; k++) { let best = -1, at 
 test('a real blank comes out right when it is centered, skimmed, measured and then cut to size', () => {
   for (let seed = 1; seed < 12; seed++) {
     const l = real(seed); center(l); assert.ok(l.eccentric < 0.001, `${l.eccentric}`); l.running = true;
-    const skim = (p: Preset, start: number, end: number, sizes: number[]) => { l.go(p); const z = l.z; for (const [i, x] of sizes.entries()) { feed(l, 'z', z, 0.5); feed(l, 'x', l.x + x - l.dial.x, 0.1); feed(l, 'z', end, 0.04); if (!i) { feed(l, 'z', start, 0.5); if (!l.rests().x) { feed(l, 'z', z, 0.5); feed(l, 'x', l.x - 0.012, 0.1); feed(l, 'z', end, 0.04); feed(l, 'z', start, 0.5); } assert.ok(l.rests().x, `${p} rests`); l.tell(); } } };
+    const skim = (p: Preset, start: number, end: number, sizes: number[]) => { l.go(p); const z = l.z; for (const [i, x] of sizes.entries()) { feed(l, 'x', l.x + 0.03, 0.5); /* back off, or it drags a line all the way home */ feed(l, 'z', z, 0.5); feed(l, 'x', l.x + x - l.dial.x, 0.1); feed(l, 'z', end, 0.04); if (!i) { feed(l, 'z', start, 0.5); if (!l.rests().x) { feed(l, 'z', z, 0.5); feed(l, 'x', l.x - 0.012, 0.1); feed(l, 'z', end, 0.04); feed(l, 'z', start, 0.5); } assert.ok(l.rests().x, `${p} rests`); l.tell(); } } };
     skim('od', 0.3, -0.06, [2.02, 2, 2]); l.rpm = 2200; skim('hub', 0.7, 0.547, [0.905, 0.875, 0.875]); l.rpm = 1000;
     l.go('shoulder'); dialed(l, 'z', 0.515, 0.05); feed(l, 'x', 0.9, 0.12); if (!l.rests().z) { feed(l, 'x', 2.1, 1); dialed(l, 'z', 0.503, 0.05); feed(l, 'x', 0.9, 0.12); } assert.ok(l.rests().z, 'shoulder rests'); l.tell(); feed(l, 'x', 2.1, 1); dialed(l, 'z', 0.5, 0.05); feed(l, 'x', l.x + 0.876 - l.dial.x, 0.12);
     l.go('groove'); dialed(l, 'z', 0.06, 0.02); assert.ok(l.rests().z, 'groove rests'); l.tell(); dialed(l, 'z', 0.1, 0.02); assert.ok(!l.broken);
@@ -104,4 +109,11 @@ test('the bench has more ways to go wrong than cold solder', () => {
   b.reset(); b.iron = 300; run(b, GROUND, 1.8, 1); assert.notEqual(b.state(GROUND), 'good', 'a cool iron cannot keep up with the ground pin'); b.reset(); b.iron = 400; run(b, GROUND, 1.2, 0.9); assert.equal(b.state(GROUND), 'good');
   b.reset(); b.iron = 300; run(b, 1, 1, 0.8); run(b, 1, 4, 0); assert.equal(b.state(1), 'cold', 'the flux boiled off');
   b.reset(); b.tip = 0; run(b, 2, 1, 0); const black = b.joints[2].temp; b.reset(); b.wipe(); run(b, 2, 1, 0); assert.ok(b.joints[2].temp > black + 60);
+});
+test('what nobody saw at the bench or the joint comes back in flight, and leaves a clue', () => {
+  const dead = (go: (p: ReturnType<typeof perfect>) => void, cause: RegExp) => { const p = perfect(); go(p); const f = fly(p.state); assert.ok(!f.ok); assert.match(f.cause!, cause); };
+  const b = new Board(), on = new Set([0]); for (let t = 0; t < 1.6; t += DT) b.step(DT, on, t > 1 ? on : new Set()); const [spark, flux] = b.faults();
+  dead((p) => p.note('computer', 'Bench', [spark]), /locked up/); dead((p) => p.note('computer', 'Bench', [flux]), /shorted/); dead((p) => p.note('loxFlange', 'Bolts', greased()), /caught fire/); dead((p) => { p.state.seal.pinched = true; }, /leaked/);
+  for (const [f, saw] of [[spark, /pinhole/], [flux, /brown film/], [greased()[0], /oil/]] as const) assert.match(clue(f, f.mode as ModeId).saw, saw);
+  const p = perfect(); assert.ok(p.pull('loxFlange')); assert.deepEqual(p.state.seal, openSeal()); assert.deepEqual(p.get('loxFlange').faults ?? [], []);
 });

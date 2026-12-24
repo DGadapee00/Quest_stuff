@@ -2,25 +2,27 @@ import * as THREE from 'three';
 import { SPOTS } from '../sim/plan';
 import { JOINTS } from '../sim/catalog';
 import { YOU } from '../sim/program';
-import { Board, MELTS, type JointState } from '../sim/solder';
+import { Board, GROUND, IRONS, MELTS, type JointState } from '../sim/solder';
 import { INK, Panel } from '../vr/panel';
 import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, turned, type Shop } from './kit';
 
 const AT = new THREE.Vector3(SPOTS.bench[0], 0, SPOTS.bench[1]);
 const TIP = 0.15; // from the hand to the working end of a tool
 const TOUCH = 0.011;
-const SAYS: Record<JointState, string> = { empty: 'Empty', thin: 'Needs more', cold: 'Cold joint', good: 'Good', bridged: 'Too much', lifted: 'Pad burned' };
+const SAYS: Record<JointState, string> = { empty: 'Empty', thin: 'Needs more', cold: 'Gray, cold', good: 'Good', bridged: 'Too much', lifted: 'Pad burned' };
 
 /** Soldering the flight computer's power connector: iron in one hand, solder in the other. */
 export class BenchStation {
   readonly board = new Board();
-  private readonly panel = new Panel(900, 640, 0.74);
+  private readonly panel = new Panel(900, 740, 0.74);
   private readonly root = new THREE.Group();
   private readonly pins: { spot: THREE.Object3D; blob: THREE.Mesh; pin: THREE.Mesh }[] = [];
   private readonly iron = this.tool('iron');
   private readonly wire = this.tool('wire');
   private readonly heated = new Set<number>();
   private readonly fed = new Set<number>();
+  /** Brass wool, for wiping the iron's tip on. */
+  private readonly wool = new THREE.Group();
   /** Set by the mouse and the space bar, for playing without a headset. */
   feeding = false;
 
@@ -36,6 +38,7 @@ export class BenchStation {
     pipe(body, [[0.45, 0.98, -0.05], [0.4, 0.965, 0.05], [0.33, 0.965, 0.22], [0.26, 0.995, 0.26]], 0.004, paint(COLOR.rubber));
     turned(body, [[0.0001, 0], [0.06, 0], [0.06, 0.012], [0.02, 0.022], [0.008, 0.05]], darkMetal(), -0.55, 0.95, -0.15); pipe(body, [[-0.55, 0.98, -0.15], [-0.6, 1.24, -0.17], [-0.42, 1.42, -0.1], [-0.33, 1.4, -0.05]], 0.008, darkMetal()); const shade = turned(body, [[0.018, 0.05], [0.03, 0.045], [0.07, 0]], new THREE.MeshStandardMaterial({ color: COLOR.orange, roughness: 0.35, side: THREE.DoubleSide }), -0.32, 1.355, -0.045); shade.rotation.z = 0.25;
     [0xd9dde0, 0xb06a3a, 0xc8322b].forEach((c, i) => { const r = add(body, new THREE.TorusGeometry(0.028, 0.013, 20, 48).rotateX(Math.PI / 2), paint(c, i < 2 ? 0.8 : 0, 0.35), -0.62 + i * 0.085, 0.966, 0.12); r.scale.y = 1.4; });
+    this.wool.position.set(0.41, 0.965, 0.16); g.add(this.wool); const cup = new THREE.Group(); this.wool.add(cup); turned(cup, [[0.0001, 0], [0.03, 0], [0.036, 0.03], [0.033, 0.03], [0.028, 0.004]], darkMetal()); for (let i = 0; i < 26; i++) { const c = add(cup, new THREE.TorusGeometry(0.009 + (i % 4) * 0.002, 0.0011, 6, 20, 4.5), paint(0xd9a441, 0.9, 0.3), Math.cos(i * 2.4) * 0.013, 0.02 + (i % 5) * 0.004, Math.sin(i * 2.4) * 0.013); c.rotation.set(i, i * 1.7, i * 0.6); } bake(cup);
     bake(body);
     const tray = new THREE.Group(); tray.position.set(0, 1.0, 0.08); tray.rotation.x = 0.45; g.add(tray);
     const parts = new THREE.Group(); tray.add(parts);
@@ -97,6 +100,7 @@ export class BenchStation {
   update(dt: number, here: boolean): void {
     const { board } = this;
     if (here) { this.touching(this.iron, this.heated); this.touching(this.wire, this.fed); }
+    if (here && this.iron.parent !== this.root && board.tip < 0.95 && this.iron.localToWorld(new THREE.Vector3(0, 0, -TIP)).distanceTo(this.wool.getWorldPosition(new THREE.Vector3())) < 0.045) { board.wipe(); this.shop.hands.buzz(this.iron, 0.4, 40); }
     if (!this.canWork()) { this.heated.clear(); this.fed.clear(); }
     board.step(dt, this.heated, this.fed);
     if (board.touched) this.shop.program.claim('computer');
@@ -116,21 +120,22 @@ export class BenchStation {
   private draw(): void {
     const { board } = this, p = this.shop.program.get('computer'), free = this.canWork();
     const rows = board.joints.map((j, i) => [board.state(i), Math.round(j.temp / 5) * 5, j.solder.toFixed(1)] as const);
-    this.panel.draw([rows.join(), free, p.status, p.maker].join('|'), (s) => {
+    this.panel.draw([rows.join(), board.iron, board.tip.toFixed(1), board.strap, board.residue, free, p.status, p.maker].join('|'), (s) => {
       s.text('Flight computer', 28, 42, 36, INK.text, 500, 'left', true);
       if (!free) { s.text(p.status === 'making' ? `${p.maker} is making this one.` : 'The computer is made. Follow it on the board.', 28, 100, 28, INK.dim); return; }
       s.text(`${board.good()} of ${JOINTS} good`, 872, 42, 32, board.good() === JOINTS ? INK.good : INK.dim, 260, 'right', true);
-      s.text(`Heat the pin past ${MELTS}° with the iron first. Then touch the solder to it.`, 28, 86, 24, INK.dim, 840);
+      s.text(`Heat the pin past ${MELTS}° with the iron first. Then touch the solder to it.`, 28, 82, 23, INK.dim, 840);
+      IRONS.forEach((n, i) => s.button(`${n}°`, 28 + i * 92, 104, 86, 48, () => { board.iron = n; }, board.iron === n)); s.text(board.tip > 0.7 ? 'Tip bright' : board.tip > 0.35 ? 'Tip dull' : 'Tip black', 316, 128, 23, board.tip > 0.7 ? INK.dim : INK.on, 110); s.button('Wipe tip', 430, 104, 130, 48, () => board.wipe()); s.button('Wrist strap', 570, 104, 146, 48, () => { board.strap = !board.strap; }, board.strap); s.button('Wash', 726, 104, 146, 48, board.touched ? () => { board.wash(); this.shop.news('Scrubbed with alcohol and dried.'); } : null);
       rows.forEach(([state, temp], i) => {
-        const x = 28 + (i % 2) * 426, y = 116 + Math.floor(i / 2) * 104;
-        s.box(x, y, 416, 94, INK.card); s.text(`${i + 1}`, x + 18, y + 47, 34, INK.dim, 30, 'left', true);
+        const x = 28 + (i % 2) * 426, y = 166 + Math.floor(i / 2) * 104;
+        s.box(x, y, 416, 94, INK.card); s.text(`${i + 1}`, x + 18, y + 40, 34, INK.dim, 30, 'left', true); if (i === GROUND) s.text('GND', x + 12, y + 74, 18, INK.dim, 44);
         s.text(SAYS[state], x + 60, y + 30, 27, state === 'good' ? INK.good : state === 'empty' || state === 'thin' ? INK.text : INK.bad, 190, 'left', true);
         s.box(x + 60, y + 56, 190, 16, '#0b1218'); s.box(x + 60, y + 56, (190 * Math.min(350, temp)) / 350, 16, temp > 330 ? INK.bad : temp > MELTS ? INK.on : INK.line);
         s.text(`${temp}°`, x + 262, y + 65, 22, INK.dim, 60);
         s.button('Wick off', x + 312, y + 20, 92, 54, state !== 'empty' && state !== 'lifted' ? () => board.wick(i) : null);
       });
-      s.button('New board', 28, 556, 200, 62, () => { board.reset(); this.shop.program.release('computer'); });
-      s.button('Hand it in', 652, 556, 220, 62, board.touched ? () => { if (this.shop.program.submit('computer', { joints: board.good() })) { this.shop.news('Computer handed in. Inspect it on the board.'); this.shop.sound.beep(880); board.reset(); } } : null);
+      s.button('New board', 28, 600, 200, 62, () => { board.reset(); this.shop.program.release('computer'); });
+      s.button('Hand it in', 652, 600, 220, 62, board.touched ? () => { if (this.shop.program.submit('computer', { joints: board.good() })) { this.shop.program.note('computer', 'Bench', board.faults()); this.shop.news('Computer handed in. Inspect it on the board.'); this.shop.sound.beep(880); board.reset(); } } : null);
     });
   }
 }

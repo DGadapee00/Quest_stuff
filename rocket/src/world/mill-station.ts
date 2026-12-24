@@ -71,7 +71,7 @@ export class MillStation {
   private scrap(): void { this.shop.program.state.turned = null; this.shop.program.release('loxFlange'); this.fresh(); this.shop.news('In the bin. Turn another flange.', true); this.shop.travel('lathe'); }
   private handIn(): void {
     const { program, news, sound } = this.shop, { state } = program; if (!state.turned) return;
-    program.claim('loxFlange'); if (!program.submit('loxFlange', { ...state.turned, holes: Math.min(9.999, this.mill.worst()) })) return;
+    program.claim('loxFlange'); if (!program.submit('loxFlange', { ...state.turned, holes: Math.min(9.999, this.mill.worst() + (state.turned.eccentric ?? 0)) })) return;
     state.turned = null; this.fresh(); sound.beep(880); news('Flange handed in. Inspect it on the board.');
   }
   private spray(): void { if (this.flying.length < 46) this.flying.push({ p: new THREE.Vector3(0, FACE + 0.004, 0), v: new THREE.Vector3((Math.random() - 0.5) * 0.7, 0.2 + Math.random() * 0.4, (Math.random() - 0.3) * 0.7), life: 0.8 }); }

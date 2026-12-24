@@ -97,7 +97,8 @@ export class Interaction {
     this.ray.ray.origin.setFromMatrixPosition(h.object.matrixWorld);
     this.ray.ray.direction.set(0, 0, -1).transformDirection(h.object.matrixWorld);
   }
-  private shown(o: THREE.Object3D): boolean { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false; return true; }
+  /** On show, and in the world the player is in. The hall and the test stand use the same coordinates, so a lathe can be right behind a valve. */
+  private shown(o: THREE.Object3D): boolean { let here: THREE.Object3D = this.camera; while (here.parent) here = here.parent; let p = o; for (;; p = p.parent) { if (!p.visible) return false; if (!p.parent) return p === here; } }
   private pick(h: Hand): { object: THREE.Object3D; target: Target; point: THREE.Vector3; distance: number; near: boolean; uv?: THREE.Vector2 } | undefined {
     this.aim(h);
     const live = [...this.touchable].filter((o) => this.shown(o));
