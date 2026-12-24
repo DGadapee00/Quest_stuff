@@ -1,7 +1,8 @@
+import { ASKS, SUMS } from '../src/sim/office';
+import { WORKED } from '../src/sim/worked';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Calc, numbers, work } from '../src/sim/calc';
-import { SUMS } from '../src/sim/office';
 
 const type = (...k: string[]): number => { const c = new Calc(); for (const q of k) assert.ok(c.press(q), q); assert.ok(c.equals(), `${c.text} ${c.says}`); return c.ans; };
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) <= Math.abs(b) * 1e-7 + 1e-12, `${a} is not ${b}`);
@@ -23,3 +24,5 @@ test('the whole design book can be worked on it', () => {
   ok('orbit', type('√', '3', '.', '9', '8', '6', 'EXP', '1', '4', '÷', ...'(6371000+300000')); ok('dv1', type(...'318×9.807×', 'ln', ...'(9400+950+2050+240+150+45)÷(950+2050+240+150+45)'));
   ok('pc', type(...'26000÷(1.875×', 'π', ...'×0.026', 'x²', ...')÷100000')); ok('flow', type(...'26000÷(343×9.807)×3.4÷4.4')); assert.ok(by('pump') > 0);
 });
+
+test('every sum of the design book and the team is worked through, and the keys give the answer', () => { for (const s of [...SUMS, ...ASKS.map((a) => a.sum)]) { const v = work([...WORKED[s.title]]); assert.ok(Math.abs(v / s.answer - 1) < s.within * 0.6, `${s.title} ${v} ${s.answer}`); } });

@@ -6,6 +6,8 @@ export const PAPER_KEYS = ['pc', 'mr', 'film', 'drop', 'count', 'width', 'depth'
 const set = (n: Notes, k: Record<string, number | string>) => { for (const [key, v] of Object.entries(k)) n[key] = Number(v); n.solved = false; };
 const report = (r: Numbers) => `Thrust ${r.thrust.toFixed(1)} kN, ${r.isp.toFixed(1)} s. Throat wall ${r.wallTemp.toFixed(0)} K at ${r.flux.toFixed(0)} MW/m². Jacket drop ${r.jacketDrop.toFixed(1)} bar. Ribs ${r.rib.toFixed(2)} mm. Oxygen ${r.lox.toFixed(2)} kg/s, methane ${r.fuel.toFixed(2)} kg/s. First sideways tone ${r.tone.toFixed(0)} Hz.`;
 
+/** Settings that meet every line of the requirements. The ones in the design book. */
+export const DESIGN: Record<string, Record<string, number>> = { size: { pc: 65, mr: 3.4, film: 2 }, inject: { drop: 15 }, cool: { count: 100, width: 0.7, depth: 3, wall: 0.7 }, quiet: { cavity: 39 } };
 export const design: Recipe = {
   id: 'design', title: 'Engine design',
   drawing: ['EN-200 rev A. Engine requirements', 'Thrust in vacuum 26.0 ±0.5 kN', 'Specific impulse 343 ±3 s', 'Liquid oxygen and methane', 'Throat 52.0 mm. Chamber 110 mm. 37 elements', 'Liner: copper-chromium-zirconium', 'Hottest wall 800 K or less', 'Cooling jacket drop 35 bar or less', 'Ribs 0.6 mm or wider. Throat wall 0.6 mm or thicker', 'Must stay quiet: no chug, no screech', 'One engine design, ten engines'],

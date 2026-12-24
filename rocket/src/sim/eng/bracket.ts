@@ -11,6 +11,8 @@ export const METALS: Metal[] = [
 ];
 export interface Drawing { metal: number; /** Height at the root and at the tip, thickness, root radius, lightening hole and where it is. mm. */ root: number; tip: number; thick: number; radius: number; hole: number; at: number }
 export const FIRST_CUT: Drawing = { metal: 0, root: 44, tip: 28, thick: 6, radius: 0, hole: 0, at: 60 };
+/** One that passes everything, for whoever is stuck: strong metal, deep at the wall, a real radius. */
+export const WORKS: Drawing = { metal: 1, root: 60, tip: 28, thick: 10, radius: 8, hole: 0, at: 50 };
 export const KNOBS: { id: Exclude<keyof Drawing, 'metal'>; name: string; min: number; max: number; step: number }[] = [
   { id: 'root', name: 'Height at the root', min: 30, max: 90, step: 1 }, { id: 'tip', name: 'Height at the pin', min: 22, max: 50, step: 1 }, { id: 'thick', name: 'Thickness', min: 2, max: 16, step: 0.5 }, { id: 'radius', name: 'Radius at the root', min: 0, max: 16, step: 1 }, { id: 'hole', name: 'Lightening hole', min: 0, max: 36, step: 1 }, { id: 'at', name: 'Hole from the wall', min: 34, max: 62, step: 1 },
 ];

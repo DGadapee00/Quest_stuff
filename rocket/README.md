@@ -34,6 +34,8 @@ The part on the workshop bench, and the loose pieces of the valve, pump and engi
 A new game starts in the **program office**. Choose training, or open the whole shop and do anything in any order. In training:
 
 - Walk the building, twelve stops with a question at each.
+- Do every job yourself, or take one seat on a team: propulsion, tanks and structures, fluid systems, avionics, or systems engineering. Computer-run specialists fill the other seats. They build and test their own parts, ask you for the numbers they need, and hold you to theirs. A number that is a little wrong is not caught until the hardware finds it.
+- Stuck? Every sum, both plans, the engine design and the bracket have a “Show me” button.
 - Fill in the design book: twelve sums that size the rocket, from the speed it needs to the margin it has. Every sum shows its formula and what each letter means, and has a scientific calculator beside it. Press a number in the facts to use it.
 - Choose the evidence for 22 requirements, and put the build in an order that finishes on time.
 - Sign on for each part before you make it: three questions and a sum. A miss gives you new numbers.
@@ -115,6 +117,8 @@ The engineering office calculates for real:
 | `src/sim/office/` | The design book, test plan, build plan, sign-ons and readiness review. |
 | `src/sim/eng/` | The engineering office: `fem.ts` is the stress solver, `bracket.ts` the part, `icd.ts` the interfaces, `code.ts` the flight code and the rocket it flies, `range.ts` the path and who is under it. |
 | `src/sim/formulas.ts` | The formula for every sum, in LaTeX. `npm run formulas` typesets them with MathJax (Apache 2.0) into `src/world/formulas.json`, so the game carries only the outlines. |
+| `src/sim/office/team.ts`, `src/sim/specialists.ts` | The five seats, what they ask of each other, and the specialists at work. |
+| `src/sim/worked.ts` | Every sum worked through, for the “Show me” button. |
 | `src/sim/stand/` | The test stand: `articles.ts` lists the tests and their sums, `pid.ts` is the drawing, `day.ts` runs one test. |
 | `src/sim/space/` | Missions, the path to the Moon and the landing. |
 | `src/vr/` | Hands, mouse and in-world screens. |

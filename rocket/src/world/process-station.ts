@@ -1,3 +1,4 @@
+import { DESIGN } from '../sim/shop/design';
 import * as THREE from 'three';
 import { part } from '../sim/catalog';
 import { YOU } from '../sim/program';
@@ -267,6 +268,7 @@ export class ProcessStation {
       s.box(20, 716, 960, 72, '#0b1218');
       const words = a?.scrapped ? 'The parts bin is that way.' : this.says; s.wrap(words, 38, words.length > 86 ? 738 : 752, words.length > 86 ? 21 : 24, 925, '#dfe9ef');
       s.button(this.sure ? 'Press again to scrap it' : a?.scrapped ? 'Start another' : 'Scrap it, start over', 20, 798, 330, 52, a && !closed && !w ? () => { if (!this.sure && !a.scrapped) { this.sure = true; return; } this.sure = false; this.says = ''; program.scrap(this.id); } : null, !!a?.scrapped);
+      if (this.id === 'design' && a && !a.scrapped && !closed && !w) s.button('Stuck? Show me', 572, 798, 140, 52, () => { for (const [op, k] of Object.entries(DESIGN)) Object.assign(this.settings(recipe.ops.find((q) => q.id === op)!), k); this.says = 'Every dial now has a setting that works. Go down the list on the left and press Do it on each, then Run the numbers.'; });
       s.button('Ask Ada', 362, 798, 200, 52, a && !a.scrapped && !closed && !w ? () => { this.says = `Ada: ${mentor(recipe, a)}`; } : null);
       if (this.away && !w) s.button('Put it back', 572, 798, 140, 52, () => this.back());
       s.button('Hand it in', 720, 798, 260, 52, a && !a.scrapped && !closed && !w ? () => { const no = program.handIn(this.id); if (no) { this.says = no; return; } this.says = ''; this.shop.sound.beep(880); news(`${part(this.id).name} handed in. Sign for it on the board. The crew can copy it now.`); } : null);

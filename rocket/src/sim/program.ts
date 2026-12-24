@@ -4,7 +4,8 @@ import { ABORT, CONTRACT, PAD_REPAIR, SCRUB, fee, isTest, openBooks, type Books,
 import { COPIES, FIRST, INTO_ENGINE, RECIPES, isRecipe, keep } from './shop';
 import { CREW_FEE, MOVED, RIDES, SET, moveFaults } from './haul';
 import { markFaults } from './rigs';
-import { gate, openOffice, settle, type Office } from './office';
+import { gate, openOffice, settle, theirs, type Office } from './office';
+import { workTeam } from './specialists';
 import { nextEng, openEng, type Eng } from './eng';
 import { nextCampaign, openCampaign, type Campaign, type Outcome, type TestId, TEARDOWN } from './stand';
 import { openCase, seekHelp, type Case } from './inquiry';
@@ -75,6 +76,7 @@ export class Program {
   // ---- the player's own work ----
   /** Take a part to make by hand. False if a robot has it or it is past making. */
   claim(id: PartId): boolean {
+    if (theirs(this.state.office, id)) return false;
     const p = this.get(id);
     if (p.status === 'making' && p.maker === YOU) return true;
     if (p.status !== 'todo' && p.status !== 'rework') return false;
@@ -219,6 +221,7 @@ export class Program {
 
   // ---- robots ----
   tick(dt: number): void {
+    workTeam(this, dt, () => this.random());
     for (const robot of this.state.robots) {
       if (!robot.job) this.assign(robot);
       const job = robot.job;
@@ -250,7 +253,7 @@ export class Program {
     let kind: Job['kind'] = 'make';
     if (order === 'assembly') { id = this.nextInstall(); kind = 'install'; }
     else {
-      const open = PARTS.filter((p) => (p.id === order || p.department === order) && !gate(this.state, p.id, true) && !this.needsLesson(p.id) && !this.waitingFor(p.id)
+      const open = PARTS.filter((p) => (p.id === order || p.department === order) && !theirs(this.state.office, p.id) && !gate(this.state, p.id, true) && !this.needsLesson(p.id) && !this.waitingFor(p.id)
         // Your own work that came back is yours to put right.
         && !(this.get(p.id).status === 'rework' && isRecipe(p.id) && this.get(p.id).maker === YOU));
       id = (open.find((p) => this.get(p.id).status === 'rework') ?? open.find((p) => this.get(p.id).status === 'todo'))?.id;

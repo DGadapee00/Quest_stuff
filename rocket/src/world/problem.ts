@@ -2,6 +2,7 @@ import type { Sum, Verdict } from '../sim/office/sizing';
 import { FORMULAS } from '../sim/formulas';
 import { Calc, KEYS, numbers, show } from '../sim/calc';
 import { INK, type Panel } from '../vr/panel';
+import { WORKED } from '../sim/worked';
 import data from './formulas.json';
 
 interface Set { w: number; up: number; down: number; marks: number[][] }
@@ -14,7 +15,7 @@ function formula(s: Panel, tex: string, x: number, y: number, size: number, colo
 }
 
 /** One sum set out to read: what is asked, what is known, the formula with its letters explained, and the verdict. Shrinks to fit the space. */
-export function problem(s: Panel, q: Sum, x: number, top: number, w: number, h: number, help: boolean, onHelp: () => void, mark?: Verdict): void {
+export function problem(s: Panel, q: Sum, x: number, top: number, w: number, h: number, help: number, onHelp: () => void, mark?: Verdict): void {
   const lay = (k: number): number => {
     let y = s.wrap(q.ask, x, top, 28 * k, w) + 6 * k; for (const g of q.given) { s.dot(x + 8, y, 4, INK.on); y = s.wrap(g, x + 24, y, 25 * k, w - 24, INK.dim) + 3; }
     const f = FORMULAS[q.title]; if (f) {
@@ -23,6 +24,8 @@ export function problem(s: Panel, q: Sum, x: number, top: number, w: number, h: 
       let at = x; for (const [t, words] of f.key) { const small = 23 * k, sign = (SET[t].w / 1000) * small, need = sign + 10 + s.measure(words, 21 * k); if (at > x && at + need > x + w) { at = x; y += 30 * k; } formula(s, t, at, y + small * 0.3, small, INK.on); s.text(words, at + sign + 10, y, 21 * k, INK.dim); at += need + 26 * k; } y += 34 * k;
     }
     if (help) y = s.wrap(q.example ? `${q.hint} Same sum, other numbers: ${q.example}` : q.hint, x, y, 24 * k, w, INK.on) + 6; else { s.button('How would you think about it?', x, y - 8 * k, Math.min(w, 420 * k), 50 * k, onHelp); y += 62 * k; }
+    if (help === 1) { s.button('Still stuck. Show me', x, y - 8 * k, Math.min(w, 420 * k), 50 * k, onHelp); y += 62 * k; }
+    if (help > 1) { const how = WORKED[q.title], value = `${Number(q.answer.toFixed(Math.max(q.digits, 1))).toLocaleString('en-US')} ${q.unit}`; y = s.wrap(how ? `Key in ${how.replace(/([÷×+−])/g, ' $1 ').replace(/E −  ?/g, 'E−').replace(/\^2/g, '²').replace(/\^3/g, '³').replace(/\^4/g, '⁴')}. That gives ${value}.` : `The answer is ${value}. Work back from it and see where you turned off.`, x, y, 25 * k, w, INK.good) + 6; }
     return mark ? s.wrap(mark.says, x, y, 25 * k, w, mark.ok ? INK.good : INK.bad) : y;
   };
   let k = 1; while (k > 0.6 && s.ghost(() => lay(k)) > top + h) k -= 0.05; lay(k);
