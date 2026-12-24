@@ -1,0 +1,58 @@
+import { dial, fault, num, pick, yes, type Notes, type Recipe } from './process';
+
+/** Batteries, wire, plugs, and the box that can end the flight. */
+const PLUGS = ['Battery A', 'Battery B', 'Pitch actuator', 'Yaw actuator', 'Engine valves', 'Gyro box'];
+const OHMS: Record<number, number> = { 8: 0.63, 10: 1, 12: 1.6, 14: 2.5, 16: 4, 18: 6.4, 20: 10.2, 22: 16.1, 24: 25.7, 26: 41, 28: 65 }; // per 1000 ft
+/** Which socket each plug really belongs in. Shuffled, because the wall was drilled by someone else. */
+export function sockets(l: (n: number) => number): number[] { const a = PLUGS.map((_, i) => i); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(l(90 + i) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+const drop = (n: Notes) => 24 * 2 * 32.8 * (OHMS[num(n, 'awg', 28)] / 1000); // 24 A out and back over 32.8 ft
+const wire = (n: Notes) => !n.awg && 'There is no wire.';
+const made = (n: Notes) => !n.crimped && 'There are no pins on the wires.';
+const pull = (n: Notes) => (n.die === String(num(n, 'awg')) ? 1 : 0.35) * (yes(n, 'nicked') ? 0.6 : 1) * (yes(n, 'solder') ? 0.8 : 1) * 60;
+export const harness: Recipe = {
+  id: 'harness', title: 'Power and wiring',
+  drawing: ['EL-300 rev A. Batteries, harness, flight termination', '28 V ±4 at every box. 24 A at the worst moment', '10 m from the batteries to the engines', 'Voltage lost in the wire: 3 V at most', 'Everything runs for 25 minutes, with a third to spare', 'Pull test: 50 lbf on a sample of every crimp', 'Shields grounded at one end', 'Clamp every 12 in or less', 'Flight termination: two receivers, two batteries, nothing shared', 'Red covers come off before flight'],
+  ops: [
+    { id: 'wire', name: 'Pick the wire', group: 'Wire', knobs: [dial('awg', 'Gauge', 'AWG', 8, 28, 2), pick('skin', 'Insulation', 'PVC', 'Rubber', 'Crosslinked fluoropolymer')], run: (n, k) => { n.awg = Number(k.awg); n.skin = String(k.skin); n.crimped = false; return `Four spools of ${k.awg} gauge.`; }, tip: 'fat wire is heavy. Thin wire eats volts. The library has ohms for every gauge, and remember that the current has to come back too.' },
+    { id: 'strip', name: 'Strip the ends', group: 'Wire', blocked: wire, knobs: [pick('with', 'With', 'Pocket knife', 'Teeth', 'Thermal stripper')], run: (n, k) => { n.nicked = k.with !== 'Thermal stripper'; return 'Bright copper.'; }, tip: 'look at the strands with a glass. One nick is where it breaks.' },
+    { id: 'crimp', name: 'Crimp the pins', group: 'Wire', blocked: wire, knobs: [pick('die', 'Die', '8', '10', '12', '14', '16', '18', '20', '22', '24', '26', '28'), pick('extra', 'And', 'Nothing else', 'A drop of solder to be safe')], run: (n, k) => { n.die = String(k.die); n.solder = k.extra !== 'Nothing else'; n.crimped = true; return '148 pins. They all look the same.'; }, tip: 'a good crimp welds the copper to the pin, cold. The die has to match the wire. Solder makes a stiff spot.' },
+    { id: 'pull', name: 'Pull test a sample', group: 'Wire', blocked: made, knobs: [], run: (n) => `It let go at ${pull(n).toFixed(0)} lbf.`, tip: 'you cannot see a bad crimp. You can only break one.' },
+    { id: 'shield', name: 'Ground the shields', group: 'Wire', blocked: made, knobs: [pick('how', 'Shield tied at', 'Neither end', 'Both ends', 'One end')], run: (n, k) => { n.shield = String(k.how); return 'Done.'; }, tip: 'tie both ends and you have built a loop. Loops pick up everything.' },
+    { id: 'clamp', name: 'Lace and clamp it', group: 'Route', blocked: made, knobs: [dial('gap', 'Clamp every', 'in', 4, 48, 2), pick('edge', 'Over sharp edges', 'Nothing', 'Rubber grommets')], run: (n, k) => { n.gap = Number(k.gap); n.edge = k.edge !== 'Nothing'; return 'Neat as a rope.'; }, tip: 'it will be shaken for nine minutes. Anything that can rub, will.' },
+    { id: 'battery', name: 'Build the batteries', group: 'Power', knobs: [pick('kind', 'Cells', 'Car battery, 2 V a cell', 'Lithium-ion, 3.6 V a cell', 'Alkaline, 1.5 V a cell'), dial('cells', 'Cells in a row', '', 4, 20, 1), dial('ah', 'Capacity', 'Ah', 2, 40, 1)], run: (n, k) => { n.kind = String(k.kind); n.volts = Number(k.cells) * (n.kind.startsWith('Car') ? 2 : n.kind.startsWith('Lith') ? 3.6 : 1.5); n.ah = Number(k.ah); return `${num(n, 'volts').toFixed(1)} V on the meter.`; }, tip: 'work out amps times hours. Then think about what the cold does to a battery.' },
+    { id: 'warm', name: 'Keep them warm', group: 'Power', blocked: (n) => !n.kind && 'There are no batteries.', knobs: [pick('how', 'Battery box', 'Bare, sealed tight', 'Bare, vented', 'Heater and blanket, vented')], run: (n, k) => { n.box = String(k.how); return 'Strapped in.'; }, tip: 'they sit a foot from the oxygen tank. NASA has seen sealed boxes burst on the way up, too.' },
+    { id: 'plugs', name: 'Connect the bulkhead', group: 'Route', hand: 'plug', blocked: made, ends: (_n, l) => ({ plugs: PLUGS, sockets: sockets(l).map((i) => `J${i + 1}`) }), knobs: [], run: (n, _k, h, c) => {
+      const map = h.map ?? [], right = sockets(c.luck), wrong = map.length < PLUGS.length || map.some((s, p) => right[s] !== p); n.plugged = map.length === PLUGS.length && map.every((s) => s >= 0); n.crossed = wrong;
+      if (map[0] >= 0 && right[map[0]] === 5 || map[1] >= 0 && right[map[1]] === 5) return { saw: 'Smoke came out of the gyro box.', scrap: '28 volts went into a sensor input.' }; return 'All of them click home.'; }, tip: 'the wire list is in the library. Six plugs, six sockets, and they all fit each other.' },
+    { id: 'ring', name: 'Ring out every wire', group: 'Test', blocked: (n) => made(n) || (!yes(n, 'plugged') && 'The bulkhead is not connected.'), knobs: [], run: (n) => yes(n, 'crossed') ? 'Two of the lines answer to the wrong name.' : 'All 148 go where the list says.', tip: 'slow and dull. It is how you find a swapped plug on the ground.' },
+    { id: 'hipot', name: 'High voltage leak test', group: 'Test', blocked: made, knobs: [dial('volts', 'Test at', 'V', 0, 2000, 100)], run: (n, k) => Number(k.volts) >= 500 && (yes(n, 'nicked') || n.edge === false) ? 'It crackles near one clamp.' : 'No leakage.', tip: '28 volts will not find a scratch in the insulation. 500 will.' },
+    { id: 'load', name: 'Run it all at once', group: 'Test', blocked: (n) => made(n) || (!n.volts && 'There are no batteries.'), knobs: [dial('min', 'For', 'min', 1, 40, 1)], run: (n, k) => { const left = num(n, 'ah') - (12 * Number(k.min)) / 60; n.flat = true; return left <= 0 ? 'The lights went out.' : `${(num(n, 'volts') - drop(n)).toFixed(1)} V at the engines with everything moving.`; }, tip: 'the worst moment is when every actuator moves together. Then charge the batteries again.' },
+    { id: 'charge', name: 'Charge the batteries', group: 'Test', blocked: (n) => !n.kind && 'There are no batteries.', knobs: [], run: (n) => { n.flat = false; n.charged = true; return 'Full.'; }, tip: 'last thing before you close it up.' },
+    { id: 'ftsbox', name: 'Wire the flight termination', group: 'Range', knobs: [pick('how', 'Receivers', 'One, on the main battery', 'Two, both on the main battery', 'Two, each with its own battery'), pick('ant', 'Antennas', 'One', 'Two, on opposite sides')], run: (n, k) => { n.fts = `${k.how}`; n.ant = k.ant !== 'One'; return 'Sealed and stamped.'; }, tip: 'it has to work when everything else has failed. That is the only time anyone needs it.' },
+    { id: 'ftstest', name: 'Test the receivers', group: 'Range', blocked: (n) => !n.fts && 'There are no receivers.', knobs: [pick('how', 'With', 'The live charge', 'An inert plug')], run: (n, k) => { if (k.how === 'The live charge') return { saw: 'It worked.', scrap: 'The flight termination charge went off in the shop.' }; n.inert = true; n.ftsOk = true; return 'Both lights came on. A red cover hangs from the inert plug.'; }, tip: 'never test the real thing with the real thing.' },
+    { id: 'covers', name: 'Take off the red covers', group: 'Range', knobs: [], run: (n) => { n.inert = false; return 'Counted. All there.'; }, tip: 'count them out, count them in.' },
+  ],
+  missing: (n) => made(n) || (!n.kind && 'There are no batteries.') || (!yes(n, 'plugged') && 'The bulkhead is not connected.') || (!n.fts && 'The range will not let it fly without flight termination.'),
+  measured: (n) => ({ volts: num(n, 'volts') - drop(n), pull: pull(n) }),
+  faults: (n) => {
+    const f = fault('harness'), at = num(n, 'volts') - drop(n), hours = 25 / 60;
+    return [
+      ...f(yes(n, 'crossed'), 'Connect the bulkhead', 'climb', 'The rocket flipped over', 'Two plugs were in each other’s sockets, so one command moved the wrong thing.', 2.5),
+      ...f(at < 24 || num(n, 'volts') > 32, num(n, 'volts') > 32 || num(n, 'volts') < 26 ? 'Build the batteries' : 'Pick the wire', num(n, 'volts') > 32 ? 'ignition' : 'climb', num(n, 'volts') > 32 ? 'The electronics burned out' : 'The flight computer reset itself', num(n, 'volts') > 32 ? `${num(n, 'volts').toFixed(0)} V went into boxes made for 28.` : `Only ${at.toFixed(1)} V reached the far end when every actuator moved at once.`, num(n, 'volts') > 32 ? 0.1 : 57),
+      ...f(num(n, 'ah') < 12 * hours * 1.33 * (n.box === 'Heater and blanket, vented' ? 1 : 2.2), 'Build the batteries', 'climb', 'The batteries ran flat', n.box === 'Heater and blanket, vented' ? 'There was not enough in them for the countdown and the flight.' : 'The cold took more than half of what was in them.', 115),
+      ...f(num(n, 'ah') > 20, 'Build the batteries', 'climb', 'The rocket ran out of push', 'The batteries weighed as much as a satellite.', 117),
+      ...f(n.kind === 'Car battery, 2 V a cell', 'Build the batteries', 'climb', 'A battery split open', 'The acid sloshed under acceleration and shorted the plates.', 48),
+      ...f(n.box === 'Bare, sealed tight', 'Keep them warm', 'climb', 'The battery box burst', 'Air sealed inside had nowhere to go as the air outside thinned out. NASA has seen electronics boxes burst this way.', 67),
+      ...f(n.skin === 'PVC' || n.skin === 'Rubber', 'Pick the wire', 'climb', 'A wire shorted out', `${n.skin} insulation cracked in the cold and let two wires touch.`, 41),
+      ...f(num(n, 'awg') < 10, 'Pick the wire', 'climb', 'The rocket ran out of push', 'The harness was as thick as a fire hose.', 115),
+      ...f(pull(n) < 50, 'Crimp the pins', 'climb', 'A wire pulled out of its pin', `The sample crimps held ${pull(n).toFixed(0)} lbf. The drawing asks for 50.`, 23),
+      ...f(yes(n, 'solder'), 'Crimp the pins', 'climb', 'A wire snapped', 'Solder had run up the strands and made a stiff spot. It broke there.', 34),
+      ...f(n.shield !== 'One end', 'Ground the shields', 'climb', 'The gyros went mad', n.shield === 'Both ends' ? 'The shield made a loop, and the actuator current sang in it.' : 'The shield was tied to nothing, so it was an antenna.', 28),
+      ...f(num(n, 'gap', 48) > 12 || !yes(n, 'edge'), 'Lace and clamp it', 'climb', 'A wire shorted out', yes(n, 'edge') ? 'The loose harness beat itself against the wall.' : 'It rubbed through on a sharp edge.', 51),
+      ...f(yes(n, 'flat') || !yes(n, 'charged'), 'Charge the batteries', 'climb', 'The batteries ran flat', 'Nobody charged them after the tests.', 12),
+      ...f(n.fts !== 'Two, each with its own battery' || !yes(n, 'ant') || !yes(n, 'ftsOk'), 'Wire the flight termination', 'climb', 'Range safety destroyed the rocket', 'They lost the signal from its termination receivers. When that happens they do not wait.', 15),
+      ...f(yes(n, 'inert'), 'Take off the red covers', 'climb', 'Range safety destroyed the rocket', 'The inert test plug was still in one receiver, and the other could not vote alone.', 14),
+    ];
+  },
+};
+export { PLUGS };

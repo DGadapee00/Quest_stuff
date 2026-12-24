@@ -1,0 +1,24 @@
+{
+  "name": "orbital-shop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "tsx --test tests/*.test.ts",
+    "smoke": "vite build && (node tests/smoke.mjs mouse & a=$!; node tests/smoke.mjs mission & c=$!; node tests/smoke.mjs headset & b=$!; node tests/smoke.mjs hands & d=$!; node tests/smoke.mjs office & e=$!; node tests/smoke.mjs stand & f=$!; node tests/smoke.mjs stack & g=$!; node tests/smoke.mjs eng & h=$!; wait $a && wait $b && wait $c && wait $d && wait $e && wait $f && wait $g && wait $h)"
+  },
+  "dependencies": {
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.180.0",
+    "iwer": "^2.10.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  }
+}

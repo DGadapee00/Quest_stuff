@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { PARTS } from '../src/sim/catalog';
+import { BAYS } from '../src/sim/plan';
+import { NEEDS, SHORTEST, drill, SIGN_ON, SUMS, TASKS, VEHICLE, WALK, board, check, gate, next, openOffice, plan, shuffled } from '../src/sim/office';
+import { Program, freshState } from '../src/sim/program';
+import { RECIPES } from '../src/sim/shop';
+import { fly, stages } from '../src/sim/flight';
+import { ARTICLES, TestDay, article, flaws, reduction, signTest, trulyMet, truth, type TestId } from '../src/sim/stand';
+import { engineer } from './eng-hand';
+import { burn, lineUp } from './stand-hand';
+import { GOLDEN, make } from './golden';
+import { perfect } from './helpers';
+
+const trainee = () => { const p = new Program(3); p.state.office = openOffice('train'); return p; };
+const good = [...TASKS.map((t) => t.id)];
+const study = (p: Program) => { const o = p.state.office; o.walk = WALK.length; for (const s of SUMS) o.sums[s.id] = +s.answer.toFixed(s.digits); assert.ok(board.size(o)); for (const n of NEEDS) o.proof[n.id] = n.best; assert.equal(board.match(o), null); o.order = [...good]; o.critical = plan(good).critical; assert.equal(board.schedule(o), null); };
+
+test('the design book uses the rocket that flies', () => {
+  const p = new Program(1); p.state.parts.fairing.measured.mass = 45; const s = stages(p.state); assert.deepEqual([s.s1.prop, s.s1.dry, s.s2.prop, s.s2.dry, s.payload, s.fairing, s.s1.thrust, s.s1.ispVac, s.s1.ispSea, s.s2.ispVac], [VEHICLE.prop1, VEHICLE.dry1, VEHICLE.prop2, VEHICLE.dry2, VEHICLE.payload, VEHICLE.fairing, VEHICLE.thrust1, VEHICLE.ispVac1, VEHICLE.ispSea1, VEHICLE.isp2]);
+  // The margin on paper is about what the flight has: by 340 kg it is gone.
+  const heavy = perfect(); heavy.state.parts.payload.measured.mass = 335; assert.ok(fly(heavy.state).ok); heavy.state.parts.payload.measured.mass = 460; assert.ok(!fly(heavy.state).ok);
+});
+test('every sum takes its own rounded answer, and names the usual slips', () => {
+  for (const s of SUMS) { assert.ok(check(s, +s.answer.toFixed(s.digits)).ok, s.id); for (const [w, says] of s.slips) { const v = check(s, w); assert.ok(!v.ok, `${s.id} takes ${w}`); assert.equal(v.says, says, s.id); } assert.ok(!check(s, s.answer * 1.3).ok); assert.match(check(s, s.answer * 1000).says, /units/); }
+});
+test('the plan has to be possible, short, and understood', () => {
+  const o = openOffice('train'); assert.match(board.schedule(o)!, /is planned before/); o.order = [...good]; assert.equal(plan(good).weeks, SHORTEST); assert.match(board.schedule(o)!, /critical path/); o.critical = ['nose']; assert.match(board.schedule(o)!, /slack/); o.critical = plan(good).critical; assert.equal(board.schedule(o), null); assert.ok(o.planned);
+  // Putting something else in front of the engine work costs time.
+  const late = [...good]; late.splice(late.indexOf('buyCopper'), 1); assert.ok(plan(late).stuck.includes('chamber'));
+});
+test('every question and every requirement points at something real', () => {
+  assert.ok(WALK.every((w) => BAYS.some((b) => b.id === w.bay))); assert.equal(WALK[0].bay, 'design');
+  for (const p of PARTS) if (p.byHand) assert.equal(SIGN_ON[p.id]?.length, 3, `${p.id} has no sign-on`);
+  for (const n of NEEDS) { assert.equal(n.best, n.options[0]); for (const op of n.options) assert.ok(op.startsWith('stand:') ? ARTICLES.some((a) => `stand:${a.id}` === op) : RECIPES[n.part as keyof typeof RECIPES].ops.some((q) => q.id === op), `${n.id}: ${op}`); assert.ok(n.best.startsWith('stand:') || GOLDEN[n.part as keyof typeof GOLDEN].some(([op]) => op === n.best), `a careful build never does ${n.part}/${n.best}`); }
+  for (const p of PARTS) if (p.byHand) assert.ok(new Set(Array.from({ length: 12 }, (_, k) => drill(p.id, k).given.join())).size > 5, p.id);
+  for (const p of PARTS) if (p.byHand) for (let k = 0; k < 40; k++) { const d = drill(p.id, k); assert.ok(Number.isFinite(d.answer) && Math.abs(d.answer) > 0.01, `${p.id} ${d.answer}`); assert.ok(check(d, +d.answer.toFixed(d.digits)).ok, `${p.id} rounding ${d.answer}`); assert.ok(d.given.every((g) => !/\d\.\d{4}/.test(g)), d.given.join()); for (const [w] of d.slips) assert.ok(!check(d, w).ok, `${p.id} takes ${w} for ${d.answer}`); }
+  const at = new Set<number>(); for (const w of WALK) at.add(shuffled(w.quiz, 0).findIndex((x) => x.right)); assert.ok(at.size > 1, 'the right answer is not always in one place');
+});
+test('nothing opens out of order in training, and nothing is locked in an open shop', () => {
+  const p = trainee(); assert.match(gate(p.state, 'design')!, /Walk/); assert.equal(p.step('downcomer', 'stock', { metal: '321 stainless' }), null); p.order('ada', 'structures'); p.tick(1); assert.ok(p.state.robots.every((r) => !r.job)); p.order('ada', null);
+  study(p); assert.match(gate(p.state, 'injector')!, /engine design/); assert.match(gate(p.state, 'design')!, /signed on/); p.state.office.signed.design = true; assert.equal(gate(p.state, 'design'), null); assert.equal(make(p, 'design'), null); p.accept('design'); assert.match(gate(p.state, 'injector')!, /signed on/); assert.equal(gate(p.state, 'injector', true), null);
+  assert.equal(gate(new Program(1).state, 'fairing'), null);
+});
+test('someone who only follows the next line gets to the pad', () => {
+  const p = trainee(); p.state.books.cash = 1e6; study(p); const seen: string[] = [];
+  for (let i = 0; i < 400; i++) {
+    const { text, go } = next(p.state); if (seen.at(-1) !== text) seen.push(text);
+    if (go.place === 'sign') p.state.office.signed[go.id] = true;
+    else if (go.place === 'board') { if (p.get(go.id).status === 'inspect') { if (p.badFeatures(go.id).length) p.reject(go.id); else p.accept(go.id); } else p.order('ada', go.id); }
+    else if (go.place === 'part') { if (go.id in RECIPES) assert.equal(make(p, go.id as keyof typeof RECIPES), null, go.id); else p.submit(go.id, go.id === 'loxFlange' ? { od: 4, hub: 1.75, thickness: 0.5, groove: 0.1, finish: 32, holes: 0.004 } : { joints: 8 }); }
+    else if (go.place === 'eng') { assert.ok(!p.rollOut()); engineer(p.state, [go.topic]); }
+    else if (go.place === 'hangar') { const id = p.nextInstall(); if (id) { if (p.away(id)) p.arrive(id); assert.ok(p.install(id)); if (id === 'loxFlange') p.state.bolts.fill(100); } else if (/Roll out/.test(text)) break; }
+    else if (go.place === 'stand') { const id = go.test as TestId, d = new TestDay(id, truth(p.state), flaws(p.state, article(id)), p.state.seed); lineUp(d); burn(d); assert.ok(!d.out!.wreck && !d.out!.found, `${id}: ${JSON.stringify(d.out!.wreck ?? d.out!.found)}`); p.tested(id, d.out!, article(id).fee, article(id).parts); for (const q of reduction(p.state, id)) p.state.stand.last[id]!.sums[q.id] = +q.answer.toFixed(q.digits); assert.equal(signTest(p.state, id, true), null); assert.ok(trulyMet(p.state, id), `${id} ${JSON.stringify(d.out!.data)}`); }
+    else if (go.place === 'office') { assert.ok(!p.rollOut()); for (const n of NEEDS) { assert.ok(board.shown(p.state, n.id), `${n.id} has no evidence`); board.sign(p.state, n.id, 'proven'); } }
+    p.tick(5); for (let k = 0; k < 40; k++) p.tick(1);
+  }
+  assert.ok(p.complete(), seen.slice(-5).join(' | ')); assert.ok(p.rollOut()); assert.ok(fly(p.state).ok, JSON.stringify(fly(p.state).why));
+  assert.ok(seen.findIndex((s) => /engine design/.test(s)) < seen.findIndex((s) => /injector/.test(s)));
+});
+test('evidence is only what was really done, and goes with the part', () => {
+  const p = trainee(); study(p); assert.ok(!board.sign(p.state, 'hold', 'proven')); assert.ok(board.sign(p.state, 'hold', 'risk')); assert.match(gate(p.state, 'flight')!, /21 requirements/); assert.equal(next(freshState(1)).go.place, 'part');
+});
