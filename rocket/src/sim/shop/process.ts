@@ -2,6 +2,7 @@
  * Hand work, step by step. A recipe is a list of things you *can* do to a part, not a script. Nothing here says
  * a step was wrong: it only reports what a person in the shop would have seen. What went wrong comes out later.
  */
+import type { Bead } from '../tig';
 import type { PartId } from '../catalog';
 import { shown } from './say';
 export type RecipeId = 's1Tank' | 'downcomer' | 'fuelLine' | 'press' | 'design' | 'injector' | 'chamber' | 'pump' | 'valves' | 'gasgen' | 's2Engine' | 'tvc' | 'interstage' | 'harness' | 'gnc' | 'fairing';
@@ -22,9 +23,9 @@ export const isChoice = (k: Knob): k is Choice => 'choices' in k;
  * What the hand did: how much of the path it covered, how fast, and how evenly. `turn` is where a handwheel was left,
  * in degrees. `map` is which socket each plug went in, or the order bolts were tightened.
  */
-export interface Hand { cover: number; pace: number; steady: number; turn?: number; map?: number[]; /** What a machine really did, if this step was run on one. */ rig?: Rigged }
+export interface Hand { cover: number; pace: number; steady: number; turn?: number; map?: number[]; /** What the torch left, cell by cell. */ bead?: Bead; /** What a machine really did, if this step was run on one. */ rig?: Rigged }
 /** `set` replaces the plan. `marks` are flaws nobody saw. */
-export interface Rigged { set: Settings; marks: string[]; saw?: string; scrap?: string }
+export interface Rigged { set: Settings; marks: string[]; /** How the travel went, where the step cares. */ hand?: Partial<Hand>; saw?: string; scrap?: string }
 export type HandWork = 'weld' | 'sweep' | 'turn' | 'plug' | 'bolts' | 'bend' | 'stack';
 /** Something to pick up and put on the stand. `top` says what is different about its top side. */
 export interface Piece { name: string; shape: string; /** Meters. */ tall: number; /** It matters how far round it is turned. */ marked?: boolean }
@@ -35,10 +36,14 @@ export interface Op {
   id: string; name: string; group: string; knobs: Knob[]; hand?: HandWork;
   /** For `turn`: what the instrument reads with the handwheel here. */
   feel?: (n: Notes, k: Settings, turn: number, luck: (n: number) => number) => string;
+  /** For `weld` with a TIG torch: the heat that joins it, and the heat that sags it. */
+  tig?: [low: number, high: number];
   /** For `weld`: a second instrument, next to the speed. */
   gauge?: (k: Settings, pace: number) => [label: string, reading: string];
   /** For `plug`: what gets plugged into what. */
   ends?: (n: Notes, luck: (n: number) => number) => { plugs: string[]; sockets: string[] };
+  /** Is there a flaw a test machine would react to? Only the machine is told. */
+  hides?: (n: Notes) => boolean;
   /** For `stack`: what lies on the table. */
   pieces?: Piece[];
   /** Physical impossibility only, like welding a tube that is not there. Never "you should do X first". */
@@ -84,7 +89,7 @@ export function perform(recipe: Recipe, a: Article, opId: string, set: Settings,
   if (no) return { saw: no };
   const { rig } = hand, k = { ...start(op), ...set, ...rig?.set };
   if (rig) { if (rig.marks.length) a.n[`mark.${op.id}`] = rig.marks.join(' '); else delete a.n[`mark.${op.id}`]; }
-  const out = rig?.scrap ? { saw: rig.saw ?? '', scrap: rig.scrap } : op.run(a.n, k, hand, { luck: (n) => luck(a.serial, n), inherited });
+  const out = rig?.scrap ? { saw: rig.saw ?? '', scrap: rig.scrap } : op.run(a.n, k, { ...hand, ...rig?.hand }, { luck: (n) => luck(a.serial, n), inherited });
   const r = typeof out === 'string' ? { saw: out } : out;
   if (rig?.saw) r.saw = rig.saw;
   if (r.scrap) a.scrapped = r.scrap;
@@ -118,14 +123,16 @@ export const dryOp = (group: string): Op => ({
   tip: 'water left inside will plug a pinhole. Watch the dew point of the gas coming out, not the clock.',
 });
 export const leakOp = (group: string, operating: number, holes: (n: Notes) => boolean): Op => ({
-  id: 'leak', name: 'Leak test', group, knobs: [GAS, pick('how', 'Method', 'Brush on soap solution', 'Submerge in water', 'Helium mass spectrometer'), dial('psi', 'Pressure', 'psi', 0, operating * 2, operating / 20), dial('min', 'Hold', 'min', 1, 10, 1)],
+  id: 'leak', name: 'Leak test', group, hides: (n) => holes(n) && num(n, 'wet') <= 0.05, knobs: [GAS, pick('how', 'Method', 'Brush on soap solution', 'Submerge in water', 'Helium mass spectrometer'), dial('psi', 'Pressure', 'psi', 0, operating * 2, operating / 20), dial('min', 'Hold', 'min', 1, 10, 1)],
   run: (n, k) => {
     if (k.how === 'Brush on soap solution') n.soap = true;
     if (k.how === 'Helium mass spectrometer' && k.gas !== 'Helium') return 'The detector only sees helium. The needle sits at zero.';
     if (k.gas === 'Shop air') n.oil = true;
     const wasWet = num(n, 'wet') > 0.05, sees = Number(k.psi) >= operating * 0.98 && Number(k.min) >= (k.how === 'Helium mass spectrometer' ? 2 : 5);
     if (k.how === 'Submerge in water') n.wet = Math.max(num(n, 'wet'), 0.15);
-    if (holes(n) && sees && !wasWet) { n.leakFound = true; return 'A thread of bubbles, one every few seconds, from the same spot.'.replace('A thread of bubbles, one every few seconds,', k.how === 'Helium mass spectrometer' ? 'The needle jumps. Helium is coming' : 'A thread of bubbles, one every few seconds,'); }
+    // On the detector itself, what counts is whether the wand went over the hole.
+    if (k.known === 'no') return 'The needle did not move. Nobody checked that it could.';
+    if (holes(n) && sees && !wasWet && k.heard !== 'no') { n.leakFound = true; return 'A thread of bubbles, one every few seconds, from the same spot.'.replace('A thread of bubbles, one every few seconds,', k.how === 'Helium mass spectrometer' ? 'The needle jumps. Helium is coming' : 'A thread of bubbles, one every few seconds,'); }
     return k.how === 'Helium mass spectrometer' ? 'The needle does not move.' : 'No bubbles.';
   },
   tip: 'full operating pressure, and long enough for a slow leak to make a bubble. NASA has something to say about soap.',

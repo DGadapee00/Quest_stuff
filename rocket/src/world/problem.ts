@@ -1,4 +1,4 @@
-import type { Sum, Verdict } from '../sim/office/sizing';
+import { answerTo, type Sum, type Verdict } from '../sim/office/sizing';
 import { FORMULAS } from '../sim/formulas';
 import { Calc, KEYS, numbers, show } from '../sim/calc';
 import { INK, type Panel } from '../vr/panel';
@@ -41,12 +41,12 @@ export class Calculator {
   private give(write: (v: number) => void): void { if (!this.calc.equals()) return; const v = Number(this.calc.ans.toPrecision(6)); this.calc.clear(); write(v); }
   /** A key on a real keyboard. Enter works out a sum first, and writes it down the second time. */
   key(k: string, write: (v: number) => void): boolean { if (k !== 'Enter') return this.calc.press(k); if (this.calc.open) this.calc.equals(); else this.give(write); return true; }
-  draw(s: Panel, x: number, y: number, w: number, h: number, q: Sum, write: (v: number) => void): void {
+  draw(s: Panel, x: number, y: number, w: number, h: number, q: Sum, write: (v: number, gaveUp?: boolean) => void): void {
     const c = this.calc, v = c.value, facts = numbers(q.given).slice(0, 8), live = v !== null && c.open; s.box(x, y, w, 96, '#0b1218');
     const shut = c.keys.length ? c.unclosed.slice(0, 6) : '', gap = shut && s.measure(shut, 29); if (shut) s.text(shut, x + w - 14, y + 28, 29, INK.on, undefined, 'right'); s.text(c.text.length > 32 ? `…${c.text.slice(-31)}` : c.text || (c.last ? `Ans = ${show(c.ans)}` : '0'), x + w - 14 - (gap || 0), y + 28, c.keys.length ? 29 : 24, c.keys.length ? INK.text : INK.dim, w - 28 - (gap || 0), 'right', c.keys.length > 0);
     s.text(c.says || (live ? `= ${show(v)}` : c.done ? `${c.last.length > 30 ? `…${c.last.slice(-29)}` : c.last} =` : ''), x + w - 14, y + 70, c.says || c.done ? 21 : 30, c.says ? INK.bad : live ? INK.good : INK.dim, w - 130, 'right', live); s.text(q.unit, x + 14, y + 62, 22, INK.dim, 90); s.text('degrees', x + 14, y + 84, 15, INK.dim);
     let top = y + 104; const cw = (w - 18) / 4; facts.forEach((f, i) => s.button(f.label, x + (i % 4) * (cw + 6), top + Math.floor(i / 4) * 42, cw, 37, () => c.put(f.value))); if (facts.length) top += Math.ceil(facts.length / 4) * 42 + 4;
     const rows = KEYS.length / 6, step = Math.min(72, (y + h - 62 - top) / rows), kw = (w - 30) / 6;
-    KEYS.forEach((k, i) => s.button(k, x + (i % 6) * (kw + 6), top + Math.floor(i / 6) * step, kw, step - 6, () => { c.press(k); }, k === '=' && v !== null && c.open)); s.button('Write it down', x, top + rows * step + 2, w, 56, c.keys.length ? () => this.give(write) : null, v !== null && !c.open);
+    KEYS.forEach((k, i) => s.button(k, x + (i % 6) * (kw + 6), top + Math.floor(i / 6) * step, kw, step - 6, () => { c.press(k); }, k === '=' && v !== null && c.open)); s.button('Write it down', x, top + rows * step + 2, w * 0.54, 56, c.keys.length ? () => this.give(write) : null, v !== null && !c.open); s.button('Give up', x + w * 0.54 + 6, top + rows * step + 2, w * 0.46 - 6, 56, () => { c.clear(); write(answerTo(q), true); });
   }
 }

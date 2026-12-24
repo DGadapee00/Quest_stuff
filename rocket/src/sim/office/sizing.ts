@@ -27,6 +27,8 @@ export const SUMS: Sum[] = [
   { id: 'pump', title: 'Oxygen pump power', ask: 'How much shaft power does the oxygen pump take?', unit: 'kW', digits: 0, given: ['Oxygen flow: the line above', 'It has to add 88 bar', 'Oxygen 1,141 kg/m³. The pump is 60% efficient'], hint: 'Volume a second times pressure is power. A poor pump needs more, not less.', example: '10 kg/s, 60 bar, 1,000 kg/m³, 70%: 0.010 × 6,000,000 ÷ 0.7 = 85.7 kW.', answer: (lox / 1141) * 88e5 / 0.6 / 1000, within: 0.02, slips: [[(lox / 1141) * 88e5 * 0.6 / 1000, 'You multiplied by the efficiency. Losses make the shaft work harder.'], [(lox / 1141) * 88e5 / 1000, 'That is a perfect pump.']], why: 'About a hundred horsepower, through a shaft as thick as your thumb. That is why the turbopump is the hard part.' },
 ];
 export type Verdict = { ok: boolean; says: string };
+/** The answer as you would write it down: rounded, and still right. */
+export const answerTo = (s: Sum): number => { const v = Number(s.answer.toFixed(s.digits)); return check(s, v).ok ? v : Number(s.answer.toPrecision(6)); };
 export function check(s: Sum, v: number): Verdict {
   if (Math.abs(v - s.answer) <= Math.abs(s.answer) * s.within) return { ok: true, says: s.why };
   const slip = s.slips.find(([w]) => Math.abs(v - w) <= Math.abs(w) * Math.max(0.01, s.within)); if (slip) return { ok: false, says: slip[1] };

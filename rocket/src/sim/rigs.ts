@@ -4,46 +4,16 @@
  * Time is squeezed: most of these jobs take hours in life. Unless a line says otherwise the numbers are our estimates.
  */
 import { RECIPES } from './shop';
-import { luck as roll, type Fault, type Notes, type RecipeId, type Rigged, type Settings } from './shop/process';
+import { Rig, clamp, flip, lever, spring, wheel, type Gauge, type Luck } from './rig-base';
+import { Balancer, Eroder, Grinder, Plater, Sniffer, Stirrer, Winder, Xray } from './rigs-more';
+import { Bender, Brake, FlowBench, Jet, Puller, Saw, Scanner, Spinner } from './rigs-shop';
+import { luck as roll, type Fault, type Notes, type RecipeId, type Settings } from './shop/process';
 import { note } from './shop/gnc';
 
-export type RigKind = 'press' | 'furnace' | 'autoclave' | 'hydro' | 'pit' | 'roll' | 'printer' | 'slots' | 'booth' | 'crimper' | 'shaker';
-/** `wheel` turns for ever, `lever` stays where you leave it, `spring` goes back when you let go. */
-export interface Control { id: string; label: string; kind: 'wheel' | 'lever' | 'spring' | 'switch'; min: number; max: number; value: number; /** What one turn of a wheel adds. */ turn?: number }
-export interface Gauge { label: string; value: number; unit: string; max: number; digits: number; min?: number }
-type Luck = (n: number) => number;
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-const wheel = (id: string, label: string, min: number, max: number, turn: number, value = min): Control => ({ id, label, kind: 'wheel', min, max, turn, value });
-const lever = (id: string, label: string, min = 0, max = 1): Control => ({ id, label, kind: 'lever', min, max, value: 0 });
-const spring = (id: string, label: string, min = 0, max = 1): Control => ({ id, label, kind: 'spring', min, max, value: 0 });
-const flip = (id: string, label: string, value = 0): Control => ({ id, label, kind: 'switch', min: 0, max: 1, value });
-
-export abstract class Rig {
-  time = 0;
-  readonly marks = new Set<string>();
-  /** The part is ruined: what you saw, and why. */
-  wreck: { saw: string; scrap: string } | null = null;
-  abstract readonly name: string;
-  /** How to run it, as it would be printed on the machine. */
-  abstract readonly card: string[];
-  abstract readonly controls: Control[];
-  constructor(readonly plan: Settings, protected readonly luck: Luck) {}
-  at(id: string): number { return this.controls.find((c) => c.id === id)!.value; }
-  on(id: string): boolean { return this.at(id) > 0.5; }
-  put(id: string, v: number): void { const c = this.controls.find((q) => q.id === id)!; c.value = clamp(v, c.min, c.max); }
-  tick(dt: number): void { for (let left = dt; left > 1e-9 && !this.wreck; left -= 0.02) { const d = Math.min(0.02, left); this.time += d; this.run(d); } }
-  protected plans(id: string): number { return Number(this.plan[id] ?? 0); }
-  protected break(saw: string, scrap: string): void { this.wreck ??= { saw, scrap }; }
-  protected abstract run(dt: number): void;
-  abstract gauges(): Gauge[];
-  /** Why the part cannot be taken out yet. */
-  abstract stuck(): string | false;
-  /** What it really did, in the job card's own terms. */
-  protected abstract did(): Settings;
-  protected saw(): string | undefined { return undefined; }
-  finish(): Rigged { return { set: this.wreck ? {} : this.did(), marks: [...this.marks], ...(this.wreck ?? {}), ...(this.wreck ? {} : { saw: this.saw() }) }; }
-}
-
+export { Rig, type Control, type Gauge } from './rig-base';
+export type RigKind = 'press' | 'furnace' | 'autoclave' | 'hydro' | 'pit' | 'roll' | 'printer' | 'slots' | 'booth' | 'crimper' | 'shaker' | 'grinder' | 'balancer' | 'stirrer' | 'xray' | 'plater' | 'winder' | 'eroder' | 'sniffer' | Extra;
+/** Machines no step hangs on. You can only practice on them. */
+export type Extra = 'saw' | 'jet' | 'brake' | 'bender' | 'spinner' | 'puller' | 'flow' | 'scanner';
 /** A hot impeller goes onto a cold shaft before it cools. One second is one second. */
 class Press extends Rig {
   readonly name = 'Oven and bearing press';
@@ -283,17 +253,27 @@ class Shaker extends Rig {
   protected saw(): string { return `It was loudest at ${this.heard.toFixed(2)} Hz, with the tanks full of water.`; }
 }
 
-const MAKE: Record<RigKind, new (plan: Settings, luck: Luck) => Rig> = { press: Press, furnace: Furnace, autoclave: Autoclave, hydro: Hydro, pit: Pit, roll: Roll, printer: Printer, slots: Slots, booth: Booth, crimper: Crimper, shaker: Shaker };
+const MAKE: Record<RigKind, new (plan: Settings, luck: Luck, there?: Notes) => Rig> = { press: Press, furnace: Furnace, autoclave: Autoclave, hydro: Hydro, pit: Pit, roll: Roll, printer: Printer, slots: Slots, booth: Booth, crimper: Crimper, shaker: Shaker, grinder: Grinder, balancer: Balancer, stirrer: Stirrer, xray: Xray, plater: Plater, winder: Winder, eroder: Eroder, sniffer: Sniffer, saw: Saw, jet: Jet, brake: Brake, bender: Bender, spinner: Spinner, puller: Puller, flow: FlowBench, scanner: Scanner };
 /** Which steps are done on a machine. */
-export const ON: Record<string, RigKind> = { 'pump/shrink': 'press', 'injector/furnace': 'furnace', 'fairing/cure': 'autoclave', 's1Tank/proof': 'hydro', 'downcomer/proof': 'hydro', 'fuelLine/proof': 'hydro', 'press/proof': 'hydro', 'chamber/proof': 'hydro', 'pump/spin': 'pit', 'downcomer/roll': 'roll', 'gasgen/body': 'printer', 'chamber/mill': 'slots', 's1Tank/foam': 'booth', 'harness/crimp': 'crimper', 'gnc/tap': 'shaker' };
-export const rigFor = (id: RecipeId, op: string, set: Settings): RigKind | undefined => id === 'gnc' && String(set.how).startsWith('A guess') ? undefined : id === 's1Tank' && op === 'foam' && !Number(set.mm) ? undefined : ON[`${id}/${op}`];
-export const startRig = (kind: RigKind, plan: Settings, serial: number): Rig => new MAKE[kind](plan, (n) => roll(serial, n));
+export const ON: Record<string, RigKind> = { 'pump/shrink': 'press', 'injector/furnace': 'furnace', 'fairing/cure': 'autoclave', 's1Tank/proof': 'hydro', 'downcomer/proof': 'hydro', 'fuelLine/proof': 'hydro', 'press/proof': 'hydro', 'chamber/proof': 'hydro', 'pump/spin': 'pit', 'downcomer/roll': 'roll', 'gasgen/body': 'printer', 'chamber/mill': 'slots', 's1Tank/foam': 'booth', 'harness/crimp': 'crimper', 'gnc/tap': 'shaker',
+  'pump/shaft': 'grinder', 'pump/balance': 'balancer', 's1Tank/weld': 'stirrer', 'downcomer/xray': 'xray', 'fuelLine/xray': 'xray', 'pump/dye': 'xray', 'chamber/plate': 'plater', 'press/wind': 'winder', 'injector/drill': 'eroder',
+  ...Object.fromEntries((['s1Tank', 'downcomer', 'fuelLine', 'press', 'injector', 'chamber', 'pump', 'gasgen'] as const).map((p) => [`${p}/leak`, 'sniffer' as const])) };
+/** Some choices need no machine: a guess, no foam at all, a twist drill, a brush of soap. */
+export function rigFor(id: RecipeId, op: string, set: Settings): RigKind | undefined {
+  const kind = ON[`${id}/${op}`];
+  if (kind === 'shaker' && String(set.how).startsWith('A guess')) return undefined;
+  if (kind === 'booth' && !Number(set.mm)) return undefined;
+  if (kind === 'eroder' && !String(set.how).startsWith('Spark')) return undefined;
+  if (kind === 'sniffer' && (set.how !== 'Helium mass spectrometer' || set.gas !== 'Helium')) return undefined;
+  return kind;
+}
+export const startRig = (kind: RigKind, plan: Settings, serial: number, there: Notes = {}): Rig => new MAKE[kind](plan, (n) => roll(serial, n), there);
 
 type Mark = Pick<Fault, 'when' | 'head' | 'why' | 'after'>;
 const m = (when: Fault['when'], head: string, why: string, after?: number): Mark => ({ when, head, why, after });
 const TANK = new Set(['s1Tank', 'downcomer', 'fuelLine', 'press']);
 /** What a machine left in the part, and how it ends. */
-const LEFT: Record<string, Mark> = {
+export const LEFT: Record<string, Mark> = {
   crooked: m('climb', 'The turbopump shook itself apart', 'The impeller went onto its shaft crooked. The ram was not square to the table.', 17), bruised: m('climb', 'The impeller hub split', 'It was pressed with more than 4 tons. The shoulder bruised, and a crack grew from it.', 29), crept: m('ignition', 'The impeller rubbed its housing', 'It crept back off its shoulder while it was cooling, because nothing held it down.', 3),
   air: m('ignition', 'The injector posts came loose', 'There was still air in the furnace when it got hot. The braze ran over oxide and did not stick.', 2), warped: m('climb', 'The injector burned through at one edge', 'It was heated so fast that it bent. The posts on one side point at the wall.', 14), scale: m('ignition', 'Flakes blocked the injector', 'The furnace was opened while the part was still hot. Air put a scale on every passage.', 5),
   dry: m('climb', 'The nose fairing buckled', 'The bag was still on the pump under full pressure, or lost its vacuum too early. The resin was sucked out and the skin was dry.', 63), blister: m('climb', 'The nose fairing came apart', 'The autoclave was vented while the panel was hot. Gas in the resin blew it off its core.', 68),
@@ -304,6 +284,12 @@ const LEFT: Record<string, Mark> = {
   smeared: m('climb', 'The chamber wall melted in one stripe', 'The slots were cut without coolant. The copper smeared and narrowed a channel.', 25), uneven: m('climb', 'The chamber wall cracked', 'The cutter wore and nobody followed it. Some walls came out thicker than others and ran hotter.', 41),
   soft: m('climb', 'Foam broke off and hit an engine', 'The foam was sprayed too thick, or over a layer that had not set. It had blisters inside.', 58), patchy: m('fill', 'Ice built up on the tank', 'The foam was much thinner at one end.'),
   strands: m('climb', 'The engines lost power to their controllers', 'A wire was not pushed all the way into its pin before it was crimped. A few strands held it, for a while.', 36), insulation: m('staging', 'The stages did not separate', 'Insulation was crimped inside a pin. The firing signal never got through.'), cracked: m('climb', 'The guidance box went dead', 'It was shaken past 1 g to find its note. A solder joint cracked.', 47),
+  burnt: m('climb', 'The pump shaft snapped', 'It was ground too hot. The wheel was dull or ran dry, and the surface cracked where it burned.', 34), lobed: m('climb', 'The turbopump shook itself apart', 'The shaft was not round. The grinding wheel was pulled away before the sparks died, so the impellers sat out of balance.', 23), undersize: m('ignition', 'The oxygen pump exploded', 'The shaft was ground smaller than planned, so the impeller was loose on its shaft. It fretted until the bright metal lit.', 11),
+  gouged: m('climb', 'The turbine wheel burst', 'The balancing stone was put to the rotor while it was turning. A crack grew from the gouge.', 43),
+  offseam: m('climb', 'The tank split along its long seam', 'The stirring pin wandered off the seam. Part of the joint was never welded.', 38), cold: m('climb', 'The tank split along its long seam', 'The stir weld was started before the metal was hot. There was a tunnel inside it.', 51),
+  pitted: m('climb', 'The cooling jacket split', 'The nickel was full of pits. The bath was not stirred or not filtered, and bubbles sat on the metal.', 37), stressed: m('climb', 'The cooling jacket peeled', 'The nickel was plated from a bath that was too cold or had lost its acid. It went on under stress and pulled itself off the ribs.', 19),
+  dryfiber: m('climb', 'A helium bottle burst', 'The fiber was wound too dry. Where there was no resin, nothing passed the load along.', 49), flooded: m('climb', 'A helium bottle burst', 'The fiber was wound too wet. It floated in the resin and took up slack before it pulled.', 57),
+  recast: m('climb', 'The injector burned through at one edge', 'The holes were burned with too much current. A brittle skin inside them flaked and turned the streams.', 24), arced: m('ignition', 'The injector burned through', 'The electrode was pushed until it shorted. Arcs left pits in the oxygen holes and the streams hit the wall.', 7), tapered: m('climb', 'The injector burned through at one edge', 'The electrode was worn to a point. The last holes were narrow at one end and ran lean.', 31),
 };
 /** Hidden faults from how the machines were run. */
 export function markFaults(id: RecipeId, n: Notes): Fault[] {

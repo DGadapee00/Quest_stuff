@@ -35,7 +35,7 @@ A new game starts in the **program office**. Choose training, or open the whole 
 
 - Walk the building, twelve stops with a question at each.
 - Do every job yourself, or take one seat on a team: propulsion, tanks and structures, fluid systems, avionics, or systems engineering. Computer-run specialists fill the other seats. They build and test their own parts, ask you for the numbers they need, and hold you to theirs. A number that is a little wrong is not caught until the hardware finds it.
-- Stuck? Every sum, both plans, the engine design and the bracket have a “Show me” button.
+- Stuck? “Give up” beside any calculator writes the answer in and shows the working, and one button fills in the whole design book. Every sum, both plans, the engine design and the bracket have a “Show me” button.
 - Fill in the design book: twelve sums that size the rocket, from the speed it needs to the margin it has. Every sum shows its formula and what each letter means, and has a scientific calculator beside it. Press a number in the facts to use it.
 - Choose the evidence for 22 requirements, and put the build in an order that finishes on time.
 - Sign on for each part before you make it: three questions and a sum. A miss gives you new numbers.
@@ -45,7 +45,11 @@ A new game starts in the **program office**. Choose training, or open the whole 
   - **The range** wants a direction, abort lines and few enough people in the way. You also rehearse at the switch that ends a flight.
 - Before launch, a readiness review asks for the record behind every requirement.
 
-1. **Make parts.** Turn the oxygen flange on the lathe, then find its middle and drill its six bolt holes on the mill. Solder the flight computer, or tell a robot to do it. "Ada, go work on the structures" works typed, on the board, or spoken where the browser can listen.
+1. **Make parts.** Turn the oxygen flange on the lathe, then find its middle and drill its six bolt holes on the mill. Solder the flight computer, or tell a robot to do it.
+   The lathe's blank starts off center, and its readout is wrong until you skim, measure and set it. Spindle speed, coolant, tool wear, heat and how hard you push all show in the size and the finish. The bench has iron heat, a tip that goes black, flux, static and a ground pin that will not get hot. The flange bolts want the right grease, steps, a star, and more laps than you think.
+   The oxygen and methane lines are welded with a TIG torch in your hand. Grind the tip, set the gas, tack the joint, wait for the puddle, keep the arc short, dip the right rod, ease the pedal off and hold still until the gas stops. In a headset the grip holds the torch and the trigger is the pedal. With a mouse, up is a longer arc, the wheel (or − and =) is the pedal, and Space dips the rod.
+   **Practice on any machine.** 27 machines stand in numbered places in the building. Walk up to one, or press "Machines", and run it on scrap. Afterwards the trainer says what you left behind. On real parts nobody does. Eight of them are for practice only: band saw, water jet, press brake, tube bender, dome spinner, tensile tester, flow bench and ultrasonic scanner.
+   "Ada, go work on the structures" works typed, on the board, or spoken where the browser can listen.
 2. **Learn the hard parts.** Sixteen systems are done step by step in the workshop: tanks, oxygen and methane lines, helium pressurization, engine design, injector, chamber, turbopump, main valve, gas generator, engine build, engine steering, interstage, power and wiring, guidance and control, and the fairing. That is 280 steps. There is a drawing, a blank work record and a library, and no checklist. Do steps in any order, or skip them. The game never says a step was wrong: tests can mislead you, and a missed step shows up later in a test, on the pad or in flight, traced back to where it happened. "Ask Ada" gives one hint. Once you hand a part in, the robots copy how you made it, mistakes included.
    The **test lab** breaks samples of twelve materials cold, hot, welded, in salt water and in liquid oxygen, before you choose one.
 3. **Inspect.** Robots miss a size about one time in ten. Accept the part, send it back, or accept it anyway and take the risk.
@@ -53,6 +57,7 @@ A new game starts in the **program office**. Choose training, or open the whole 
    - Work out the loads on the stand. There are 26 sums with free-body diagrams, from leg forces and buckling to pump inlet pressure.
    - Line up the valves on a live piping and instrument diagram. The hand valves are turned at the stand, before the area is cleared.
    - Purge, fill, chill and pressurize. Set the red lines, the run time and the ignition timing. Nothing warns you about what you left out.
+   - Fill, bleed and purge valves open part way, from levers on the desk or from the drawing. Fill a warm tank gently. Bleed until clear liquid comes out, because the pump stays warm after the gauge goes cold. Packing can drip once it is cold: watch the gauges, vent, and walk out to take up the nut. Range time is limited.
    - Run it, then work out thrust, mixture, efficiency or stress from your own recording. Every gauge has a zero shift to take off.
    - Sign that it meets the requirement, or that it does not. The readiness review reads what you signed.
 4. **Assemble.** Move parts from their bays on carts, stands and the overhead crane, by the marked aisles. Steer them in. Bolt the flange up with the torque wrench and leak test it.
@@ -90,11 +95,11 @@ In the workshop, the library marks each page as NASA or as our own shop numbers.
 
 The mill's drill feeds, the tube bender's spring-back, and which way round the valve, pump and injector pieces go are our own shop design, not from a NASA drawing.
 
-The test stand uses textbook formulas for loads, choked flow, pump head and thrust, with the usual instrument letters. The stand itself, where hardware lets go, how fast trouble grows, its boil-off and chill times and the price of each run are our estimates.
+The test stand uses textbook formulas for loads, choked flow, pump head and thrust, with the usual instrument letters. The stand itself, where hardware lets go, how fast trouble grows, its boil-off and chill times and the price of each run are our estimates. So are how fast a puddle grows, how long an arc can be before air gets in, the lag between a line gauge and the metal behind it, the packing that shrinks and the price of range time.
 
 One model runs the whole flight, so a fault in one place shows up in others: a seal leak warms its drain long before the pump goes, and a low pump speed drops the chamber pressure, the thrust and the climb. There are 52 ways to fail. Each leaves its own trace, and the tests check that every one can be told from its nearest look-alike. The relations are simple textbook ones. How far each reading moves, how quickly, what the lab finds and what it costs are our estimates.
 
-The building follows how real ones are laid out: parts move one way, clean work is walled off, and the rocket is joined lying down. Its size and machines are our own.
+The building follows how real ones are laid out: parts move one way, clean work is walled off, and the rocket is joined lying down. Its size and machines are our own. The machines' cutting speeds, bend allowances and pressures are handbook-style. How fast tools wear, how far a bolt slackens its neighbors and how likely each slip is are our estimates.
 
 Weld heat, spring-back, bellows travel, plating limits, start timing, how long each fault takes to show, and the gas properties behind the engine design are our estimates. So are all prices, the lab's numbers (round, handbook-style), and most of engine steering, wiring, guidance and composite work, which come from common practice and not from a NASA document. The cooling sums use textbook formulas (Bartz and Dittus-Boelter) and are good to maybe 15 percent. This is a game to learn from, not a work instruction.
 

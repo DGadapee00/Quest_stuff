@@ -22,7 +22,7 @@ interface Hand {
   /** Where the hand is, or for a mouse, the camera. Its -z is where it points. */
   object: THREE.Object3D; mouse: boolean; source?: XRInputSource;
   held?: { object: THREE.Object3D; target: Target; near: boolean; start: THREE.Vector3; angle: number; depth: number; /** The object, as seen from the hand or hands. */ grip?: THREE.Matrix4; at?: THREE.Vector3 };
-  line?: THREE.Line; dot: THREE.Mesh;
+  line?: THREE.Line; dot: THREE.Mesh; /** Which of its two buttons are down. */ down: Set<string>;
 }
 
 export class Interaction {
@@ -40,7 +40,7 @@ export class Interaction {
 
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly camera: THREE.Camera, private readonly rig: THREE.Object3D, scene: THREE.Scene) {
     const dot = () => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.005, 24, 16), new THREE.MeshBasicMaterial({ color: 0xff8a3d, depthTest: false })); m.renderOrder = 9; m.visible = false; scene.add(m); return m; };
-    this.mouse = { object: camera, mouse: true, dot: dot() };
+    this.mouse = { object: camera, mouse: true, dot: dot(), down: new Set() };
     this.hands.push(this.mouse);
     for (const i of [0, 1]) {
       const object = renderer.xr.getController(i);
@@ -48,12 +48,12 @@ export class Interaction {
       const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.0155, 0.075, 12, 32).rotateX(Math.PI / 2 - 0.35).translate(0, -0.012, 0.055), new THREE.MeshStandardMaterial({ color: 0xf1f3f4, roughness: 0.35 }));
       body.add(new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.0045, 16, 48).rotateX(-0.35), new THREE.MeshStandardMaterial({ color: 0xf47b2a, roughness: 0.35 })));
       object.add(line, body); object.visible = false; rig.add(object);
-      const hand: Hand = { object, mouse: false, line, dot: dot() };
+      const hand: Hand = { object, mouse: false, line, dot: dot(), down: new Set() };
       this.hands.push(hand);
       object.addEventListener('connected', (e) => { hand.source = (e as unknown as { data: XRInputSource }).data; });
-      object.addEventListener('disconnected', () => { this.release(hand); hand.source = undefined; hand.dot.visible = false; });
-      for (const s of ['selectstart', 'squeezestart'] as const) object.addEventListener(s, () => this.grab(hand));
-      for (const s of ['selectend', 'squeezeend'] as const) object.addEventListener(s, () => this.release(hand));
+      object.addEventListener('disconnected', () => { hand.down.clear(); this.release(hand); hand.source = undefined; hand.dot.visible = false; });
+      // Trigger or grip, either one holds. Whatever is held is let go when both are up.
+      for (const s of ['select', 'squeeze'] as const) { object.addEventListener(`${s}start`, () => { hand.down.add(s); this.grab(hand); }); object.addEventListener(`${s}end`, () => { hand.down.delete(s); if (!hand.down.size) this.release(hand); }); }
     }
     renderer.xr.addEventListener('sessionend', () => this.releaseAll());
     const el = renderer.domElement;
@@ -67,6 +67,9 @@ export class Interaction {
   enter(scene: THREE.Scene): void { for (const h of this.hands) scene.add(h.dot); }
   /** The controllers, for sticks and buttons. */
   sources(): XRInputSource[] { return this.hands.flatMap((h) => h.source ? [h.source] : []); }
+  get inHeadset(): boolean { return this.renderer.xr.isPresenting; }
+  /** How far the trigger is pulled on the hand holding this, 0 to 1. Null for a mouse, or if nobody holds it. */
+  squeeze(object: THREE.Object3D): number | null { const h = this.hands.find((q) => !q.mouse && q.held?.object === object); return h ? h.source?.gamepad?.buttons[0]?.value ?? 1 : null; }
   /** Shake the hand holding this object, or both hands if there is none. */
   buzz(object: THREE.Object3D | null, strength: number, ms: number): void { for (const h of this.hands) if (!object || h.held?.object === object) this.shake(h, strength, ms); }
   private shake(h: Hand, strength: number, ms: number): void {
@@ -97,7 +100,8 @@ export class Interaction {
     this.ray.ray.origin.setFromMatrixPosition(h.object.matrixWorld);
     this.ray.ray.direction.set(0, 0, -1).transformDirection(h.object.matrixWorld);
   }
-  private shown(o: THREE.Object3D): boolean { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false; return true; }
+  /** On show, and in the world the player is in. The hall and the test stand use the same coordinates, so a lathe can be right behind a valve. */
+  private shown(o: THREE.Object3D): boolean { let here: THREE.Object3D = this.camera; while (here.parent) here = here.parent; let p = o; for (;; p = p.parent) { if (!p.visible) return false; if (!p.parent) return p === here; } }
   private pick(h: Hand): { object: THREE.Object3D; target: Target; point: THREE.Vector3; distance: number; near: boolean; uv?: THREE.Vector2 } | undefined {
     this.aim(h);
     const live = [...this.touchable].filter((o) => this.shown(o));

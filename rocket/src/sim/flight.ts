@@ -50,7 +50,7 @@ function faults(s: ProgramState): Fault[] {
   const over = (id: PartId, f: string) => used(part(id).features.find((x) => x.id === f)!, s.parts[id].measured[f] ?? 0) > FAILS_AT;
   const thin = (id: PartId) => over(id, 'wall') && s.parts[id].measured.wall < part(id).features[0].nominal;
   const show = (id: PartId, f: string) => { const spec = part(id).features.find((x) => x.id === f)!; return `${spec.label.toLowerCase()} ${(s.parts[id].measured[f] ?? 0).toFixed(spec.digits)} ${spec.unit}`.trim(); };
-  const flange = s.parts.loxFlange.measured, leak = leakRate(flange.groove ?? 0, flange.finish ?? 999, s.bolts, flange.holes), joints = s.parts.computer.measured.joints ?? 0;
+  const flange = s.parts.loxFlange.measured, leak = leakRate(flange.groove ?? 0, flange.finish ?? 999, s.bolts, flange.holes, s.seal?.pinched), joints = s.parts.computer.measured.joints ?? 0;
   const engine = (id: PartId, when: When) => { if (over(id, 'throat') || over(id, 'mix')) put(id, when, 4, `${part(id).name} burned through`, show(id, over(id, 'throat') ? 'throat' : 'mix'), 'mixOff'); };
   const burst = (id: PartId, after: number, when: When) => { if (thin(id) || over(id, 'flaw')) put(id, when, after, `${part(id).name} burst`, show(id, thin(id) ? 'wall' : 'flaw'), 'tear'); };
   engine('s1Engines', 'ignition'); engine('s2Engine', 'climb'); burst('s1Tank', 58, 'climb'); burst('s2Tank', 148, 'climb');

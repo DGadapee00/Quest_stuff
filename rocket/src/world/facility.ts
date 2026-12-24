@@ -4,6 +4,7 @@ import type { Department } from '../sim/catalog';
 import { glowAt, hang, shafts } from './lamps';
 import { worn } from './surface';
 import { bolts, stick } from './sticker';
+import { chamber, drafting, drum, lift, meeting, plotter, power, reflow, scope, shelves, turntable, washer } from './fittings';
 import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, sign, turned } from './kit';
 
 const ROOM = 4.2; // ceiling of the rooms along the sides
@@ -23,10 +24,15 @@ const WARM = 0xffd9a0, WHITE = 0xe9f2ff, CYAN = 0x35d6ff, AMBER = 0xff6a1f, MOON
 
 const hazardTall = () => new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.2, map: canvasTexture(64, 128, (c) => { c.fillStyle = '#c98a10'; c.fillRect(0, 0, 64, 128); c.fillStyle = '#14171a'; for (let y = -64; y < 192; y += 64) { c.beginPath(); c.moveTo(0, y + 48); c.lineTo(64, y); c.lineTo(64, y + 32); c.lineTo(0, y + 80); c.fill(); } }, [1, 7]) });
 /** The building: the shell, the bays, and everything in them that stays put. */
+/** What is stenciled on the floor in front of each. */
+const TITLE: Record<string, string> = { jet: 'WATER JET', spinner: 'DOME SPINNER', stirrer: 'STIR WELDER', brake: 'PRESS BRAKE', roll: 'PLATE ROLLS', scanner: 'ULTRASONIC SCANNER', plater: 'NICKEL BATH', structures: 'TANK BENCH', saw: 'BAND SAW', puller: 'TENSILE TESTER', slots: 'SLOT MILL', eroder: 'SPARK DRILL', printer: 'POWDER PRINTER', furnace: 'VACUUM FURNACE', press: 'BEARING PRESS', bender: 'TUBE BENDER', sniffer: 'LEAK DETECTOR', engines: 'ENGINE BENCH', balancer: 'BALANCING', pit: 'SPIN PIT', flow: 'FLOW BENCH', winder: 'COMPOSITES BENCH', tow: 'FILAMENT WINDER', hydro: 'PROOF STAND', xray: 'X-RAY', shaker: 'SHAKER', booth: 'FOAM BOOTH', crimper: 'CRIMPING', bench: 'ELECTRONICS', avionics: 'AVIONICS BENCH' };
+
 export class Facility {
   readonly root = new THREE.Group();
   /** One group for each bay, so what is behind a wall need not be drawn. */
   readonly rooms = {} as Record<BayId, THREE.Group>;
+  /** Things that drive about. Kept apart, so that where they start is not taken for a wall. */ readonly moving = new THREE.Group();
+  private readonly turns: ((t: number, dt: number, eye: THREE.Vector3) => void)[] = []; private clock = 0;
   /** Cutters on the crew's machines. */
   readonly spinners: Record<Department, THREE.Object3D>;
   private readonly shade: THREE.MeshBasicMaterial;
@@ -40,9 +46,20 @@ export class Facility {
     this.shell();
     for (const b of BAYS) { const g = this.rooms[b.id] = new THREE.Group(); this.root.add(g); this.bay(b, g); }
     const r = this.rooms; this.stores(r.stores); this.machining(r.machining); this.printing(r.printing); this.heat(r.heat); this.engines(r.engines); this.lifts(r.lifts); this.composites(r.composites); this.proof(r.proof); this.booth(r.booth); this.avionics(r.avionics); this.design(r.design); this.control(r.control); this.tanks(r.tanks); this.high(r.high);
+    this.fit(r); this.places(); for (const g of [this.cart()]) this.moving.add(g);
     this.spinners = { structures: this.gantry(r.tanks, ...CELLS.structures, 1.7), engines: this.gantry(r.machining, ...CELLS.engines, 1), avionics: this.placer(r.avionics, ...CELLS.avionics) };
     // It throws no sharp shadows of its own: soft ones are painted on the floor instead.
     for (const g of Object.values(r)) bake(g, false);
+  }
+
+  /** Equipment that runs by itself, along the walls and out of the way. */
+  private fit(r: Record<BayId, THREE.Group>): void {
+    const N = Math.PI, E = Math.PI / 2, W = -Math.PI / 2, run = (...all: ((t: number, dt: number) => void)[][]) => { for (const set of all) this.turns.push(...set); };
+    const a = r.avionics; run(reflow(a, -19.3, 18.7, E), chamber(a, -12.95, 22.3, N), scope(a, -5.55, 13.7, W), scope(a, -7.7, 11.65)); shelves(a, -19.7, 14.2, E, 2.4, false); for (const [w, d, x, z] of [[1.1, 2.8, -19.3, 18.7], [1.4, 1.2, -12.95, 22.3], [0.9, 1.6, -5.55, 13.7], [1.6, 0.9, -7.7, 11.65]]) this.under(a, w, d, x, z);
+    const d = r.design; run(plotter(d, 2.9, 11.9)); shelves(d, -4.72, 19.1, E, 2.4, true); drafting(d, -3.7, 12.4); meeting(d, -2.9, 18.5, (g, x, z) => this.chair(g, x, z)); this.under(d, 2, 2, -2.9, 18.5); this.under(d, 1.8, 0.9, 2.9, 11.9); this.under(d, 1.5, 1, -3.7, 12.4);
+    const e = r.engines; run(turntable(e, -4.1, -21.4), washer(e, 3.75, -12, N)); shelves(e, 7.72, -17.4, W, 3, false); shelves(e, -7.72, -13.6, E, 2.4, false); this.under(e, 1.6, 1.6, -4.1, -21.4); this.under(e, 2.6, 1, 3.75, -12);
+    const l = r.lifts; run(lift(l, 9.6, -14, 0, (p, x, y, z, s) => this.bell(p, x, y, z, s)), power(l, 14.2, -18.6, W)); this.under(l, 1.7, 1.7, 9.6, -14); this.under(l, 0.9, 1.6, 14.2, -18.6);
+    const h = r.high; run(power(h, -5.2, -6.5)); drum(h, 1.4, -6.5, 0xd96f2a); drum(h, 2.6, -6.5, 0x2f6fa8); drum(h, -2.4, -6.5, 0x15191c); this.under(h, 1.6, 0.9, -5.2, -6.5); for (const x of [1.4, 2.6, -2.4]) this.under(h, 0.9, 0.9, x, -6.5);
   }
 
   /** A soft dark patch where something stands. */
@@ -160,6 +177,50 @@ export class Facility {
     const arm = new THREE.Group(); arm.userData.live = true; arm.position.set(x, 1.45, z); g.add(arm); slab(arm, 0.7, 0.05, 0.06, 0.2, 0, 0, darkMetal()); tube(arm, 0.015, 0.4, 0.5, -0.18, 0, metal()); bake(arm); return arm;
   }
 
+  // ---- things that work by themselves ----
+  /** Keep them going, if anyone is near enough to see. */
+  tick(dt: number, eye: THREE.Vector3): void { if (eye.x > 20 || eye.y > 20) return; this.clock += dt; for (const f of this.turns) f(this.clock, dt, eye); }
+  private part<T extends THREE.Object3D>(p: THREE.Object3D, o: T): T { o.userData.live = true; p.add(o); return o; }
+  /** A closed cutting center: door, window, lamp inside, and a spindle that never stops. */
+  private center(g: THREE.Object3D, x: number, z: number): void {
+    const r = new THREE.Group(); r.position.set(x, 0, z); g.add(r); box(r, 2.6, 0.75, 1.7, 0, 0.4, 0, PALE(), 0.05); box(r, 2.6, 0.5, 1.7, 0, 2.15, 0, PALE(), 0.05); for (const s of [-1, 1]) box(r, 0.45, 1.3, 1.7, s * 1.075, 1.35, 0, s > 0 ? BLUE() : PALE(), 0.03); slab(r, 1.7, 1.2, 0.05, 0, 1.35, -0.8, darkMetal()); slab(r, 1.6, 0.06, 1.2, 0, 0.82, 0, metal()); box(r, 0.34, 0.22, 0.3, 0.05, 0.95, 0.1, darkMetal(), 0.01); box(r, 0.4, 0.1, 0.34, 0.05, 1.11, 0.1, metal(), 0.01); add(r, new THREE.PlaneGeometry(1.5, 0.08).rotateX(Math.PI / 2), lit(0xe6f1ff, 6), 0, 1.89, 0.1); const pane = slab(r, 1.68, 1.1, 0.02, 0, 1.36, 0.82, this.pane); pane.castShadow = false; for (const s of [-0.84, 0, 0.84]) slab(r, 0.05, 1.15, 0.05, s, 1.36, 0.83, darkMetal()); slab(r, 0.03, 0.4, 0.05, 0.08, 1.36, 0.87, metal()); this.screen(r, 1.07, 1.6, 0.87, 0, 0x5fb489, 0.32); add(r, new THREE.PlaneGeometry(0.2, 0.05), lit(0x5fe39a, 3), 1.07, 1.1, 0.853); stick(r, 'pinch', 0.2, -1.07, 1.6, 0.853); stick(r, 'spin', 0.2, -1.07, 1.35, 0.853); stick(r, 'plateA', 0.18, -1.07, 1.1, 0.853); stick(r, 'stripe', 1.6, 0, 0.2, 0.853); this.under(g, 2.8, 2, x, z);
+    const head = this.part(r, new THREE.Group()); tube(head, 0.1, 0.4, 0, 1.68, 0, PALE()); tube(head, 0.05, 0.1, 0, 1.43, 0, metal()); const bit = this.part(head, new THREE.Group()); bit.position.y = 1.3; tube(bit, 0.016, 0.2, 0, 0, 0, metal(), 12); slab(bit, 0.04, 0.12, 0.006, 0, -0.03, 0, darkMetal()); bake(bit); bake(head); const spray = this.part(r, add(r, new THREE.ConeGeometry(0.12, 0.3, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xd8f0ea, transparent: true, opacity: 0.22, depthWrite: false }), 0, 1.28, 0)); const o = x * 1.7;
+    this.turns.push((t, dt) => { head.position.set(0.05 + 0.17 * Math.sin((t + o) * 0.9), 0.02 + 0.03 * Math.max(0, Math.sin((t + o) * 0.31)), 0.1 + 0.13 * Math.sin((t + o) * 0.47)); bit.rotation.y += dt * 40; spray.position.x = head.position.x; spray.position.z = head.position.z; });
+  }
+  /** The bridge of the measuring table, going from point to point and touching each one. */
+  private toucher(g: THREE.Object3D, x: number, z: number): void {
+    box(g, 0.5, 0.18, 0.5, x + 0.2, 0.9, z + 0.05, metal(), 0.02); tube(g, 0.12, 0.2, x - 0.4, 0.91, z + 0.1, metal(), 40); const q = this.part(g, new THREE.Group()); q.position.set(x, 0, z); slab(q, 0.2, 0.4, 0.3, 0, 2.3, 0.2, PALE()); slab(q, 0.1, 0.9, 0.1, 0, 1.75, 0.2, metal()); slab(q, 0.014, 0.16, 0.014, 0, 1.24, 0.2, darkMetal()); add(q, new THREE.SphereGeometry(0.016, 14, 10), paint(0xc23b3b, 0, 0.2), 0, 1.16, 0.2); bake(q); const at = [[-0.5, 0], [-0.3, 0], [0.05, 0], [0.35, 0], [0.2, 0]];
+    this.turns.push((t) => { const n = Math.floor(t / 2.4), k = (t / 2.4) % 1, a = at[n % at.length][0], b = at[(n + 1) % at.length][0], go = Math.min(1, k * 2); q.position.x = x + a + (b - a) * (go * go * (3 - 2 * go)); q.position.y = k > 0.55 ? -0.1 * Math.sin(Math.min(1, (k - 0.55) / 0.4) * Math.PI) : 0; });
+  }
+  /** A robot arm on a rail, welding brackets along a finished barrel. */
+  private welder(g: THREE.Object3D, x: number, z: number): void {
+    slab(g, 7.2, 0.14, 0.5, x, 0.09, z, darkMetal()); for (const k of [-0.17, 0.17]) slab(g, 7.2, 0.05, 0.05, x, 0.18, z + k, metal()); for (let i = 0; i < 9; i++) { slab(g, 0.16, 0.05, 0.08, x - 3.2 + i * 0.8, 1.02, z - 1.18, metal()); }
+    const r = this.part(g, new THREE.Group()); r.position.set(x, 0, z); const o = paint(0xd96f2a, 0.1, 0.36), limb = (len: number, w: number, px: number, py: number, pz: number, tilt: number) => { const m = box(r, w, len, w, px, py, pz, o, 0.04); m.rotation.x = tilt; }; box(r, 0.6, 0.16, 0.5, 0, 0.28, 0, darkMetal(), 0.02); tube(r, 0.2, 0.3, 0, 0.5, 0, o, 32); limb(0.95, 0.17, 0, 1.02, -0.12, -0.3); add(r, new THREE.SphereGeometry(0.13, 24, 16), darkMetal(), 0, 0.62, 0); add(r, new THREE.SphereGeometry(0.12, 24, 16), darkMetal(), 0, 1.46, -0.26); limb(0.62, 0.12, 0, 1.32, -0.55, 1.12); add(r, new THREE.SphereGeometry(0.07, 20, 14), darkMetal(), 0, 1.18, -0.84); limb(0.24, 0.05, 0, 1.12, -0.97, 1.1); pipe(r, [[0.12, 0.6, 0.05], [0.18, 1.2, 0], [0.12, 1.62, -0.3], [0.1, 1.4, -0.7], [0.02, 1.16, -0.9]], 0.016, BLACK()); bake(r); const arc = this.part(r, add(r, new THREE.SphereGeometry(0.022, 12, 8), lit(0xcfe4ff, 14), 0, 1.06, -1.09)), n = 26, spit = this.part(r, new THREE.InstancedMesh(new THREE.BoxGeometry(0.006, 0.006, 0.02), lit(0xffb35a, 7), n)); spit.frustumCulled = false; const m = new THREE.Matrix4();
+    this.turns.push((t, dt) => { const lap = (t * 0.05) % 2, k = lap < 1 ? lap : 2 - lap, spot = k * 8, stay = spot % 1; void dt; const s = stay < 0.55 ? 0 : (stay - 0.55) / 0.45; r.position.x = x - 3.2 + (Math.floor(spot) + s * s * (3 - 2 * s)) * 0.8; const on = stay < 0.5; arc.visible = on && Math.random() < 0.8; spit.visible = on; if (on) { for (let i = 0; i < n; i++) { const f = Math.random() * 0.5; spit.setMatrixAt(i, m.makeTranslation((Math.random() - 0.5) * f, 1.05 - f * f * 1.6 + f * 0.3 * Math.random(), -1.05 + f * 0.7 * Math.random())); } spit.instanceMatrix.needsUpdate = true; } });
+  }
+  /** The clear lane down the tank line, with arrows toward the door. */
+  private lane(g: THREE.Object3D): void { for (const z of [-1.25, 1.25]) flat(g, 38, 0.08, -38.4, z, paint(0xd9dcd6, 0, 0.7), 0.0085); const arrow = new THREE.Shape([[-0.5, -0.09], [0.1, -0.09], [0.1, -0.28], [0.6, 0], [0.1, 0.28], [0.1, 0.09], [-0.5, 0.09]].map(([a, b]) => new THREE.Vector2(a, b))); for (let x = -55; x < -19; x += 5) { const a = add(g, new THREE.ShapeGeometry(arrow).rotateX(-Math.PI / 2), paint(0xd9dcd6, 0, 0.7), x, 0.0085, 0); a.castShadow = false; } }
+  /** A small crane on a post, for what is too heavy to lift. */
+  private jib(g: THREE.Object3D, x: number, z: number, way: number): void { const s = Math.sign(-z); tube(g, 0.13, 3.9, x, 1.95, z, YELLOW(), 32); tube(g, 0.24, 0.05, x, 0.03, z, darkMetal(), 32); const b = slab(g, 0.14, 0.22, 2.9, x + way * 0.55, 3.75, z + s * 1.3, YELLOW()); b.rotation.y = way * s * 0.4; box(g, 0.24, 0.3, 0.24, x + way * 0.85, 3.5, z + s * 2.0, darkMetal(), 0.03); slab(g, 0.015, 1.1, 0.015, x + way * 0.85, 2.8, z + s * 2.0, metal()); add(g, new THREE.TorusGeometry(0.06, 0.015, 10, 24, 4.6), metal(), x + way * 0.85, 2.2, z + s * 2.0); sign(g, '500 kg', 0.4, x + way * 0.28, 3.98, z + s * 0.65); this.under(g, 0.6, 0.6, x, z); }
+  /** A tray on wheels that follows a wire in the floor, and waits if you are in its way. */
+  private cart(): THREE.Object3D {
+    const r = new THREE.Group(); box(r, 1.7, 0.24, 1.0, 0, 0.24, 0, YELLOW(), 0.05); slab(r, 1.5, 0.05, 0.86, 0, 0.385, 0, BLACK()); for (const x of [-0.55, 0.55]) for (const z of [-0.42, 0.42]) { const w = tube(r, 0.1, 0.08, x, 0.1, z, BLACK(), 24); w.rotation.x = Math.PI / 2; } stick(r, 'stripe', 1.4, 0, 0.22, 0.503); const d = add(r, new THREE.SphereGeometry(0.4, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), metal(), 0, 0.42, 0); d.scale.y = 0.5; tube(r, 0.41, 0.03, 0, 0.42, 0, darkMetal(), 48); bake(r); const lamp = this.part(r, add(r, new THREE.CylinderGeometry(0.04, 0.05, 0.06, 20), lit(0xffa030, 6), 0.74, 0.43, 0.38)); r.position.set(-56.5, 0, 0); let way = 1, rest = 0;
+    this.turns.push((t, dt, eye) => { lamp.visible = t % 1 < 0.5; if (rest > 0) { rest -= dt; return; } const ahead = (eye.x - r.position.x) * way; if (Math.abs(eye.z) < 1.5 && ahead > -1.2 && ahead < 2.8) return; r.position.x += way * 0.8 * dt; if (r.position.x > -19 || r.position.x < -56.5) { r.position.x = Math.max(-56.5, Math.min(-19, r.position.x)); way = -way; rest = 9; } }); return r;
+  }
+  /** Tools on a board, each with its outline painted behind it, so a missing one shows. */
+  private readonly shadow = new THREE.MeshStandardMaterial({ roughness: 0.75, map: canvasTexture(1024, 512, (c) => {
+    c.fillStyle = '#cfd4d2'; c.fillRect(0, 0, 1024, 512); c.fillStyle = 'rgba(60,70,76,.35)'; for (let x = 16; x < 1024; x += 32) for (let y = 16; y < 512; y += 32) { c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill(); }
+    const tool = (x: number, y: number, draw: () => void) => { c.save(); c.translate(x, y); c.fillStyle = '#c23b2c'; c.strokeStyle = '#c23b2c'; c.lineWidth = 12; c.lineJoin = 'round'; draw(); c.stroke(); c.fill(); c.lineWidth = 1; c.translate(-3, -4); c.fillStyle = '#5c666d'; c.strokeStyle = '#343c42'; draw(); c.fill(); c.stroke(); c.restore(); };
+    for (let i = 0; i < 9; i++) { const s = 0.6 + i * 0.06; tool(60 + i * 58, 60, () => { c.beginPath(); c.rect(-7 * s, 20 * s, 14 * s, 150 * s); c.moveTo(24 * s, 8 * s); c.arc(0, 8 * s, 24 * s, 0, 5.2); c.closePath(); }); } for (let i = 0; i < 5; i++) tool(630 + i * 82, 50, () => { c.beginPath(); c.rect(-34, 0, 68, 30); c.rect(-7, 30, 14, 130 + i * 6); }); for (let i = 0; i < 7; i++) tool(60 + i * 62, 290, () => { c.beginPath(); c.rect(-13, 0, 26, 70); c.rect(-5, 70, 10, 90 - i * 6); }); for (let i = 0; i < 3; i++) tool(560 + i * 100, 300, () => { c.beginPath(); c.moveTo(0, 60); c.lineTo(-26, 160); c.lineTo(-12, 160); c.lineTo(0, 90); c.lineTo(12, 160); c.lineTo(26, 160); c.lineTo(10, 50); c.lineTo(14, 0); c.lineTo(-14, 0); c.lineTo(-10, 50); c.closePath(); }); tool(870, 300, () => { c.beginPath(); c.rect(0, 0, 14, 160); c.rect(14, 146, 100, 14); });
+  }) });
+  private boards(g: THREE.Object3D, x: number, wide: number): void { const n = Math.max(1, Math.round(wide / 2.5)); for (let i = 0; i < n; i++) { const a = x - wide / 2 + (i + 0.5) * (wide / n); slab(g, 2.3, 1.2, 0.03, a, 3.0, -22.9, darkMetal()); const p = add(g, new THREE.PlaneGeometry(2.2, 1.1), this.shadow, a, 3.0, -22.88); p.castShadow = false; } }
+  private vise(g: THREE.Object3D, x: number, z: number): void { box(g, 0.16, 0.12, 0.26, x, 0.99, z, BLUE(), 0.02); for (const s of [-0.07, 0.07]) box(g, 0.2, 0.08, 0.04, x, 1.08, z + s, darkMetal(), 0.006); const h = tube(g, 0.01, 0.26, x, 1.0, z + 0.2, metal(), 12); h.rotation.z = 1.2; }
+  /** Every place has a painted edge and a number, in the order the work goes. */
+  private places(): void {
+    const all = Object.entries(SPOTS).filter(([k]) => k !== 'desk'), order = BAYS.map((b) => b.id), bayAt = ([x, z]: readonly number[]) => BAYS.find((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)!; all.sort((a, b) => order.indexOf(bayAt(a[1]).id) - order.indexOf(bayAt(b[1]).id) || a[1][0] - b[1][0]); const W = 1024, R = 124, map = canvasTexture(W, R * all.length, (c) => { c.fillStyle = '#e9ebe6'; c.font = '700 92px system-ui'; c.textAlign = 'center'; all.forEach(([k], i) => c.fillText(`${String(i + 1).padStart(2, '0')}   ${TITLE[k] ?? k.toUpperCase()}`, W / 2, R * i + 94, W - 20)); }), ink = new THREE.MeshStandardMaterial({ map, transparent: true, opacity: 0.8, roughness: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), line = paint(0xd9a21c, 0, 0.6);
+    all.forEach(([k, [x, z]], i) => { const b = bayAt([x, z]), g = this.rooms[b.id], wide = k === 'stirrer' ? 4.4 : k === 'autoclave' ? 3 : 2.86, near = Math.min(z + 1.86, b.z1 - 0.25), far = Math.max(z - (k === 'autoclave' ? 1.2 : 1.0), b.z0 + 0.15); for (const q of [near, far]) flat(g, wide, 0.06, x, q, line, 0.0095); for (const s of [-1, 1]) flat(g, 0.06, near - far, x + (s * wide) / 2, (near + far) / 2, line, 0.0095); const p = new THREE.PlaneGeometry(2.5, 2.5 * R / W).rotateX(-Math.PI / 2), uv = p.attributes.uv; for (let j = 0; j < 4; j++) uv.setY(j, 1 - (i + 1 - uv.getY(j)) / all.length); add(g, p, ink, x, 0.0115, near - 0.2).castShadow = false; this.under(g, 1.9, 1.2, x, z); });
+  }
+
   // ---- the bays ----
   private stores(g: THREE.Group): void {
     for (const z of [-21.8, -18.4]) this.rack(g, -55.6, z, 9.4, true, z < -20 ? 1 : 4); this.rack(g, -60.2, -14.2, 4.6, false, 3);
@@ -171,31 +232,30 @@ export class Facility {
     const r = new THREE.Group(); r.position.set(x, 0, z); r.rotation.y = turn; g.add(r); box(r, 1.0, 0.7, 1.5, 0, 0.62, 0.2, YELLOW(), 0.1); box(r, 0.98, 0.5, 0.45, 0, 1.0, 0.85, BLACK(), 0.08); for (const s of [-1, 1]) { slab(r, 0.06, 1.2, 0.06, s * 0.46, 1.5, -0.45, BLACK()); slab(r, 0.06, 1.1, 0.06, s * 0.46, 1.45, 0.75, BLACK()); slab(r, 0.08, 2.2, 0.1, s * 0.3, 1.2, -0.72, darkMetal()); slab(r, 0.12, 0.04, 1.1, s * 0.25, 0.08, -1.3, darkMetal()); } slab(r, 1, 0.05, 1.3, 0, 2.08, 0.15, BLACK()); box(r, 0.45, 0.5, 0.1, 0, 1.1, 0.5, BLACK(), 0.04); for (const [k, j, q] of [[0.46, -0.4, 0.3], [-0.46, -0.4, 0.3], [0.44, 0.75, 0.24], [-0.44, 0.75, 0.24]]) { const w = tube(r, q, 0.2, k, q, j, BLACK(), 28); w.rotation.z = Math.PI / 2; } this.under(g, 1.2, 1.9, x, z);
   }
   private machining(g: THREE.Group): void {
-    // A surface grinder, a band saw and an inspection table that measures by touch.
-    const [x, z] = SPOTS.grinder; box(g, 1.5, 0.8, 0.8, x, 0.4, z, BLUE(), 0.05); slab(g, 1.3, 0.1, 0.34, x, 0.9, z + 0.1, metal()); box(g, 0.5, 1.2, 0.4, x, 1.4, z - 0.3, PALE(), 0.05); const wheel = tube(g, 0.17, 0.05, x, 1.2, z + 0.1, paint(0x9fb0c0, 0, 0.9), 40); wheel.rotation.x = Math.PI / 2; this.under(g, 1.6, 1, x, z); sign(g, 'Surface grinder', 0.9, x, 2.2, z - 0.08);
-    box(g, 0.7, 1.9, 0.6, -48.9, 0.95, -20.6, paint(0x5b7a4f, 0.1, 0.4), 0.06); slab(g, 1.2, 0.08, 0.7, -48.6, 0.95, -19.9, metal());
-    slab(g, 2.6, 0.8, 1.6, -34.2, 0.4, -20.8, paint(0x2b2e31, 0.1, 0.25)); for (const s of [-1, 1]) slab(g, 0.24, 1.5, 0.3, -34.2 + s * 1.15, 1.55, -20.8, PALE()); slab(g, 2.6, 0.26, 0.34, -34.2, 2.35, -20.8, PALE()); slab(g, 0.2, 1, 0.2, -34, 1.9, -20.6, metal()); add(g, new THREE.SphereGeometry(0.02, 16, 12), paint(0xc23b3b, 0, 0.2), -34, 1.3, -20.6); this.under(g, 2.8, 1.8, -34.2, -20.8); sign(g, 'Inspection', 1.2, -34.2, 2.75, -20.6);
-    for (const [a, b, c] of [[-44, -21.9, 0xb8362f], [-42.5, -21.9, 0xb8362f], [-46.6, -21.9, 0x2b3a45]]) this.chest(g, a, b, c); this.chest(g, -31, -14, 0x2b3a45, -Math.PI / 2);
-    for (const a of [-47.8, -40.2]) { box(g, 0.9, 0.6, 0.7, a, 0.35, -13.2, paint(0x3f6f55, 0.1, 0.5), 0.03); for (let i = 0; i < 26; i++) { const c = add(g, new THREE.TorusGeometry(0.03, 0.006, 5, 10, 4), i % 3 ? metal() : paint(0xb87040, 0.9, 0.35), a - 0.32 + ((i * 37) % 64) / 100, 0.66 + ((i * 13) % 7) / 100, -13.45 + ((i * 23) % 50) / 100); c.rotation.set(i, i * 2, 0); } this.under(g, 1, 0.8, a, -13.2); }
+    // Two closed cutting centers that run by themselves, and an inspection table that measures by touch.
+    for (const x of [-47.4, -43.9]) this.center(g, x, -21.3); this.boards(g, -45.6, 8); this.boards(g, -32.6, 4);
+    slab(g, 2.6, 0.8, 1.6, -34.2, 0.4, -20.8, paint(0x2b2e31, 0.1, 0.25)); for (const s of [-1, 1]) slab(g, 0.24, 1.5, 0.3, -34.2 + s * 1.15, 1.55, -20.8, PALE()); slab(g, 2.6, 0.26, 0.34, -34.2, 2.35, -20.8, PALE()); this.toucher(g, -34.2, -20.8); this.under(g, 2.8, 1.8, -34.2, -20.8); sign(g, 'Inspection', 1.2, -34.2, 2.75, -20.6);
+    for (const [a, b, c] of [[-49.3, -18.4, 0xb8362f]]) this.chest(g, a, b, c, Math.PI / 2); this.chest(g, -30.7, -15.6, 0x2b3a45, -Math.PI / 2); this.table(g, 2.4, -44.2, -13.1, WOOD()); this.vise(g, -44.9, -12.95);
+    for (const a of [-49.3, -36.2]) { box(g, 0.9, 0.6, 0.7, a, 0.35, -13.2, paint(0x3f6f55, 0.1, 0.5), 0.03); for (let i = 0; i < 26; i++) { const c = add(g, new THREE.TorusGeometry(0.03, 0.006, 5, 10, 4), i % 3 ? metal() : paint(0xb87040, 0.9, 0.35), a - 0.32 + ((i * 37) % 64) / 100, 0.66 + ((i * 13) % 7) / 100, -13.45 + ((i * 23) % 50) / 100); c.rotation.set(i, i * 2, 0); } this.under(g, 1, 0.8, a, -13.2); }
     this.bottles(g, -36.8, -22.5, 4);
   }
   private printing(g: THREE.Group): void {
     // A row of printers. The one you use stands in front.
     for (const x of [-28, -25.9, -23.2, -21]) { box(g, 1.7, 2.1, 1.3, x, 1.05, -21.6, PALE(), 0.05); slab(g, 0.7, 0.6, 0.03, x - 0.2, 1.35, -20.94, paint(0x14202a, 0.3, 0.15)); add(g, new THREE.PlaneGeometry(0.5, 0.36), this.shows(0xe58a3a), x - 0.2, 1.33, -20.922); this.screen(g, x + 0.55, 1.4, -20.9, 0, 0x3fb6d8, 0.34); add(g, new THREE.CylinderGeometry(0.035, 0.035, 0.14, 16), lit(0x5fe39a), x + 0.7, 2.18, -21.2); this.under(g, 1.8, 1.4, x, -21.6); }
     // Powder station, sieve, sealed drums and an argon tank.
-    box(g, 1, 1.7, 0.9, -28.8, 0.85, -14.2, PALE(), 0.05); turned(g, [[0.05, 0.5], [0.1, 0.55], [0.4, 1.0], [0.42, 1.05]], metal(), -28.8, 0.7, -14.2); for (let i = 0; i < 6; i++) { tube(g, 0.24, 0.62, -20.1, 0.31, -18.5 + i * 0.6, paint([0xb87040, 0x8b98a3][i % 2], 0.6, 0.4), 28); slab(g, 0.2, 0.12, 0.002, -20.345, 0.4, -18.5 + i * 0.6, lit(0xf5d94a)); }
+    box(g, 1, 1.7, 0.9, -28.8, 0.85, -12.5, PALE(), 0.05); turned(g, [[0.05, 0.5], [0.1, 0.55], [0.4, 1.0], [0.42, 1.05]], metal(), -28.8, 0.7, -12.5); for (let i = 0; i < 6; i++) { tube(g, 0.24, 0.62, -20.1, 0.31, -18.5 + i * 0.6, paint([0xb87040, 0x8b98a3][i % 2], 0.6, 0.4), 28); slab(g, 0.2, 0.12, 0.002, -20.345, 0.4, -18.5 + i * 0.6, lit(0xf5d94a)); }
     turned(g, [[0.0001, 0.3], [0.5, 0.35], [0.55, 0.6], [0.55, 2.4], [0.4, 2.7], [0.0001, 2.75]], PALE(), -29.2, 0, -19); sign(g, 'ARGON', 0.7, -28.63, 1.7, -19).rotation.y = Math.PI / 2; this.under(g, 1.2, 1.2, -29.2, -19); sign(g, 'Metal powder burns', 1.9, -24.5, 3.3, -22.85);
   }
   private heat(g: THREE.Group): void {
     // Quench tank, plating tanks, gas farm and fume hood.
-    turned(g, [[0.7, 0], [0.7, 0.9], [0.66, 0.9], [0.66, 0.1]], metal(), -9.6, 0, -21.2); add(g, new THREE.CircleGeometry(0.655, 40).rotateX(-Math.PI / 2), paint(0x23333d, 0.4, 0.06), -9.6, 0.8, -21.2); this.under(g, 1.5, 1.5, -9.6, -21.2); this.bottles(g, -18.4, -13, 5, false); this.chest(g, -13.7, -21.9, 0x2b3a45);
+    turned(g, [[0.7, 0], [0.7, 0.9], [0.66, 0.9], [0.66, 0.1]], metal(), -9.6, 0, -21.2); add(g, new THREE.CircleGeometry(0.655, 40).rotateX(-Math.PI / 2), paint(0x23333d, 0.4, 0.06), -9.6, 0.8, -21.2); this.under(g, 1.5, 1.5, -9.6, -21.2); this.bottles(g, -18.4, -13, 5, false); this.chest(g, -13.7, -21.9, 0x2b3a45); this.boards(g, -13.7, 2.4);
     for (const x of [-18, -8.9]) turned(g, [[0.0001, 0.3], [0.45, 0.35], [0.5, 0.6], [0.5, 2.8], [0.35, 3.1], [0.0001, 3.15]], PALE(), x, 0, -20.6); pipe(g, [[-18, 3.1, -20.6], [-18, 5.4, -20.8], [-16.4, 5.4, -20], [-16.4, 2.6, -19]], 0.05, metal());
     slab(g, 2.4, 0.5, 1.6, -11.2, 3.5, -18.6, paint(0xc7ced1, 0.6, 0.4)); tube(g, 0.25, 4, -11.2, 5.7, -18.9, paint(0xc7ced1, 0.6, 0.4)); sign(g, 'Hot', 0.8, -13.8, 3.2, -22.85);
   }
   private engines(g: THREE.Group): void {
     // Two engines in build on their stands, a flow bench and drying ovens.
     for (const [x, s] of [[-6.4, 1], [6.4, 0.8]]) this.engineStand(g, x, -20.6, s); this.table(g, 3, -1.2, -21.9); for (let i = 0; i < 5; i++) turned(g, [[0.04, 0], [0.07, 0.02], [0.05, 0.12], [0.03, 0.16]], i % 2 ? metal() : paint(0xb06a3a, 0.9, 0.3), -2.3 + i * 0.5, 0.93, -21.9); this.screen(g, 0.1, 1.35, -22, 0);
-    slab(g, 1.7, 1.7, 0.7, 2.9, 0.85, -22.3, PALE()); for (const y of [0.5, 1.2]) slab(g, 1.4, 0.5, 0.02, 2.9, y, -21.94, paint(0x1b2730, 0.3, 0.2)); this.chest(g, -7.1, -14.6, 0x2f6f9f, Math.PI / 2); this.lockers(g, 6.3, -12);
+    slab(g, 1.7, 1.7, 0.7, 2.9, 0.85, -22.3, PALE()); for (const y of [0.5, 1.2]) slab(g, 1.4, 0.5, 0.02, 2.9, y, -21.94, paint(0x1b2730, 0.3, 0.2)); this.chest(g, 7.4, -14.4, 0x2f6f9f, -Math.PI / 2); this.boards(g, -5.2, 2.6); this.lockers(g, 6.3, -12);
   }
   private engineStand(g: THREE.Object3D, x: number, z: number, s: number): void {
     const f = YELLOW(); for (const a of [-1, 1]) { slab(g, 0.09, 1.7, 0.09, x + a * 0.6, 0.85, z, f); slab(g, 0.09, 0.09, 1.4, x + a * 0.6, 0.1, z, f); } slab(g, 1.3, 0.1, 0.12, x, 1.7, z, f); this.bell(g, x, 0.45, z, s); this.under(g, 1.5, 1.5, x, z);
@@ -213,8 +273,7 @@ export class Facility {
     // Freezer, cutting table with rolls of carbon, the nose mold and an oven.
     slab(g, 3, 2.6, 2.2, -59.2, 1.3, 21.6, PALE()); slab(g, 1.1, 2.1, 0.08, -59.2, 1.1, 20.46, metal()); sign(g, '-18 °C', 0.7, -59.2, 2.35, 20.43).rotation.y = Math.PI; this.table(g, 4.2, -53.6, 21.6, paint(0x3b4650, 0, 0.7), 1.5); for (let i = 0; i < 4; i++) { const r = tube(g, 0.12, 1.2, -51.9 - i * 0.02, 1.08 + i * 0.0, 21.1 + i * 0.28, i % 2 ? paint(0x202326, 0.4, 0.35) : paint(0xe8e2cf, 0, 0.6)); r.rotation.z = Math.PI / 2; }
     const mold = add(g, new THREE.LatheGeometry(Array.from({ length: 24 }, (_, i) => new THREE.Vector2(0.62 * Math.sqrt(1 - (i / 23) ** 2.2) + 0.0001, 0.9 + (i / 23) * 1.7)), 48), paint(0x1d2023, 0.35, 0.22), -47.6, 0, 21.4); mold.castShadow = false; tube(g, 0.62, 0.9, -47.6, 0.45, 21.4, paint(0xb9793f, 0.1, 0.5), 48); this.under(g, 1.5, 1.5, -47.6, 21.4);
-    // The bottle winder: a bottle between centers and a comb of carbon thread.
-    const [x, z] = [-57.6, 13.1]; slab(g, 2.8, 0.4, 0.8, x, 0.2, z, BLUE()); for (const s of [-1, 1]) slab(g, 0.24, 1.1, 0.4, x + s * 1.2, 0.9, z, PALE()); const b = add(g, new THREE.CapsuleGeometry(0.24, 0.9, 10, 36), paint(0x1b1d1f, 0.3, 0.25), x, 1.2, z); b.rotation.z = Math.PI / 2; for (let i = 0; i < 6; i++) { const t = tube(g, 0.07, 0.12, x - 0.6 + i * 0.24, 1.1, z + 0.75, paint(0x202326, 0.4, 0.35)); t.rotation.z = Math.PI / 2; } this.under(g, 3, 1.4, x, z); this.lockers(g, -59.4, 11.6);
+    this.lockers(g, -59.4, 11.6);
   }
   private proof(g: THREE.Group): void {
     // Cage, water tanks, pumps, relief stacks. Everything here is bolted down.
@@ -249,11 +308,11 @@ export class Facility {
     // Barrels, domes, the big stir welder and a finished tank rolling toward the door.
     const skin = new THREE.MeshStandardMaterial({ color: 0xc9d0d4, metalness: 0.85, roughness: 0.34, side: THREE.DoubleSide }), cradle = YELLOW();
     const barrel = (x: number, z: number, long: number, m: THREE.Material) => { const b = add(g, new THREE.CylinderGeometry(0.6, 0.6, long, 72, 1, true), m, x, 1.35, z); b.rotation.z = Math.PI / 2; b.castShadow = false; for (const k of [-0.36, 0.36]) { slab(g, 0.16, 0.5, 1.1, x + k * long, 0.45, z, cradle); for (const s of [-1, 1]) { const w = tube(g, 0.11, 0.1, x + k * long, 0.83, z + s * 0.34, BLACK()); w.rotation.z = Math.PI / 2; } } for (let i = 1; i < long / 1.2; i++) { const r = add(g, new THREE.TorusGeometry(0.602, 0.006, 6, 72), darkMetal(), x - long / 2 + i * 1.2, 1.35, z); r.rotation.y = Math.PI / 2; } this.under(g, long, 1.4, x, z); };
-    barrel(-44, 5.2, 2.4, skin); barrel(-40.8, 5.2, 2.4, skin); barrel(-26.6, -4.6, 7.6, skin);
-    for (const [i, x] of [-57, -55.2, -53.4, -51.6].entries()) { const d = add(g, new THREE.SphereGeometry(0.6, 56, 20, 0, Math.PI * 2, 0, Math.PI / 2), i % 2 ? skin : paint(0x7f9a6a, 0.5, 0.45), x, 0.42, 4.8); d.scale.y = 0.45; tube(g, 0.61, 0.4, x, 0.21, 4.8, cradle, 48); this.under(g, 1.3, 1.3, x, 4.8); }
-    // The stir welder: a ring that holds the seam, a boom and a head as heavy as a car.
-    const x = -36, z = -4.4; add(g, new THREE.TorusGeometry(1.15, 0.16, 16, 64).rotateY(Math.PI / 2), BLUE(), x, 1.5, z); box(g, 1.1, 0.3, 3, x, 0.15, z, darkMetal(), 0.03); for (const s of [-1, 1]) box(g, 0.7, 4.2, 0.5, x, 2.1, z + s * 1.55, PALE(), 0.05); box(g, 0.8, 0.6, 3.8, x, 4.3, z, PALE(), 0.06); box(g, 0.6, 1.5, 0.6, x, 3.3, z, BLUE(), 0.06); turned(g, [[0.16, 0.5], [0.16, 0.3], [0.09, 0.1], [0.06, 0], [0.012, 0], [0.012, -0.03]], metal(), x, 2.13, z); barrel(x - 1.4, z, 2.6, skin); this.under(g, 2, 3.6, x, z); this.screen(g, x + 1.1, 1.5, z + 2, 0.4, 0xe58a3a, 0.5); sign(g, 'Friction stir welder', 1.9, x, 5, z + 0.35);
-    for (const a of [-47.5, -30.4]) this.chest(g, a, -6.6, 0xb8362f); this.scissor(g, -19.4, -4.6); for (let i = 0; i < 5; i++) slab(g, 1.8, 0.012, 1.2, -47.4 + i * 0.03, 0.42 + i * 0.03, 1.8, skin); slab(g, 1.9, 0.36, 1.3, -47.4, 0.2, 1.8, WOOD()); this.under(g, 2, 1.4, -47.4, 1.8);
+    barrel(-35.4, 4.5, 2.4, skin); barrel(-32.4, 4.5, 2.4, skin); barrel(-28, -4.9, 7.6, skin); this.welder(g, -28, -3.1);
+    for (const [i, x] of [-48.6, -47.1, -45.6, -44.1].entries()) { const d = add(g, new THREE.SphereGeometry(0.6, 56, 20, 0, Math.PI * 2, 0, Math.PI / 2), i % 2 ? skin : paint(0x7f9a6a, 0.5, 0.45), x, 0.42, 4.8); d.scale.y = 0.45; tube(g, 0.61, 0.4, x, 0.21, 4.8, cradle, 48); this.under(g, 1.3, 1.3, x, 4.8); }
+    // The stir welder stands in the middle of this line. You run it yourself.
+    this.lane(g); this.jib(g, -46.2, -6.3, 1); this.jib(g, -32.8, -6.3, -1); this.jib(g, -50.2, 6.4, 1);
+    for (const [a, b] of [[-54.6, -6.7], [-39.9, -6.7], [-20.6, -6.7]]) this.chest(g, a, b, 0xb8362f); for (const a of [-30.4, -24.9]) this.chest(g, a, 6.6, 0x2b3a45, Math.PI); this.scissor(g, -20, -3.8); for (let i = 0; i < 5; i++) slab(g, 1.8, 0.012, 1.2, -59.9 + i * 0.03, 0.42 + i * 0.03, -0.2, skin); slab(g, 1.9, 0.36, 1.3, -59.9, 0.2, -0.2, WOOD()); this.under(g, 2, 1.4, -59.9, -0.2);
   }
   private scissor(g: THREE.Object3D, x: number, z: number): void { box(g, 2.2, 0.4, 1, x, 0.35, z, paint(0xd96f2a, 0.1, 0.42), 0.04); for (const s of [-1, 1]) for (let i = 0; i < 2; i++) { const b = slab(g, 1.9, 0.08, 0.05, x, 0.8 + i * 0.44, z + s * 0.38, darkMetal()); b.rotation.z = (i % 2 ? 1 : -1) * 0.24; const c = slab(g, 1.9, 0.08, 0.05, x, 0.8 + i * 0.44, z + s * 0.34, darkMetal()); c.rotation.z = (i % 2 ? -1 : 1) * 0.24; } slab(g, 2.2, 0.08, 1, x, 1.5, z, darkMetal()); for (const y of [2, 2.5]) for (const s of [-1, 1]) slab(g, 2.2, 0.04, 0.04, x, y, z + s * 0.48, YELLOW()); for (const a of [-1.08, 1.08]) for (const s of [-1, 1]) slab(g, 0.04, 1, 0.04, x + a, 2, z + s * 0.48, YELLOW()); for (const a of [-0.8, 0.8]) for (const s of [-1, 1]) { const w = tube(g, 0.19, 0.12, x + a, 0.19, z + s * 0.45, BLACK(), 24); w.rotation.x = Math.PI / 2; } this.under(g, 2.3, 1.1, x, z); }
   private high(g: THREE.Group): void {

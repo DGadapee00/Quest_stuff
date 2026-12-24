@@ -1,4 +1,4 @@
-import { ASKS, SUMS } from '../src/sim/office';
+import { ASKS, SIGN_ON, SUMS, answerTo, check, drill } from '../src/sim/office';
 import { WORKED } from '../src/sim/worked';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -26,3 +26,4 @@ test('the whole design book can be worked on it', () => {
 });
 
 test('every sum of the design book and the team is worked through, and the keys give the answer', () => { for (const s of [...SUMS, ...ASKS.map((a) => a.sum)]) { const v = work([...WORKED[s.title]]); assert.ok(Math.abs(v / s.answer - 1) < s.within * 0.6, `${s.title} ${v} ${s.answer}`); } });
+test('giving up writes an answer that is accepted, on every sum', () => { for (const s of [...SUMS, ...ASKS.map((a) => a.sum), ...Object.keys(SIGN_ON).flatMap((k) => [0, 1, 2, 3].map((n) => drill(k as never, n)))]) assert.ok(check(s, answerTo(s)).ok, s.title); });

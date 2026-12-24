@@ -9,7 +9,7 @@ export class Worksheet {
   private go(line: number): void { this.line = line; this.help = 0; this.pad.clear(); }
   get state(): unknown[] { return [this.line, this.help, this.pad.state]; }
   key(k: string, sums: Sum[], values: Record<string, number>): boolean { return this.pad.key(k, this.write(sums, values)); }
-  private write = (sums: Sum[], values: Record<string, number>) => (v: number): void => { values[sums[this.line].id] = v; this.onWrite(); this.help = 0; const blank = sums.findIndex((q) => !(q.id in values)); if (blank >= 0) this.line = blank; };
+  private write = (sums: Sum[], values: Record<string, number>) => (v: number, gaveUp = false): void => { values[sums[this.line].id] = v; this.onWrite(); if (gaveUp) { this.help = 2; return; } this.help = 0; const blank = sums.findIndex((q) => !(q.id in values)); if (blank >= 0) this.line = blank; };
   /** `marks` null means every line is checked as soon as it is written. */
   draw(s: Panel, top: number, sums: Sum[], values: Record<string, number>, marks: Record<string, Verdict> | null, sketch?: (s: Panel, id: string, x: number, y: number, w: number, h: number) => boolean): void {
     this.line = Math.min(this.line, sums.length - 1); const q = sums[this.line], mark = (c: Sum) => marks ? marks[c.id] : c.id in values ? check(c, values[c.id]) : undefined, step = 74, tall = 600;
