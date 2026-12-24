@@ -75,6 +75,7 @@ export class RigStation {
   /** The bodies, for working out what shades what. */
   get still(): THREE.Object3D[] { return Object.values(this.machines).map((m) => m.root); }
   /** Where to stand. */
+  /** The operator is on the way over. */ coming = false;
   get spot(): [number, number] { const [x, z] = SPOTS[AT[this.kind]]; return [x, z + this.reach + 0.62]; }
   private get reach(): number { return DESK[this.kind] ?? 0.92; }
   get center(): readonly [number, number] { return SPOTS[AT[this.kind]]; }
@@ -86,11 +87,11 @@ export class RigStation {
   get busy(): boolean { return !!this.rig; }
   /** Forget it, when the whole program starts over. */
   forget(): void { this.rig = null; this.job = null; this.controls.clear(); this.desk.visible = false; }
-  private close(hand: Hand | null): void { const { job } = this; this.shop.hands.releaseAll(); this.rig = null; this.job = null; this.controls.clear(); this.desk.visible = false; this.shop.travel('process'); job?.done(hand); }
+  private close(hand: Hand | null): void { const { job } = this; this.coming = false; this.shop.hands.releaseAll(); this.rig = null; this.job = null; this.controls.clear(); this.desk.visible = false; this.shop.travel('process'); job?.done(hand); }
   private use(c: Control, v: number): void { if (!this.rig || this.rig.wreck) return; this.touched = true; this.rig.put(c.id, v); }
 
   update(dt: number, here: boolean): void {
-    const { rig } = this; if (rig && here) { rig.tick(dt); this.noise(rig); } if (rig && !here && !this.touched) { this.rig = null; this.job = null; this.controls.clear(); this.desk.visible = false; }
+    const { rig } = this; if (rig && here) { rig.tick(dt); this.noise(rig); } if (rig && !here && !this.touched && !this.coming) { this.rig = null; this.job = null; this.controls.clear(); this.desk.visible = false; }
     const eye = this.shop.camera.getWorldPosition(new THREE.Vector3());
     for (const k of Object.keys(this.machines) as RigKind[]) { const m = this.machines[k]; m.root.visible = m.root.position.distanceTo(eye) < 34 && Math.abs(eye.y) < 20; if (m.root.visible) m.show(k === this.kind ? this.rig : null, dt); }
     if (!rig || !here) return; this.controls.pose(); this.draw(rig);

@@ -167,7 +167,7 @@ export class Space {
         const signed = (d?.id ?? 'watcher') === this.chosen; s.text(d ? `Signed: ${m.name}` : 'Nothing signed. The rocket carries the 150 kg Earth watcher.', 28, 580, 25, INK.dim, 560); s.button(signed ? 'This is your job' : 'Sign for this one', 610, 552, 370, 58, signed || state.onPad ? null : () => { program.sign(this.chosen); this.says = ''; if (this.deal) this.tab = 'rocket'; }, !signed);
       } else if (this.tab === 'gear') {
         (['Sensors', 'Safety', 'Landing'] as const).forEach((g, i) => s.button(g, 20 + i * 322, 78, 314, 46, () => { this.group = g; }, this.group === g));
-        GEAR.filter((k) => k.group === this.group).forEach((k, i) => drawKnob(s, k.choices ? pick(k.id, k.label, ...k.choices) : dial(k.id, k.label, k.unit!, k.min!, k.max!, k.step!, k.step! < 1 ? 1 : 0), d.gear as unknown as Record<string, string | number>, 30, 140 + i * 98, 940));
+        GEAR.filter((k) => k.group === this.group).forEach((k, i) => drawKnob(s, k.choices ? pick(k.id, k.label, ...k.choices) : dial(k.id, k.label, k.unit!, k.min!, k.max!, k.step!, k.step! < 1 ? 1 : 0), d.gear as unknown as Record<string, string | number>, 30, 140 + i * 98, 940, state.seed));
       } else {
         const set = { ...d.plan, site: siteOf(d.plan).name } as unknown as Record<string, string | number>;
         const live = new Proxy(set, { set: (o, k: string, n) => { o[k] = n; if (!state.onPad) (d.plan as unknown as Record<string, string | number>)[k] = k === 'site' ? SITES.find((q) => q.name === n)!.id : n; return true; } }); this.knobs().forEach((k, i) => drawKnob(s, k, live, 30, 82 + i * 98, 940));

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ARTICLES, GAUGES, LINES, TestDay, VALVES, article, fitted, reduction, review, signTest, trulyMet, truth, waits, type TestId } from '../src/sim/stand';
+import { ARTICLES, blame, guesses, known, GAUGES, LINES, TestDay, VALVES, article, fitted, reduction, review, signTest, trulyMet, truth, waits, type TestId } from '../src/sim/stand';
 import { check, openOffice } from '../src/sim/office';
+import { freshState } from '../src/sim/program';
 import type { Fault } from '../src/sim/shop/process';
 import { burn, lineUp } from './stand-hand';
 import { perfect } from './helpers';
@@ -45,5 +46,13 @@ test('the campaign: in order, cleared, reduced, signed, and lost if it blows up'
   const p = perfect(); p.state.office = openOffice('train'); const s = p.state; assert.match(waits(s, article('engine'))!, /^First/); assert.equal(waits(s, article('igniter')), null);
   assert.equal(review(s, 'igniter').blow.ok, false); s.stand.sums.igniter = Object.fromEntries(article('igniter').statics.sums.map((q) => [q.id, +q.answer.toFixed(q.digits)])); review(s, 'igniter'); assert.ok(s.stand.cleared.igniter);
   const d = new TestDay('igniter', truth(s), [], s.seed); lineUp(d); burn(d); p.tested('igniter', d.out!, 20, ['gasgen']); assert.match(signTest(s, 'igniter', true)!, /not settled/); for (const q of reduction(s, 'igniter')) s.stand.last.igniter!.sums[q.id] = +q.answer.toFixed(q.digits); assert.equal(signTest(s, 'igniter', true), null); assert.ok(trulyMet(s, 'igniter')); assert.match(s.office.ledger.gasgen!['stand:igniter'], /Signed: meets/);
-  const cash = s.books.cash, b = new TestDay('tank', truth(s), [], 1); b.out = { secs: 3, ran: true, bill: 100, data: { avg: {}, zero: {} }, wreck: { head: 'It buckled', step: 'Test', why: '' } }; p.tested('tank', b.out, 250, ['s1Tank']); assert.equal(p.get('s1Tank').status, 'todo'); assert.equal(s.books.cash, cash - 350); assert.equal(signTest(s, 'tank', false), null); assert.ok(!s.stand.signed.tank!.ok);
+  const cash = s.books.cash, b = new TestDay('tank', truth(s), [], 1); b.out = { secs: 3, ran: true, bill: 100, data: { avg: {}, zero: {} }, wreck: { tag: 'ZT-842', head: 'It buckled', step: 'Test', why: '' } }; p.tested('tank', b.out, 250, ['s1Tank']); assert.equal(p.get('s1Tank').status, 'todo'); assert.equal(s.books.cash, cash - 350); assert.equal(signTest(s, 'tank', false), null); assert.ok(!s.stand.signed.tank!.ok);
+});
+test('each kind of failure pulls on its own needles, and a wreck does not say what broke it', () => {
+  const fault = (head: string, why = ''): Fault => ({ part: 'pump', step: 'Fit the bearings', when: 'climb', after: 4, head, why });
+  const run = (head: string, why = '') => { const d = day('powerpack', [fault(head, why)]); lineUp(d, 'red'); burn(d); assert.ok(d.out!.wreck, head); return d; };
+  const tags = [run('The turbine melted'), run('The turbopump shook itself apart', 'Too much imbalance was left in it'), run('The pumps cavitated')].map((d) => d.out!.wreck!.tag); assert.deepEqual(tags, ['TT-806', 'VT-821', 'ST-820']);
+  const d = run('The pump bearings broke up'), text = d.log.map((l) => l.text).join(' '); assert.doesNotMatch(text, /bearing/i); assert.match(text, /went off the scale/); const last = (t: string) => d.out!.tape![t].slice(-2)[0][1], usual = (t: string) => d.a.channels.find((c) => c.tag === t)!.real(d.truth); assert.ok(last('ST-820') < usual('ST-820') * 0.98, 'it drags'); assert.ok(JSON.stringify(d.out).length < 30000);
+  const list = guesses(d.a, d.out!); assert.ok(list.length >= 4 && list.includes('bearing') && new Set(list).size === list.length);
+  const s = freshState(1); s.stand.last.powerpack = { out: d.out!, sums: {} }; const l = s.stand.last.powerpack!; assert.ok(!known(l)); for (const m of list) if (m !== 'bearing') { assert.ok(blame(s, 'powerpack', m)); assert.ok(!known(l)); } assert.equal(l.no!.length, list.length - 1); assert.equal(blame(s, 'powerpack', 'bearing'), null); assert.ok(known(l));
 });

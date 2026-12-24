@@ -1,7 +1,9 @@
+import type { ModeId } from '../modes';
 import type { Fault } from '../shop/process';
 import { luck } from '../shop/process';
 import { article, inletNeed, zeroOf, type Article, type Data, type TestId } from './articles';
 import { VALVES, fitted } from './pid';
+import { signOf } from './post';
 import { AIR, CH4, LOX, RATED, type Truth } from './truth';
 
 /**
@@ -10,8 +12,8 @@ import { AIR, CH4, LOX, RATED, type Truth } from './truth';
  */
 export interface Side { /** Run tank, kg, and its size. */ level: number; size: number; /** Gauge pressure, bar. */ p: number; /** Line, K. */ line: number; /** Part of the line that is still air. */ air: number }
 export interface Note { t: number; text: string; bad: boolean }
-export interface Outcome { secs: number; cut?: string; wreck?: { head: string; step: string; why: string }; /** Something found that was not yet a wreck. */ found?: { head: string; step: string; why: string }; bill: number; data: Data; ran: boolean }
-interface Trouble { at: number; tag: string; rate: number; head: string; step: string; why: string; fast?: boolean }
+export interface Outcome { secs: number; cut?: string; wreck?: { head: string; step: string; why: string; /** What kind of failure it was, if it had to be worked out. */ mode?: ModeId; /** The needle that ran away. */ tag: string }; /** What was recorded, kept only when it broke. */ tape?: Record<string, [number, number][]>; /** Something found that was not yet a wreck. */ found?: { head: string; step: string; why: string }; bill: number; data: Data; ran: boolean }
+interface Trouble { at: number; tag: string; rate: number; head: string; step: string; why: string; fast?: boolean; moves: Record<string, number>; mode?: ModeId }
 const BOIL = { lox: 90.2, fuel: 111.7 }, SEAL = 1.5;
 const has = (words: RegExp, f: { head: string; why: string }) => words.test(`${f.head} ${f.why}`);
 
@@ -72,7 +74,10 @@ export class TestDay {
     const before = this.T; this.T += dt; if (before < 0 && this.T >= 0) this.light(); if (this.T >= 0) this.burn(dt);
   }
   private rest(tag: string): number { return tag === 'TT-706' || tag === 'TT-806' || tag === 'TT-807' ? 293 : tag === 'TT-822' && this.T !== null ? this.a.channels.find((c) => c.tag === tag)!.real(this.truth) : tag === 'TT-822' ? (this.a.uses.lox ? this.lox.line : this.fuel.line) : 0; }
-  private hurt(at: number, tag: string, rate: number, step: string, head: string, why: string, fast = false): void { this.troubles.push({ at, tag, rate, step, head, why, fast }); }
+  private hurt(at: number, tag: string, rate: number, step: string, head: string, why: string, fast = false): void {
+    const s = signOf(this.a, { head, why }, tag), size = (t: string) => { const c = this.a.channels.find((q) => q.tag === t); if (!c?.breaks) return 1; const v = Math.max(1, Math.abs(c.real(this.truth))); return Math.log(1 + Math.max(0.1, c.breaks - v) / (0.06 * v)); };
+    this.troubles.push({ at, tag: s.tag, rate: rate * size(s.tag) / size(tag), step, head, why, fast, moves: s.moves, mode: s.mode });
+  }
   /** T zero. Whatever you left undone is now part of the test. */
   private light(): void {
     const { a, set } = this, u = a.uses, on = (tag: string) => !!this.valves[tag], hot = a.channels.find((c) => /^TT-(70|80)6/.test(c.tag))?.tag, shake = a.channels.find((c) => c.tag === 'VT-821')?.tag ?? hot ?? 'AE-843', quick = a.channels.find((c) => c.tag === 'ST-820')?.tag ?? shake, stand = 'Line-up';
@@ -99,20 +104,21 @@ export class TestDay {
       const rest = this.rest(c.tag), steady = c.tag === 'PT-114' ? this.lox.p + AIR / 1e5 + (LOX * 9.807 * 3) / 1e5 - 0.4 : c.tag === 'PT-214' ? this.fuel.p + AIR / 1e5 + (CH4 * 9.807 * 3) / 1e5 - 0.3 : c.tag === 'PT-103' ? this.lox.p : c.real(q); let v = rest + (steady - rest) * (c.tag === 'PT-103' || c.tag.endsWith('14') ? 1 : up);
       if (c.tag === 'TT-806' && !stopping) v *= 1 + 0.06 * Math.exp(-(((T - 0.7) / 0.4) ** 2)); if (starve && /^PT-81/.test(c.tag)) v *= 1 - 0.25 * starve;
       for (const x of this.troubles) if (x.tag === c.tag && T >= x.at) v += Math.max(Math.abs(steady), 1) * 0.06 * (Math.exp(Math.min(9, x.rate * (Math.min(T, this.cutAt + 0.15) - x.at))) - 1) * (stopping ? Math.exp(-(T - Math.min(this.cutAt, this.set.secs)) * 3) : 1);
+      for (const x of this.troubles) if (x.moves[c.tag] && T >= x.at) { const m = a.channels.find((q) => q.tag === x.tag), top = m?.breaks ? Math.log(1 + (m.breaks - Math.max(1, Math.abs(m.real(q)))) / (0.06 * Math.max(1, Math.abs(m.real(q))))) : 4, far = Math.min(1, (x.rate * (Math.min(T, this.cutAt + 0.15) - x.at)) / Math.max(0.5, top)); v += steady * x.moves[c.tag] * far * (stopping ? up : 1); }
       const n = (c.noise ?? 0.003) * Math.abs(steady) * up; v += n * (luck(this.seed + i * 17, Math.round(T * 50)) - 0.5) * 2; if (/^PT-81[12]/.test(c.tag) && a.speed && a.speed < RATED) v += values[c.tag === 'PT-811' ? 'PT-114' : 'PT-214']; values[c.tag] = v; this.now[c.tag] = v + this.zero[c.tag];
     });
     if (T - this.last >= 0.1 || T < 0.05) { this.last = T; for (const c of a.channels) this.trace[c.tag].push([T, this.now[c.tag]]); }
     // The average comes from the last two thirds, once it has settled.
     if (!stopping && T > Math.max(1.5, Math.min(this.set.secs, a.secs) * 0.35)) for (const c of a.channels) { const m = this.sum[c.tag] ??= [0, 0]; m[0] += this.now[c.tag]; m[1]++; }
     if (this.dry && T > this.dry && !stopping) { this.dry = 0; const cost = a.id === 'stage' ? 900 : 250; this.bill += cost; this.say('The flame bucket burned through. There was no water on it.', true); this.bang = 0.6; if (this.cutAt === Infinity) { this.cutAt = T; this.cutBy = 'The fire detector'; } }
-    if (!stopping || T < this.cutAt + 0.2) for (const c of a.channels) if (c.breaks && values[c.tag] > c.breaks) { const x = this.troubles.find((y) => y.tag === c.tag && T >= y.at); this.wreck = x ? { head: x.head, step: x.step, why: x.why } : { head: `${c.name} went past what the hardware can take`, step: 'Test', why: `It read ${values[c.tag].toFixed(c.digits)} ${c.unit}.` }; this.bang = 1; this.bill += a.fee; this.say(`${this.wreck.head}.`, true); this.finish(T); return; }
+    if (!stopping || T < this.cutAt + 0.2) for (const c of a.channels) if (c.breaks && values[c.tag] > c.breaks) { const x = this.troubles.find((y) => y.tag === c.tag && T >= y.at); this.wreck = x ? { head: x.head, step: x.step, why: x.why, mode: x.mode, tag: c.tag } : { tag: c.tag, head: `${c.name} went past what the hardware can take`, step: 'Test', why: `It read ${values[c.tag].toFixed(c.digits)} ${c.unit}.` }; this.bang = 1; this.bill += a.fee; this.say(`${c.name} went off the scale, and then the pictures stopped.`, true); this.finish(T); return; }
     if (this.cutAt === Infinity && T > 0.25) { const hit = a.channels.find((c) => c.breaks && this.now[c.tag] > this.red[c.tag]); this.over = hit ? this.over + dt : 0; if (hit && this.over >= 0.04) { this.cutAt = T; this.cutBy = hit.tag; this.say(`Cut by ${hit.tag}. ${hit.name} passed your red line.`, true); } }
     if (T > Math.min(this.cutAt, this.set.secs) + 1.5) this.finish(Math.min(this.cutAt, this.set.secs));
   }
   private finish(secs: number): void {
     const data: Data = { avg: {}, zero: {} }; for (const c of this.a.channels) { const m = this.sum[c.tag]; data.avg[c.tag] = +(m ? m[0] / m[1] : this.now[c.tag] ?? 0).toFixed(Math.max(c.digits, 0) + (c.digits >= 3 ? 1 : 0)); data.zero[c.tag] = +this.zero[c.tag].toFixed(c.digits); }
     const seen = this.troubles.filter((x) => secs >= x.at && x.step !== 'Run tank').sort((p, q) => p.at - q.at)[0]; this.T = null;
-    this.out = { secs, ran: secs > 0, data, bill: this.bill, ...(this.cutBy && { cut: this.cutBy }), ...(this.wreck && { wreck: this.wreck }), ...(!this.wreck && seen && { found: { head: seen.head, step: seen.step, why: seen.why } }) };
+    this.out = { secs, ran: secs > 0, data, bill: this.bill, ...(this.cutBy && { cut: this.cutBy }), ...(this.wreck && { wreck: this.wreck, tape: Object.fromEntries(Object.entries(this.trace).map(([k, l]) => { const from = l.filter(([t]) => t > secs - 8), n = Math.ceil(from.length / 90); return [k, [...from.filter((_, i) => i % n === 0), ...from.slice(-1)].map(([t, v]): [number, number] => [+t.toFixed(2), +v.toPrecision(5)])]; })) }), ...(!this.wreck && seen && { found: { head: seen.head, step: seen.step, why: seen.why } }) };
     this.say(this.wreck ? 'It is over. Fire crew to the stand.' : secs > 0 ? `Shutdown at ${secs.toFixed(1)} s. Purges on. Now the numbers.` : 'Nothing ran.'); void this.spun; void this.lit;
     for (const tag of ['PCV-104', 'PCV-204', 'ROV-106', 'ROV-206']) if (tag in this.valves) this.valves[tag] = false; for (const tag of ['ROV-102', 'ROV-202']) if (tag in this.valves) this.valves[tag] = true;
   }

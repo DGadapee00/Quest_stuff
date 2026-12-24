@@ -7,7 +7,7 @@
     <link rel="icon" href="data:," />
   </head>
   <body>
-    <nav aria-label="Places">
+    <nav aria-label="Map">
       <button type="button" data-place="office">Office</button>
       <button type="button" data-place="eng">Engineering</button>
       <button type="button" data-place="hangar">Assembly</button>
@@ -19,9 +19,11 @@
       <button type="button" data-place="stand">Test stand</button>
       <button type="button" data-place="space">Flight room</button>
       <button type="button" data-place="pad">Launch pad</button>
+      <button type="button" data-place="inquiry">Investigation</button>
       <button type="button">Board</button>
+      <button type="button" id="feet">Always jump</button>
     </nav>
-    <main id="view"></main>
+    <main id="view"><button type="button" id="map" aria-expanded="false">Map</button></main>
     <footer>
       <p id="news" role="status">Give the crew something to do, or make a part yourself.</p>
       <p id="how"></p>

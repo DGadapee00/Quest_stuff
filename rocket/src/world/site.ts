@@ -40,9 +40,9 @@ export class Site {
     this.grounds.visible = false; const hall = maker.fromScene(scene, 0.02, 0.1, 200, { size: 256, position: EYE }).texture; scene.environment.dispose(); scene.environment = hall; scene.environmentIntensity = 0.85; maker.dispose();
   }
   /** Keep the sharp shadows where the player is looking. */
-  light(place: Place, x: number, z = 0): void {
+  light(place: Place, x: number, z = 0, yard = place === 'pad'): void {
     indoors(place !== 'space' && place !== 'moon' && place !== 'stand');
-    this.grounds.visible = place === 'pad'; this.facility.look(x, z);
+    this.grounds.visible = yard; this.facility.look(x, z);
     const [center, reach] = place === 'pad' ? [new THREE.Vector3(PAD.x - 2, 6 * this.k, 8 * this.k), 34 * this.k] : [new THREE.Vector3(x, 1, z - 2.6), 7];
     this.sun.target.position.copy(center); this.sun.position.copy(center).add(place === 'pad' ? new THREE.Vector3(-34, 50, 40).multiplyScalar(this.k) : new THREE.Vector3(-5, 14, 8));
     const c = this.sun.shadow.camera; c.left = c.bottom = -reach; c.right = c.top = reach; c.near = 1; c.far = place === 'pad' ? 150 * this.k : 32; c.updateProjectionMatrix();

@@ -25,9 +25,9 @@ function smear(from: Float32Array, reach: number): Float32Array {
 }
 
 /** Measure the building. `things` is everything that never moves. */
-export function measure(things: THREE.Object3D[]): void {
+export function measure(things: THREE.Object3D[], seen: (x: number, y: number, z: number) => void = () => {}): void {
   const [X, Y, Z] = N, full = new Float32Array(X * Y * Z), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-  const mark = (x: number, y: number, z: number) => { const i = Math.floor((x - FROM.x) / CELL), j = Math.floor((y - FROM.y) / CELL), k = Math.floor((z - FROM.z) / CELL); if (i >= 0 && j >= 0 && k >= 0 && i < X && j < Y && k < Z) full[(k * Y + j) * X + i] = 1; };
+  const mark = (x: number, y: number, z: number) => { seen(x, y, z); const i = Math.floor((x - FROM.x) / CELL), j = Math.floor((y - FROM.y) / CELL), k = Math.floor((z - FROM.z) / CELL); if (i >= 0 && j >= 0 && k >= 0 && i < X && j < Y && k < Z) full[(k * Y + j) * X + i] = 1; };
   for (const top of things) { top.updateMatrixWorld(true); top.traverse((o) => {
     if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || !(o.material instanceof THREE.MeshStandardMaterial) || o.material.transparent) return;
     const p = o.geometry.attributes.position as THREE.BufferAttribute, idx = o.geometry.index, count = idx?.count ?? p.count;

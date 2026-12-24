@@ -67,10 +67,10 @@ export const GOLDEN: Record<RecipeId, Do[]> = {
   ],
   tvc: [
     ['bearing', { metal: '17-4 stainless', liner: 'Woven Teflon liner' }], ['motor', { kind: 'Brushless motor and ball screw', wind: 'Two, separate drivers' }], ['gear', { ratio: 125 }], ['stops', { deg: 5.5 }], ['hoses', { how: 'Loops through the pivot' }], ['mount', { lock: 'Safety wire' }, STAR], ['null', {}, 'best'], ['wire', { way: 'Red to A, black to B' }], ['gain', { gain: 20 }],
-    ['step', { load: 'A weight equal to the flight load' }], ['wire', (s) => ({ way: /humming/.test(s.step) ? 'Red to B, black to A' : 'Red to A, black to B' })], ['step', { load: 'A weight equal to the flight load' }], ['polarity', { how: 'The nozzle itself' }], ['flip'], ['sign'], ['life', { cycles: 400 }],
+    ['step', { load: 2.8 }], ['wire', (s) => ({ way: /humming/.test(s.step) ? 'Red to B, black to A' : 'Red to A, black to B' })], ['step', { load: 2.8 }], ['polarity', { how: 'The nozzle itself' }], ['flip'], ['sign'], ['life', { cycles: 400 }],
   ],
   interstage: [
-    ['skin', { kind: 'Skin with stringers', metal: '7075-T6 aluminum' }], ['drill', { how: 'The mating ring as a guide', ream: 0.3 }], ['joint', { kind: 'Frangible joint with a crushable tube', catch: 'Caught and held' }], ['fire', { how: 'Two, on separate wires', safe: 'Shorted by a safing plug' }], ['shock', { how: 'Isolators' }], ['gauge', { lot: 24 }], ['springs', { count: 8, how: 'Closest matched set', squeeze: 60 }], ['rails', { gap: 100 }], ['vents', { count: 12, where: 'On the smooth wall' }], ['test', { how: 'Hang both halves and film it' }], ['fresh'], ['safing'],
+    ['skin', { kind: 'Skin with stringers', metal: '7075-T6 aluminum' }], ['drill', { how: 'The mating ring as a guide', ream: 0.3 }], ['joint', { kind: 'Frangible joint with a crushable tube', catch: 'Caught and held' }], ['fire', { how: 'Two, on separate wires', safe: 'Shorted by a safing plug' }], ['shock', { hz: 80 }], ['gauge', { lot: 24 }], ['springs', { count: 8, how: 'Closest matched set', squeeze: 60 }], ['rails', { gap: 100 }], ['vents', { count: 12, where: 'On the smooth wall' }], ['test', { how: 'Hang both halves and film it' }], ['fresh'], ['safing'],
   ],
   harness: [
     ['wire', { awg: 12, skin: 'Crosslinked fluoropolymer' }], ['strip', { with: 'Thermal stripper' }], ['crimp', { die: '12', extra: 'Nothing else' }], ['pull'], ['shield', { how: 'One end' }], ['clamp', { gap: 8, edge: 'Rubber grommets' }], ['battery', { kind: 'Lithium-ion, 3.6 V a cell', cells: 8, ah: 10 }], ['warm', { how: 'Heater and blanket, vented' }], ['plugs', {}, 'best'], ['ring'], ['hipot', { volts: 600 }], ['load', { min: 25 }], ['charge'],
@@ -78,7 +78,7 @@ export const GOLDEN: Record<RecipeId, Do[]> = {
   ],
   gnc: [
     ['gyros', { kind: 'Fiber optic', count: 3 }], ['mount', { way: 'Toward the nose', fit: 'Turn it round', soft: 'Damped rubber mounts' }], ['which'], ['still', { min: 45, temp: 'Cold, room and hot' }], ['tap', { how: 'Hang it, hit it, listen' }], ['notch', (s) => ({ hz: near(read(s.tap) * 0.92, 0.1) })], ['gains', { kp: 1.2, kd: 1.2 }], ['sim', { tanks: 'Full' }], ['sim', { tanks: 'Nearly empty' }],
-    ['units', { units: 'SI, written on both sides' }], ['word', { bits: '64 bits, range checked' }], ['stage', { on: 'When thrust has really gone' }], ['vote', { how: 'Take the middle one' }], ['monte', { runs: 1000 }], ['loop', { what: 'Computer, gyros and actuators' }],
+    ['units', { units: 'SI, written on both sides' }], ['word', { bits: 24, per: 100 }], ['stage', { on: 'When thrust has really gone' }], ['vote', { how: 'Take the middle one' }], ['monte', { runs: 1000 }], ['loop', { what: 'Computer, gyros and actuators' }],
   ],
   fairing: [
     ['skin', { kind: 'Carbon and epoxy', plies: 4 }], ['core', { kind: 'Aluminum honeycomb, pierced walls', mm: 25 }], ['thaw', { hours: 12, out: 2 }], ['glass', { how: 'One ply of glass' }], ['lay', { angle: 'Four directions, mirrored' }], ['bag', { vac: 'Full vacuum, checked for 10 minutes' }], ['cure', { temp: 270, psi: 40, ramp: 4 }], ['tap', { with: 'Ultrasound' }], ['coupon'], ['trim', { how: 'Diamond router on a rail' }, pace(6)], ['cork', { mm: 4 }],

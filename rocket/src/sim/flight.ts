@@ -4,11 +4,14 @@ import { part, used, ROCKET, type PartId } from './catalog';
 import { LEAK_LIMIT, leakRate } from './joint';
 import { paperFaults } from './eng';
 import type { ProgramState } from './program';
-import type { When } from './shop/process';
+import { BOOK, Plant, Recorder, SLOW, active, type Active, type Built, type Trace, type World } from './plant';
+import type { ModeId } from './modes';
+import type { Fault, When } from './shop/process';
+import { truth } from './stand/truth';
 
 /**
  * The launch, worked out from the parts as built. A point mass in the plane of a round, turning Earth, with
- * drag, two stages, a gravity turn and closed-loop steering on stage 2. SI units.
+ * drag, two stages, a gravity turn and closed-loop steering on stage 2. The engines, tanks and steering run in plant.ts. SI units.
  */
 const MU = 3.986004418e14;
 const RE = 6.371e6;
@@ -22,7 +25,7 @@ const FAILS_AT = 1.25;
 
 export interface Sample { t: number; h: number; downrange: number; v: number; q: number; pitch: number; stage: 1 | 2 }
 export interface FlightEvent { t: number; text: string; bad?: boolean }
-export interface Flight { samples: Sample[]; events: FlightEvent[]; ok: boolean; apogee: number; perigee: number; cause?: string; why?: string; /** Shut down while still held to the pad. The rocket is fine. */ aborted?: boolean }
+export interface Flight { samples: Sample[]; events: FlightEvent[]; ok: boolean; apogee: number; perigee: number; cause?: string; why?: string; /** Shut down while still held to the pad. The rocket is fine. */ aborted?: boolean; /** What the people in the room saw, and no more. */ seen?: string; /** What really did it. Never shown until the board has closed the case. */ root?: Fault; trace: Trace }
 
 interface Stage { dry: number; prop: number; thrust: number; ispSea: number; ispVac: number }
 
@@ -41,39 +44,38 @@ export function stages(s: ProgramState): { s1: Stage; s2: Stage; payload: number
   };
 }
 
-/** What will break, and when. Each fault traces to one part, so the player can go and look at it. */
-function faults(s: ProgramState): Record<'maxq' | 'separation' | 'stage2' | 'fairing' | 'ignition', [string, string] | undefined> {
+/** Sizes far enough off the drawing to be a mistake of their own. */
+function faults(s: ProgramState): Fault[] {
+  const out: Fault[] = [], put = (id: PartId, when: When, after: number, head: string, why: string, mode: ModeId) => { out.push({ part: id, step: 'Size', when, after, head, why, mode }); };
   const over = (id: PartId, f: string) => used(part(id).features.find((x) => x.id === f)!, s.parts[id].measured[f] ?? 0) > FAILS_AT;
   const thin = (id: PartId) => over(id, 'wall') && s.parts[id].measured.wall < part(id).features[0].nominal;
-  const show = (id: PartId, f: string) => { const spec = part(id).features.find((x) => x.id === f)!; return `${spec.label.toLowerCase()} ${(s.parts[id].measured[f] ?? 0).toFixed(spec.digits)} ${spec.unit}`; };
-  const flange = s.parts.loxFlange.measured;
-  const leak = leakRate(flange.groove ?? 0, flange.finish ?? 999, s.bolts, flange.holes);
-  const burst = (id: PartId): [string, string] | undefined => thin(id) || over(id, 'flaw') ? [`${part(id).name} burst`, show(id, thin(id) ? 'wall' : 'flaw')] : undefined;
-  const engine = (id: PartId): [string, string] | undefined => over(id, 'throat') || over(id, 'mix') ? [`${part(id).name} burned through`, show(id, over(id, 'throat') ? 'throat' : 'mix')] : undefined;
-  const joints = s.parts.computer.measured.joints ?? 0;
-  return {
-    ignition: engine('s1Engines'),
-    maxq: joints < part('computer').features[0].nominal ? ['Flight computer lost power', `${joints} good solder joints. A weak one shook loose`] : burst('s1Tank'),
-    separation: over('interstage', 'holes') ? ['The stages did not separate', show('interstage', 'holes')] : undefined,
-    stage2: leak > LEAK_LIMIT * 10 ? ['Oxygen leaked and caught fire', `flange leak ${leak.toExponential(1)} against a limit of ${LEAK_LIMIT.toExponential(0)}`] : burst('s2Tank') ?? engine('s2Engine'),
-    fairing: over('fairing', 'gap') ? ['The fairing jammed shut', show('fairing', 'gap')] : undefined,
-  };
+  const show = (id: PartId, f: string) => { const spec = part(id).features.find((x) => x.id === f)!; return `${spec.label.toLowerCase()} ${(s.parts[id].measured[f] ?? 0).toFixed(spec.digits)} ${spec.unit}`.trim(); };
+  const flange = s.parts.loxFlange.measured, leak = leakRate(flange.groove ?? 0, flange.finish ?? 999, s.bolts, flange.holes), joints = s.parts.computer.measured.joints ?? 0;
+  const engine = (id: PartId, when: When) => { if (over(id, 'throat') || over(id, 'mix')) put(id, when, 4, `${part(id).name} burned through`, show(id, over(id, 'throat') ? 'throat' : 'mix'), 'mixOff'); };
+  const burst = (id: PartId, after: number, when: When) => { if (thin(id) || over(id, 'flaw')) put(id, when, after, `${part(id).name} burst`, show(id, thin(id) ? 'wall' : 'flaw'), 'tear'); };
+  engine('s1Engines', 'ignition'); engine('s2Engine', 'climb'); burst('s1Tank', 58, 'climb'); burst('s2Tank', 148, 'climb');
+  if (joints < part('computer').features[0].nominal) put('computer', 'climb', 56, 'Flight computer lost power', `${joints} good solder joints. A weak one shook loose`, 'open');
+  if (over('interstage', 'holes')) put('interstage', 'staging', 0, 'The stages did not separate', show('interstage', 'holes'), 'hung');
+  if (leak > LEAK_LIMIT * 10) put('loxFlange', 'climb', 142, 'Oxygen leaked and caught fire', `flange leak ${leak.toExponential(1)} against a limit of ${LEAK_LIMIT.toExponential(0)}`, 'lineOx');
+  if (over('fairing', 'gap')) put('fairing', 'jettison', 0, 'The fairing jammed shut', show('fairing', 'gap'), 'shut');
+  return out;
 }
-
-interface Hidden { t: number; when: When; fault: [string, string] }
-const hide = (f: { step: string; when: When; head: string; why: string; after?: number }): Hidden => ({ t: f.when === 'fill' ? -1 : f.after ?? 1, when: f.when, fault: [f.head, `${f.step}. ${f.why}`.replace(/\.$/, '')] });
 /** Things that go off with a bang take the rocket with them, held down or not. */
 const VIOLENT = /explo|blew|burst|fire|broke loose|hit each other|came apart|screech|melted/i;
-/** Hidden faults from hand work, soonest first. `t` is seconds after liftoff; loading oxygen comes before it. */
-function hidden(s: ProgramState, on: (id: PartId) => boolean): Hidden[] {
-  const all = Object.values(s.parts).flatMap((p) => p.status === 'installed' && on(p.id) ? p.faults ?? [] : []);
-  // What is wrong on paper flies too. It belongs to stage 1's clock, whichever part it names.
-  if (on('s1Tank')) all.push(...paperFaults(s));
-  return all.map(hide).sort((a, b) => a.t - b.t);
+/** Everything wrong with it: from the shop, the drawings, the road and the pad. Nobody has told the player. */
+export function wrongs(s: ProgramState): Fault[] { return [...faults(s), ...Object.values(s.parts).flatMap((p) => p.status === 'installed' ? p.faults ?? [] : []), ...paperFaults(s)]; }
+/** Stage 2's engine keeps its own clock. What is wrong on paper belongs to stage 1's, whichever part it names. */
+function working(s: ProgramState, go: Go, only?: Fault[]): Active[] {
+  if (only) return only.map((f) => active(f, f.part === 's2Engine' && f.when === 'climb'));
+  const own = new Set(s.parts.s2Engine.status === 'installed' ? s.parts.s2Engine.faults ?? [] : []); return [...wrongs(s), ...go.faults.map((f): Fault => ({ part: 'pad' as PartId, ...f }))].map((f) => active(f, own.has(f) || (f.step === 'Size' && f.part === 's2Engine')));
 }
-
 /** Something in the rocket that gives way as soon as it gets cold. */
-export const failsCold = (s: ProgramState): boolean => hidden(s, () => true).some((h) => h.t < 0);
+export const failsCold = (s: ProgramState): boolean => wrongs(s).some((f) => f.when === 'fill');
+/** The rocket as the simulation sees it. */
+function built(s: ProgramState): Built {
+  const m = (id: PartId, k: string, or: number) => { const v = s.parts[id].measured[k]; return Number.isFinite(v) ? v : or; }, r = truth(s);
+  return { ...BOOK, mix: m('s1Engines', 'mix', 3.4) / 3.4, hold: m('press', 'low', 40) + 4, relief: Math.max(m('press', 'low', 40) + 5, m('press', 'relief', 48.5)), volts: m('harness', 'volts', 28), swing: m('tvc', 'swing', 5), slew: m('tvc', 'slew', 12), lean: m('gnc', 'lean', 1.2), wall: m('design', 'wall', 760), gas: m('gasgen', 'temp', 1000), ox: r.oxPart, fuel: r.fuelPart };
+}
 
 export function orbit(x: number, y: number, vx: number, vy: number): { apogee: number; perigee: number } {
   const r = Math.hypot(x, y);
@@ -84,108 +86,79 @@ export function orbit(x: number, y: number, vx: number, vy: number): { apogee: n
   return { perigee: p / (1 + e) - RE, apogee: e < 1 ? p / (1 - e) - RE : Infinity };
 }
 
-export function fly(s: ProgramState, dt = 0.1, go: Go = { faults: [], prop: 1, hold: 0 }): Flight {
-  const { s1, s2, payload, fairing } = stages(s);
-  const timed = (h: Hidden) => h.when !== 'staging' && h.when !== 'jettison';
-  const all = [...hidden(s, (id) => id !== 's2Engine'), ...go.faults.map(hide)].sort((a, b) => a.t - b.t), early = all.filter(timed), late = hidden(s, (id) => id === 's2Engine').filter(timed), waiting = early[0];
-  const broken = faults(s); broken.separation ??= all.find((h) => h.when === 'staging')?.fault; broken.fairing ??= all.find((h) => h.when === 'jettison')?.fault;
-  /** When the stage 2 engine lit. Its own faults count from there. */
-  let lit = Infinity;
+/** `only` flies the same rocket with a different set of mistakes, or none. It is how a story about a failure gets tested. */
+export function fly(s: ProgramState, dt = 0.1, go: Go = { faults: [], prop: 1, hold: 0 }, only?: Fault[], at?: number[]): Flight {
+  const { s1, s2, payload, fairing } = stages(s), all = working(s, go, only), specs = built(s), plant = new Plant(all, specs), tape = new Recorder();
+  const cold = all.find((a) => a.clock === 'pad'), sour = specs.mix, mix2 = (s.parts.s2Engine.measured.mix ?? 3.4) / 3.4;
   const SPIN = s.deal ? spin(siteOf(s.deal.plan), mission(s.deal.id).kind === 'polar') : EAST * Math.sin(((s.eng?.licence?.plan.az ?? 90) * Math.PI) / 180);
-  const area = (Math.PI * ROCKET.diameter ** 2) / 4;
-  let [x, y, vx, vy] = [0, RE, SPIN, 0];
-  let stage: 1 | 2 = 1;
-  let prop = s1.prop * go.prop;
-  const load2 = s2.prop * go.prop;
-  let above = s2.dry + load2 + payload + fairing;
-  let capped = true;
-  let [t, wait, peakQ, passedQ] = [0, 0, 0, false];
-  const samples: Sample[] = [];
-  const events: FlightEvent[] = [{ t: 0, text: 'Liftoff' }];
-  const end = (ok: boolean, fault?: [string, string]): Flight => {
-    if (fault) events.push({ t, text: fault[0], bad: true });
-    return { samples, events, ok, ...orbit(x, y, vx, vy), cause: fault?.[0], why: fault?.[1] };
+  const area = (Math.PI * ROCKET.diameter ** 2) / 4, start = -Math.max(2.5, go.hold);
+  let [x, y, vx, vy] = [0, RE, SPIN, 0], stage: 1 | 2 = 1, prop = s1.prop * go.prop, tankful = prop, capped = true, opened = false, [t, wait, peakQ, passedQ] = [0, 0, 0, false], lit = Infinity, parted = Infinity, feel = 1, silent = 0;
+  const heavy = all.filter((a) => a.mode === 'heavy').length ? 330 : 0, load2 = s2.prop * go.prop; let above = s2.dry + load2 + payload + fairing + heavy;
+  const samples: Sample[] = [], events: FlightEvent[] = [];
+  const world = (q: number, burning: boolean, since: number, throttle: number, flying: boolean, loading?: number): World => ({ t, q, g: feel, stage, level: Math.max(0, prop / tankful), left: Math.max(0, prop / (stage === 1 ? s1 : s2).prop), burning, since, throttle, flying, apart: t - parted, lit: t - lit, loading, opened });
+  const still = (): Sample => ({ t: 0, h: 0, downrange: 0, v: 0, q: 0, pitch: 90, stage: 1 });
+  /** The mistake that did the most, when no part let go by itself. */
+  const blame = (): Active | undefined => [...all].filter((a) => a.d > 0 || a.mode === 'heavy' || a.mode === 'dry' || a.mode === 'mute').sort((a, b) => (b.d + (SLOW[b.mode] ? 0.5 : 0)) - (a.d + (SLOW[a.mode] ? 0.5 : 0)))[0];
+  const end = (ok: boolean, by?: Active, plain?: [string, string], extra: Partial<Flight> = {}): Flight => {
+    const seen = extra.aborted ? 'The computer shut it down on the pad' : by ? by.m.seen : plain?.[0]; if (!ok) events.push({ t, text: seen!, bad: true });
+    const cause = by ? extra.aborted ? `Shut down on the pad: ${by.f.head.toLowerCase()}` : by.f.head : plain?.[0], why = by ? `${by.f.step === 'Size' ? '' : `${by.f.step}. `}${by.f.why}`.replace(/\.$/, '') : plain?.[1];
+    return { samples, events, ok, ...orbit(x, y, vx, vy), cause, why, trace: tape.done(at), ...(!ok && { seen }), ...(by && { root: { ...by.f, mode: by.mode } }), ...extra };
   };
-  const pad = [...early, ...late].find((x) => x.t < 0); if (pad) broken.ignition = pad.fault;
-  // Held down with the engines running, the ones that will not come up get shut off in time.
-  if (go.hold > 0 && waiting?.when === 'ignition' && waiting.t <= go.hold && !VIOLENT.test(waiting.fault[0]) && !broken.ignition) { samples.push({ t: 0, h: 0, downrange: 0, v: 0, q: 0, pitch: 90, stage: 1 }); events.length = 0; return { ...end(false, [`Shut down on the pad: ${waiting.fault[0].toLowerCase()}`, waiting.fault[1]]), aborted: true }; }
-  prop -= go.hold * 70;
-  if (broken.ignition) { samples.push({ t: 0, h: 0, downrange: 0, v: 0, q: 0, pitch: 90, stage: 1 }); events.length = 0; return end(false, broken.ignition); }
+  // Loading. Only told when something goes wrong in the cold.
+  if (cold || (at && at[0] < -20)) for (t = -60; t < 0; t += dt) { const k = t + 60; prop = tankful * Math.min(1, k / 45); const w = world(0, false, -1, 1, false, k), gone = plant.tick(w, dt); if (cold && (gone || t + dt >= 0)) { t = 0; samples.push(still()); return end(false, gone ?? cold); } tape.add(t, () => plant.read(w)); }
+  // The start, still held down. The computer watches, and lets go only if everything came up.
+  for (t = start - 3; t < -dt / 2; t += dt) {
+    const w = world(0, t >= start, t - start, 1, false), gone = plant.tick(w, dt); tape.add(t, () => plant.read(w));
+    if (gone && t >= start) { samples.push(still()); return go.hold > 0 && !VIOLENT.test(gone.f.head) && gone.f.step !== 'Size' ? end(false, gone, undefined, { aborted: true }) : end(false, gone); }
+  }
+  events.push({ t: 0, text: 'Liftoff' }); prop -= go.hold * 70; t = 0;
 
   for (let n = 0; t < 1200; n++, t += dt) {
-    if (waiting && t >= waiting.t && t > 0) return end(false, waiting.fault);
-    if (late.length && t - lit >= late[0].t) return end(false, late[0].fault);
-    const r = Math.hypot(x, y);
-    const h = r - RE;
-    const [ux, uy] = [x / r, y / r]; // up
-    const [ex, ey] = [uy, -ux]; // east
-    const wind = (SPIN * r) / RE;
-    const [ax, ay] = [vx - wind * ex, vy - wind * ey]; // velocity through the air
-    const speed = Math.hypot(ax, ay);
-    const rho = 1.225 * Math.exp(-h / 7640);
-    const q = 0.5 * rho * speed * speed;
-    const up = vx * ux + vy * uy;
-    const along = vx * ex + vy * ey;
-    if (h < -1) return end(false, ['Hit the ground', 'not enough thrust']);
+    const r = Math.hypot(x, y), h = r - RE, [ux, uy] = [x / r, y / r] /* up */, [ex, ey] = [uy, -ux] /* east */, wind = (SPIN * r) / RE, [ax, ay] = [vx - wind * ex, vy - wind * ey] /* through the air */, speed = Math.hypot(ax, ay), rho = 1.225 * Math.exp(-h / 7640), q = 0.5 * rho * speed * speed, up = vx * ux + vy * uy, along = vx * ex + vy * ey;
+    if (h < -1) return end(false, blame(), ['It came back down on the pad', 'not enough thrust']);
 
-    const now = stage === 1 ? s1 : s2;
-    const mass = (stage === 1 ? s1.dry : 0) + prop + above - (stage === 2 ? load2 : 0);
-    let [dx, dy] = [ux, uy];
+    const now = stage === 1 ? s1 : s2, mass = (stage === 1 ? s1.dry : 0) + prop + above - (stage === 2 ? load2 : 0);
+    let [dx, dy] = [ux, uy], done = false;
     if (stage === 1) {
       // Straight up, lean over a little, then let gravity bend the path.
       if (speed > 60 && speed < 130) { const lean = LEAN; dx = ux * Math.cos(lean) + ex * Math.sin(lean); dy = uy * Math.cos(lean) + ey * Math.sin(lean); }
       else if (speed >= 130) { dx = ax / speed; dy = ay / speed; }
     } else {
       // Steer to reach the target height, level, just as the speed gets there.
-      const accel = now.thrust / mass;
-      const vOrbit = Math.sqrt(MU / (RE + TARGET));
-      const ve = now.ispVac * G0;
-      const go = Math.max(5, (mass * ve / now.thrust) * (1 - Math.exp(-Math.max(1, vOrbit - along) / ve)));
-      const pull = MU / (r * r) - (along * along) / r;
-      const want = (6 * (TARGET - h)) / (go * go) - (4 * up) / go + pull;
-      const sin = Math.max(-0.6, Math.min(0.85, want / accel));
-      const cos = Math.sqrt(1 - sin * sin);
-      dx = ux * sin + ex * cos; dy = uy * sin + ey * cos;
-      if (along >= vOrbit && h > 150e3) { samples.push(point()); events.push({ t, text: 'Engine off. In orbit' }); 
-        if (orbit(x, y, vx, vy).perigee < 160e3) return end(false, ['The orbit was too low', 'it will fall back']);
-        // Made it, but the satellite cannot get out of a jammed nose.
-        return broken.fairing ? { ...end(false), cause: broken.fairing[0], why: broken.fairing[1] } : end(true);
-      }
+      const accel = now.thrust / mass, vOrbit = Math.sqrt(MU / (RE + TARGET)), ve = now.ispVac * G0, left = Math.max(5, (mass * ve / now.thrust) * (1 - Math.exp(-Math.max(1, vOrbit - along) / ve))), pull = MU / (r * r) - (along * along) / r;
+      const want = (6 * (TARGET - h)) / (left * left) - (4 * up) / left + pull, sin = Math.max(-0.6, Math.min(0.85, want / accel)), cos = Math.sqrt(1 - sin * sin);
+      dx = ux * sin + ex * cos; dy = uy * sin + ey * cos; done = along >= vOrbit && h > 150e3;
     }
-    function point(): Sample { return { t, h, downrange: RE * Math.atan2(x, y) - (SPIN * t), v: along, q, pitch: (Math.asin(Math.max(-1, Math.min(1, dx * ux + dy * uy))) * 180) / Math.PI, stage }; }
+    const point = (): Sample => ({ t, h, downrange: RE * Math.atan2(x, y) - (SPIN * t), v: along, q, pitch: (Math.asin(Math.max(-1, Math.min(1, dx * ux + dy * uy))) * 180) / Math.PI, stage });
+    if (done) {
+      samples.push(point()); events.push({ t, text: 'Engine off. In orbit' }); if (orbit(x, y, vx, vy).perigee < 160e3) return end(false, blame(), ['The orbit is too low. It will fall back', 'it will fall back']);
+      // Made it, but some mistakes only show once it is up there.
+      const by = blame(); return by && (SLOW[by.mode] || by.d > 0.35) ? end(false, by) : end(true);
+    }
     if (n % 10 === 0) samples.push(point());
 
-    if (!passedQ) {
-      if (q > peakQ) peakQ = q;
-      else if (q < peakQ * 0.98 && speed > 200) { passedQ = true; events.push({ t, text: 'Hardest push from the air (max Q)' }); if (broken.maxq) return end(false, broken.maxq); }
-    }
-    if (capped && h > 110e3) {
-      if (broken.fairing) { capped = false; events.push({ t, text: broken.fairing[0], bad: true }); }
-      else { capped = false; above -= fairing; events.push({ t, text: 'Fairing off' }); }
-    }
+    if (!passedQ) { if (q > peakQ) peakQ = q; else if (q < peakQ * 0.98 && speed > 200) { passedQ = true; events.push({ t, text: 'Hardest push from the air (max Q)' }); } }
+    if (capped && h > 110e3) { capped = false; opened = true; if (!all.some((a) => a.mode === 'shut')) { above -= fairing; events.push({ t, text: 'Fairing off' }); } }
+
+    if (wait > 0) { wait -= dt; if (wait <= 0) { lit = t; events.push({ t, text: 'Stage 2 start command' }); } }
+    const burning = wait <= 0 && prop > 0, limit = burning ? Math.min(1, (6 * G0 * mass) / now.thrust) : 1, w = world(q, burning, stage === 1 ? t - start : t - lit, limit, true), gone = plant.tick(w, dt); tape.add(t, () => plant.read(w));
+    if (gone) { samples.push(point()); return end(false, gone); }
+    if (plant.turned(w)) { samples.push(point()); return end(false, blame(), ['It turned across the wind and broke up', 'the steering could not hold it']); }
+    if (stage === 2 && w.apart > 4 && all.some((a) => a.mode === 'hung' && a.clock === 'apart')) return end(false, all.find((a) => a.mode === 'hung'));
 
     let thrust = 0;
-    if (wait > 0) { wait -= dt; if (wait <= 0) { lit = t; events.push({ t, text: 'Stage 2 engine lit' }); if (broken.stage2) return end(false, broken.stage2); } }
-    else if (prop > 0) {
-      const thin = Math.min(1, rho / 1.225);
-      const isp = now.ispVac - (now.ispVac - now.ispSea) * thin;
-      thrust = (now.thrust * isp) / now.ispVac;
-      // Ease off near the end so the stack never pulls more than 6 g.
-      const limit = Math.min(1, (6 * G0 * mass) / thrust);
-      thrust *= limit;
-      prop -= ((now.thrust * limit) / (now.ispVac * G0)) * dt;
-      if (prop <= 0 && stage === 1) {
-        events.push({ t, text: 'Stage 1 empty. Stages apart' });
-        if (broken.separation) return end(false, broken.separation);
-        stage = 2; prop = load2; wait = 3;
-      }
-    } else return end(false, broken.fairing ?? ['Ran out of propellant', 'the rocket was too heavy or the engines too weak']);
+    if (burning) {
+      const thin = Math.min(1, rho / 1.225), isp = now.ispVac - (now.ispVac - now.ispSea) * thin, full = (now.thrust * isp) / now.ispVac;
+      // Ease off near the end so the stack never pulls more than 6 g. The engines give what the pumps can feed them.
+      thrust = full * limit * plant.thrust; const share = stage === 1 ? sour : mix2, waste = 1 + 0.18 * Math.abs(share * plant.mr / Math.max(0.2, specs.mix) - 1);
+      prop -= (((now.thrust * limit) / (now.ispVac * G0)) * (plant.flow + plant.harm.oxLeak * 0.77 + plant.harm.fuLeak * 0.23) * waste) * dt;
+      if (plant.thrust < 0.02 && w.since > 6 && (silent += dt) > 6) return end(false, blame(), ['The engine never lit', 'it fell back']);
+      if (prop <= 0 && stage === 1) { events.push({ t, text: 'Stage 1 empty. Release command' }); stage = 2; tankful = prop = load2; parted = t; wait = 3; plant.next(); }
+    } else if (stage === 2 && wait <= 0) return end(false, blame(), ['Ran out of propellant', 'the rocket was too heavy or the engines too weak']);
 
-    const drag = 0.35 * area * q * (stage === 1 ? 1 : 0.6);
-    const g = MU / (r * r);
-    vx += ((thrust * dx - (speed > 0.1 ? (drag * ax) / speed : 0)) / mass - g * ux) * dt;
-    vy += ((thrust * dy - (speed > 0.1 ? (drag * ay) / speed : 0)) / mass - g * uy) * dt;
-    x += vx * dt; y += vy * dt;
+    const drag = 0.35 * area * q * (stage === 1 ? 1 : 0.6), g = MU / (r * r), lost = (plant.th * Math.PI) / 180, [fx, fy] = Math.abs(plant.th) > 2 ? [dx * Math.cos(lost) - dy * Math.sin(lost), dx * Math.sin(lost) + dy * Math.cos(lost)] : [dx, dy];
+    feel = Math.max(0, (thrust - drag) / mass / G0);
+    vx += ((thrust * fx - (speed > 0.1 ? (drag * ax) / speed : 0)) / mass - g * ux) * dt; vy += ((thrust * fy - (speed > 0.1 ? (drag * ay) / speed : 0)) / mass - g * uy) * dt; x += vx * dt; y += vy * dt;
   }
-  return end(false, ['Lost contact', 'the flight ran too long']);
+  return end(false, blame(), ['Lost contact', 'the flight ran too long']);
 }

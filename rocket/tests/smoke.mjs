@@ -1,4 +1,4 @@
-/** Plays the built game in a browser. `mouse`, `stack`, `hands`, `mission`, `office`, `eng` and `stand` use a flat screen, `headset` an emulated Quest 3 with two controllers. */
+/** Plays the built game in a browser. `mouse`, `stack`, `hands`, `mission`, `office`, `eng`, `stand`, `inquiry` and `walk` use a flat screen, `headset` an emulated Quest 3 with two controllers. */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -6,12 +6,13 @@ import { build } from 'esbuild';
 import { preview } from 'vite';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const which = process.argv[2]; if (!['mouse', 'hands', 'mission', 'office', 'eng', 'stand', 'stack', 'headset'].includes(which)) throw new Error('Say mouse, hands, mission, office, eng, stand, stack or headset');
+const which = process.argv[2]; if (!['mouse', 'hands', 'mission', 'office', 'eng', 'stand', 'stack', 'inquiry', 'walk', 'headset'].includes(which)) throw new Error('Say mouse, hands, mission, office, eng, stand, stack, inquiry, walk or headset');
 // The office questions and the careful operators, straight from the source, so the answers here cannot drift from it.
 const scratch = `node_modules/.smoke-${process.pid}`; process.env.OFFICE = `${process.cwd()}/${scratch}/office.mjs`; process.env.OPERATORS = `${scratch}/operators.js`;
 if (which === 'eng') await build({ stdin: { contents: "export * from './src/sim/eng'; export { GOOD } from './tests/eng-hand';", resolveDir: process.cwd(), loader: 'ts' }, platform: 'node', bundle: true, format: 'esm', outfile: process.env.OFFICE, logLevel: 'error' });
 if (which === 'stand') await build({ entryPoints: ['src/sim/stand/index.ts'], bundle: true, format: 'esm', outfile: process.env.OFFICE, logLevel: 'error' });
 if (which === 'office') { await build({ entryPoints: ['src/sim/office/index.ts'], bundle: true, format: 'esm', outfile: process.env.OFFICE, logLevel: 'error' }); await build({ stdin: { contents: "export { CAREFUL } from './tests/operators'; import { AISLE } from './src/sim/plan'; window.WAY = (d) => d.z < 0 ? [[d.x, AISLE.north], [AISLE.cross, AISLE.north], [AISLE.cross, AISLE.south - 1.5], [-11, 5], [-6, 4.8]] : [[d.x, AISLE.south], [AISLE.cross, AISLE.south], [AISLE.cross + 0.6, 5.5], [-11, 5], [-6, 4.8]];", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'iife', globalName: 'OPS', outfile: process.env.OPERATORS, footer: { js: 'window.OPS = OPS;' }, logLevel: 'error' }); }
+if (which === 'inquiry') await build({ stdin: { contents: "export { perfect } from './tests/helpers'; export { clue } from './src/sim/clues'; export { first, rivalOf, gaps, suppose } from './src/sim/inquiry';", resolveDir: process.cwd(), loader: 'ts' }, platform: 'node', bundle: true, format: 'esm', outfile: process.env.OFFICE, logLevel: 'error' });
 const shots = process.env.SHOTS; if (shots) mkdirSync(shots, { recursive: true });
 const server = await preview({ preview: { port: 0 }, logLevel: 'silent' });
 const url = `http://localhost:${server.httpServer.address().port}/`;
@@ -26,6 +27,8 @@ const open = async (emulate) => {
     await page.addInitScript(() => { const device = new IWER.XRDevice(IWER.metaQuest3); device.installRuntime({ forceInstall: true }); device.stereoEnabled = false; window.device = device; });
   }
   await page.goto(url); await page.waitForFunction(() => window.shop);
+  // Most of these check what happens at a place, so they jump. `walk` goes everywhere on foot.
+  if (which !== 'walk') await page.evaluate(() => { document.querySelector('#map').click(); shop.walk(false); });
   // A new game starts in the program office. Most of these want the shop with nothing locked.
   if (which !== 'office') await page.evaluate(() => { shop.program.state.office.mode = 'open'; shop.travel('hangar'); });
   // This checks what things do, not how they look, so draw cheaply. Machines without a graphics card need it.
@@ -78,7 +81,7 @@ try {
   const press = presser(page);
   // One weld on the downcomer, with the steps before it pressed on the real panel.
   await page.click('nav [data-place=process]'); await page.evaluate(() => shop.process.open('downcomer')); await page.waitForTimeout(200); await snap(page, '4b-workshop');
-  await press(955, 273); await press(955, 273); await press(955, 273); await press(700, 659);
+  for (let i = 0; i < 8 && await page.evaluate(() => shop.process.set['downcomer/stock']?.metal) !== '321 stainless'; i++) await press(955, 273); await press(700, 659);
   assert.equal(await page.evaluate(() => shop.program.state.work.downcomer.n.tube), '321 stainless');
   await page.evaluate(() => { const p = shop.program; p.step('downcomer', 'roll', { dia: 4.5 }); p.step('downcomer', 'purge', { min: 15 }); shop.process.op.downcomer = 'seam'; shop.process.set['downcomer/seam'] = { amps: 45 }; }); await page.waitForTimeout(150);
   await press(700, 659);
@@ -118,7 +121,7 @@ try {
   assert.ok(await page.evaluate(() => shop.program.installed('s1Tank')), 'the crane put the tank in');
   // The downcomer slides in from the engine end.
   await page.waitForTimeout(300); await snap(page, '5b-downcomer');
-  const push = async (id) => { await page.evaluate(() => document.activeElement.blur()); await page.keyboard.down('KeyD'); await page.waitForFunction(() => shop.hoist.keys.along > 0); await page.evaluate((id) => { for (let i = 0; i < 400 && !shop.program.installed(id); i++) shop.frame(0.05); }, id); await page.keyboard.up('KeyD'); };
+  const push = async (id) => { await page.evaluate(() => document.activeElement.blur()); await page.keyboard.down('ArrowRight'); await page.waitForFunction(() => shop.hoist.keys.along > 0); await page.evaluate((id) => { for (let i = 0; i < 400 && !shop.program.installed(id); i++) shop.frame(0.05); }, id); await page.keyboard.up('ArrowRight'); };
   await push('downcomer');
   assert.ok(await page.evaluate(() => shop.program.installed('downcomer')), 'the downcomer went in');
   await page.waitForTimeout(300); await push('fuelLine');
@@ -149,7 +152,7 @@ try {
   await skip(page, 45); await page.evaluate(() => { shop.camera.rotation.set(0, -0.6, 0); }); await snap(page, '12-orbit');
   assert.ok(await page.evaluate(() => shop.launch.result?.ok), 'reached orbit');
   await page.evaluate(() => shop.launch.revert()); assert.equal(await page.evaluate(() => shop.program.state.onPad), false);
-  await page.waitForTimeout(2500); await page.reload(); await page.waitForFunction(() => window.shop);
+  await page.waitForTimeout(2500); await page.reload(); await page.waitForFunction(() => window.shop); await page.evaluate(() => { document.querySelector('#map').click(); shop.walk(false); });
   assert.ok(await page.evaluate(() => shop.program.complete()), 'the rocket was still there after a reload');
   } else if (which === 'stand') {
   // One test the whole way: load sums, valves, chill, red lines, fire, data, signature. Then one that is done wrong.
@@ -167,6 +170,39 @@ try {
   // Full spin gas into a warm oxygen line, with the red lines left where they were.
   await page.evaluate(() => { shop.program.state.stand.cleared.oxpump = true; }); await said('Oxygen pump'); await said('Put it on the stand'); await page.evaluate(() => { const d = shop.proving.day; for (const t of ['HV-101', 'HV-303', 'HV-402', 'ROV-106', 'ROV-102']) d.valves[t] = true; d.open = false; for (let i = 0; i < 400; i++) d.tick(0.1); }); await said('Run'); await said('Start the sequence'); await page.evaluate(() => { for (let i = 0; i < 700 && !shop.proving.day.out; i++) shop.proving.day.tick(0.02); }); await page.waitForFunction(() => shop.proving.page === 'data'); await snap(page, 't8-wreck');
   const s3 = await state(); assert.match(s3.stand.last.oxpump.out.wreck.why, /oxygen line was at/); assert.equal(s3.parts.pump.status, 'todo', 'the pump is gone'); await said('It does not'); await page.click('nav [data-place=hangar]'); assert.equal(await page.evaluate(() => shop.at()), 'hangar');
+  } else if (which === 'walk') {
+  // Everywhere on foot. First: can every place be reached from the desk, on open floor?
+  page = await open(false); await page.evaluate(() => { shop.program.sign('watcher'); shop.travel('office', true); shop.frame(0.05); }); const ways = await page.evaluate(() => { const c = shop.rig.position, desk = shop.zones().find((z) => z.key === 'office'); return shop.zones().filter((z) => z.r).map((z) => { const w = shop.ground.path([desk.x, desk.z], [z.x, z.z]); return [z.key, w && Math.round(w.reduce((s, p, i) => i ? s + Math.hypot(p[0] - w[i - 1][0], p[1] - w[i - 1][1]) : 0, 0)), w && Math.max(...w.slice(1, -2).map((p) => shop.ground.depth(...p)))]; }); }); console.log(ways.map((w) => w.slice(0, 2).join(' ')).join(', ')); for (const [k, far, deep] of ways) { assert.ok(far !== null, `no way to ${k}`); assert.ok(!(deep > 0), `${k} leads through something`); }
+  // Hold W and turn to face the line, the way a person would. Nothing else moves the player.
+  const at = () => page.evaluate(() => shop.at()), go = (key, seconds = 60) => page.evaluate(([key, seconds]) => { let t = 0; const goal = () => shop.zones().find((z) => z.key === key), z0 = goal(), was = shop.at(); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' })); let last = null, jump = 0; for (; t < seconds; t += 0.05) { const p = shop.camera.getWorldPosition(shop.camera.position.clone()), z = goal() ?? z0; if (last) jump = Math.max(jump, Math.hypot(p.x - last.x, p.z - last.z)); last = p; if (t > 0.2 && shop.at() === z.place) break; const w = shop.ground.path([p.x, p.z], [z.x, z.z]), n = w.find((q, i) => i && Math.hypot(q[0] - p.x, q[1] - p.z) > 0.25) ?? w[w.length - 1]; shop.camera.rotation.y = Math.atan2(-(n[0] - p.x), -(n[1] - p.z)) - shop.rig.rotation.y; shop.frame(0.05); } dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' })); return { at: shop.at(), was, t: Math.round(t), jump: +jump.toFixed(2) }; }, [key, seconds]);
+  await page.evaluate(() => shop.travel('lathe')); assert.equal(await at(), 'floor', 'a button does not carry you'); await skip(page, 0.2); assert.ok(await page.evaluate(() => shop.guide.root.visible)); await page.evaluate(() => { shop.camera.rotation.set(-0.25, 0, 0); }); await snap(page, '60-line');
+  let w = await go('eng'); assert.equal(w.at, 'eng', JSON.stringify(w)); await page.evaluate(() => shop.travel('lathe')); w = await go('lathe'); assert.equal(w.at, 'lathe', JSON.stringify(w)); assert.ok(w.jump < 0.2, `carried ${w.jump} m`); await skip(page, 1); await snap(page, '61-lathe'); w = await go('process engines'); assert.equal(w.at, 'process', JSON.stringify(w)); assert.equal(await page.evaluate(() => shop.process.current !== 's1Tank'), true); await skip(page, 1); await snap(page, '62-engines');
+  // Walls are walls.
+  const hit = await page.evaluate(() => { const g = shop.ground; let [x, z] = [-20, 9.2]; for (let i = 0; i < 200; i++) [x, z] = g.step(x, z, 0, 0.05); return z; }); assert.ok(hit < 11, `walked through the glass to ${hit}`);
+  // Out through a door, and back in by it.
+  w = await go('stand'); assert.equal(w.at, 'stand', JSON.stringify(w)); await skip(page, 0.2); await snap(page, '63-stand'); await page.evaluate(() => { shop.camera.rotation.y = Math.PI; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' })); for (let i = 0; i < 60 && shop.at() === 'stand'; i++) shop.frame(0.05); dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' })); }); assert.equal(await at(), 'floor'); await skip(page, 0.3); assert.equal(await at(), 'floor', 'the door does not pull you back'); await snap(page, '64-back');
+  w = await go('hangar'); assert.equal(w.at, 'hangar', JSON.stringify(w)); w = await go('space'); assert.equal(w.at, 'space', JSON.stringify(w)); await page.evaluate(() => shop.travel('hangar')); assert.equal(await at(), 'floor');
+  // A part on a machine waits there while you walk over. The cart does too, and you can step off it.
+  await page.evaluate(() => { shop.program.state.office.mode = 'open'; shop.process.open('pump'); shop.machines.open('press', 'pump', 'Shrink the impellers on', { fit: 0.0015, heat: 400 }, 7, () => {}); }); assert.equal(await at(), 'floor'); w = await go('rig'); assert.equal(w.at, 'rig', JSON.stringify(w)); assert.ok(await page.evaluate(() => !!shop.machines.rig)); await skip(page, 1); await snap(page, '64b-press');
+  await page.evaluate(() => shop.haul.fetch('press')); assert.equal(await at(), 'floor'); w = await go('haul', 90); assert.equal(w.at, 'haul', JSON.stringify(w)); const cart = await page.evaluate(() => { const d = shop.haul.drive, x = d.x, z = d.z; shop.haul.keys.raise = 1; for (let i = 0; i < 60; i++) shop.frame(0.05); shop.haul.keys.raise = 0; shop.haul.keys.go = 1; for (let i = 0; i < 40; i++) shop.frame(0.05); shop.haul.keys.go = 0; return Math.hypot(d.x - x, d.z - z); }); assert.ok(cart > 0.3, `the cart rolled ${cart} m`); await snap(page, '64c-cart'); await page.keyboard.press('KeyE'); assert.equal(await at(), 'floor', 'stepped off'); w = await go('hangar'); assert.equal(w.at, 'hangar', JSON.stringify(w));
+  // Out of the big door to the pad.
+  await page.evaluate(() => { for (const p of Object.values(shop.program.state.parts)) p.status = 'installed'; shop.program.state.onPad = true; }); w = await go('pad', 90); assert.equal(w.at, 'pad', JSON.stringify(w)); await skip(page, 1); await snap(page, '65-pad');
+  } else if (which === 'inquiry') {
+  // A good rocket with one worn seal. Nobody says so. Work it out on the screens, the way a person would.
+  const { perfect, clue, first, rivalOf, gaps, suppose } = await import(process.env.OFFICE); const good = perfect().state; good.office.mode = 'train'; good.onPad = true; for (const p of Object.values(good.parts)) p.status = 'installed';
+  good.parts.pump.faults = [{ part: 'pump', step: 'Fit the shaft seals', when: 'climb', after: 62, head: 'The turbopump blew up', why: 'Oxygen leaked past one seal, methane past the other, and they met on the shaft' }];
+  page = await open(false); await page.evaluate((s) => { Object.assign(shop.program.state, s); shop.travel('pad'); for (let i = 0; i < 1500 && !shop.launch.count; i++) shop.frame(0.05); shop.launch.count.launch = () => ({ faults: [], prop: 1, hold: 3 }); shop.launch.go(); }, good); await skip(page, 40);
+  const said = (label) => click(page, 'shop.inquiry.panel', label), state = () => page.evaluate(() => JSON.parse(JSON.stringify(shop.program.state.inquiry)));
+  await page.evaluate(() => { shop.camera.rotation.y = -0.9; shop.camera.fov = 60; shop.camera.updateProjectionMatrix(); }); assert.equal(await page.evaluate(() => shop.launch.result?.seen), 'A flash. No signal', JSON.stringify(await page.evaluate(() => [shop.at(), shop.launch.flying, shop.launch.t, !!shop.launch.count, shop.site.standing, shop.launch.flight?.events, shop.program.state.parts.pump]))); await snap(page, '40-lost'); await click(page, 'shop.launch.panel', 'Find out why');
+  assert.equal(await page.evaluate(() => shop.at()), 'inquiry'); assert.match(await page.evaluate(() => shop.program.rollOut() ? 'rolled' : 'held'), /held/); let c = await state(); assert.equal(c.root.mode, 'sealMix');
+  // Mark the reading that moved first, on its own chart.
+  const [m] = first(c); await said('Pump'); const mark = await page.evaluate(([label, k]) => { const p = shop.inquiry.panel, h = p.hits.find((q) => q.label === label); return [(h.x + 6 + k * (h.w - 12)) / p.w, 1 - (h.y + h.h / 2) / p.h]; }, ['Seal drain', (m.t - c.trace.t[0]) / (c.end - c.trace.t[0])]); await page.evaluate(([x, y]) => { const p = shop.inquiry.panel; assertPress(p, x, y); function assertPress(q, a, b) { if (!q.press({ x: a, y: b })) throw new Error('nothing there'); } }, mark); await snap(page, '41-tape');
+  // The wrong story comes back with a number that does not fit.
+  await said('Your story'); await said('Turbopump'); await said('The pump bearings failed'); await page.evaluate(() => { const I = shop.inquiry; I.case.claim.part = 'pump'; I.case.claim.step = 'Fit the bearings'; }); await said('Take it to the board'); c = await state(); assert.match(c.back[0], /We flew your story/); await snap(page, '42-returned');
+  await said('A shaft seal leaked'); await said('Fly this story'); assert.ok(await page.evaluate(() => !!shop.inquiry.idea)); await snap(page, '43-flown'); await said('Pieces and lab'); await said('Turbopump'); const exam = { look: 'Microscope', chem: 'Chemistry', xray: 'X-ray', cut: 'Cut and polish', measure: 'Measure it', bench: 'Run it on a bench' }; await said(exam.bench); await said(exam[clue(c.root, c.root.mode).exam]); c = await state(); assert.equal(c.exams.length, 2); assert.ok(c.exams[1].tells && c.spent > 0); await snap(page, '44-lab');
+  await said('How it was made'); await snap(page, '45-made'); await said('Your story'); await said('Fit the shaft seals'); await said('Take it to the board'); c = await state(); const r = rivalOf(c); assert.equal(c.rival, r.mode); await snap(page, '46-rival'); const good1 = gaps(c, suppose(c, r.mode))[0].ch; await page.evaluate((id) => { shop.inquiry.case.claim.against = id; }, good1); await said('Take it to the board'); assert.equal((await state()).state, 'solved'); await snap(page, '47-solved');
+  // The pieces on the table can be picked up.
+  await page.evaluate(() => { shop.camera.rotation.y = -1.2; shop.camera.rotation.x = -0.35; shop.frame(0.05); }); await snap(page, '48-table'); const n = await page.evaluate(() => { const I = shop.inquiry, t = I.pieces.get('injector').userData.target; t.grab(); return [I.pieces.size, I.pick]; }); assert.ok(n[0] >= 18 && n[1] === 'injector', JSON.stringify(n));
   } else if (which === 'eng') {
   // The engineering office, with other engineers who ask questions: a part drawn and solved, the interfaces, the code, the range.
   page = await open(false); const P = 'shop.engineering.panel', said = (label) => click(page, P, label), eng = () => page.evaluate(() => JSON.parse(JSON.stringify(shop.engineering.e))), says = () => page.evaluate(() => shop.engineering.says), type = async (v) => { await page.keyboard.type(String(v)); await page.keyboard.press('Enter'); await page.waitForTimeout(110); }, idle = () => page.waitForFunction(() => !shop.engineering.busy);
@@ -196,7 +232,7 @@ try {
   assert.equal(await page.evaluate(() => shop.office.page), 'sign'); for (const q of SIGN_ON.design) await said(q.a[0]); await snap(page, 'o5-sum');
   const d = drill('design', 0); await page.keyboard.type((d.answer * 1.4).toFixed(1)); await page.keyboard.press('Enter'); const e = drill('design', 1); assert.notDeepEqual(d.given, e.given); await page.keyboard.type(e.answer.toFixed(1)); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
   assert.ok(await page.evaluate(() => shop.office.o.signed.design)); await said('Go and do it'); assert.deepEqual(await page.evaluate(() => [shop.at(), shop.process.id]), ['process', 'design']);
-  await page.waitForTimeout(2300); await page.reload(); await page.waitForFunction(() => window.shop); assert.ok(await page.evaluate(() => shop.office.o.planned && shop.office.o.signed.design), 'the paperwork is kept');
+  await page.waitForTimeout(2300); await page.reload(); await page.waitForFunction(() => window.shop); await page.evaluate(() => { document.querySelector('#map').click(); shop.walk(false); }); assert.ok(await page.evaluate(() => shop.office.o.planned && shop.office.o.signed.design), 'the paperwork is kept');
   // The press, run on its own levers, by the same careful person the tests use.
   await page.evaluate(() => { shop.office.o.mode = 'open'; shop.command('stop'); shop.program.state.books.cash = 1e6; }); await page.evaluate(readFileSync(process.env.OPERATORS, 'utf8'));
   const job = await page.evaluate(() => { shop.process.open('pump'); let out; shop.machines.open('press', 'pump', 'Shrink the impellers on', { fit: 0.0015, heat: 400 }, 7, (hand) => { out = hand; }); for (let i = 0; i < 4; i++) shop.frame(0.05); const g = shop.machines.rig, st = {}, G = (l) => g.gauges().find((x) => x.label === l).value; let ok = false; for (let t = 0; t < 600 && !ok; t += 0.05) { ok = OPS.CAREFUL.press(g, G, st); shop.frame(0.05); } window.__out = () => out; return [ok, shop.at(), g.wreck]; });
@@ -281,6 +317,13 @@ try {
   });
   assert.ok(vrTurn > 0.085 && vrTurn < 0.115, `one hand turn in VR moved the tool ${vrTurn}`);
   await snap(page, '13-vr-lathe');
+  // On foot with the left stick: ask for the bench, follow the way there, and it wakes when you reach it.
+  const strolled = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), pad = device.controllers.left; shop.walk(true); shop.travel('mill'); if (shop.at() !== 'floor') return `carried to ${shop.at()}`; const goal = shop.zones().find((z) => z.key === 'mill'); let last = null, jump = 0;
+    for (let i = 0; i < 700 && shop.at() !== 'mill'; i++) { const p = shop.camera.getWorldPosition(shop.camera.position.clone()); if (last) jump = Math.max(jump, Math.hypot(p.x - last.x, p.z - last.z)); last = p; const w = shop.ground.path([p.x, p.z], [goal.x, goal.z]), n = w.find((q, i) => i && Math.hypot(q[0] - p.x, q[1] - p.z) > 0.3) ?? w[w.length - 1], m = shop.camera.matrixWorld.elements, yaw = Math.atan2(m[8], m[10]), a = Math.atan2(n[0] - p.x, n[1] - p.z) - yaw; pad.updateAxes('thumbstick', Math.sin(a), Math.cos(a)); await wait(40); }
+    pad.updateAxes('thumbstick', 0, 0); await wait(200); shop.walk(false); return shop.at() === 'mill' ? jump < 1 ? 'walked' : `jumped ${jump}` : `stuck at ${JSON.stringify(last)}`;
+  });
+  assert.equal(strolled, 'walked'); await snap(page, '13b-vr-walked');
   await page.evaluate(() => shop.travel('bench')); await page.waitForTimeout(400);
   const soldered = await page.evaluate(async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms)), b = shop.bench, { left, right } = device.controllers;
@@ -327,4 +370,4 @@ try {
   assert.deepEqual(problems, []);
   console.log(`${which} play-through passed.`);
 } finally {
-  if (['office', 'stand', 'eng'].includes(which)) rmSync(scratch, { recursive: true, force: true }); if (problems.length) console.log(problems.slice(0, 5).join('\n')); await browser.close(); await server.close(); }
+  if (['office', 'stand', 'eng', 'inquiry'].includes(which)) rmSync(scratch, { recursive: true, force: true }); if (problems.length) console.log(problems.slice(0, 5).join('\n')); await browser.close(); await server.close(); }

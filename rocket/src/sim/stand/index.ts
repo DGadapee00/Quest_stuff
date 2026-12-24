@@ -4,11 +4,13 @@ import { part } from '../catalog';
 import type { Fault } from '../shop/process';
 import { ARTICLES, article, type Article, type Data, type TestId } from './articles';
 import type { Outcome } from './day';
+import type { ModeId } from '../modes';
+import { against } from './post';
 import { truth } from './truth';
-export * from './articles'; export * from './day'; export * from './pid'; export * from './truth';
+export * from './articles'; export * from './day'; export * from './pid'; export { guesses } from './post'; export * from './truth';
 
 /** The test campaign: what has been worked out, run and signed. */
-export interface Campaign { /** Load sums, by test. */ sums: Record<string, Record<string, number>>; cleared: Partial<Record<TestId, true>>; last: Partial<Record<TestId, { out: Outcome; sums: Record<string, number> }>>; signed: Partial<Record<TestId, { ok: boolean; says: string }>>; runs: number }
+export interface Campaign { /** Load sums, by test. */ sums: Record<string, Record<string, number>>; cleared: Partial<Record<TestId, true>>; last: Partial<Record<TestId, { out: Outcome; sums: Record<string, number>; /** After a wreck: what you have ruled out, and whether you know. */ no?: ModeId[]; known?: true }>>; signed: Partial<Record<TestId, { ok: boolean; says: string }>>; runs: number }
 export const openCampaign = (): Campaign => ({ sums: {}, cleared: {}, last: {}, signed: {}, runs: 0 });
 /** A new rocket keeps the approved stand, and none of the results. */
 export const nextCampaign = (c: Campaign): Campaign => ({ ...openCampaign(), sums: c.sums, cleared: c.cleared, runs: c.runs });
@@ -23,6 +25,12 @@ export const flaws = (s: ProgramState, a: Article): Fault[] => a.parts.flatMap((
 export function review(s: ProgramState, id: TestId): Record<string, Verdict> {
   const mine = s.stand.sums[id] ?? {}, out = Object.fromEntries(article(id).statics.sums.map((q) => [q.id, q.id in mine ? check(q, mine[q.id]) : { ok: false, says: 'Blank.' }])); if (Object.values(out).every((v) => v.ok)) s.stand.cleared[id] = true; return out;
 }
+/** The fee for having someone else lay the pieces out and say what they see. */
+export const TEARDOWN = 60;
+/** Say what broke it. The answer is what does not fit, or null when it does. */
+export function blame(s: ProgramState, id: TestId, idea: ModeId): string | null { const l = s.stand.last[id]; if (!l?.out.wreck) return null; const no = against(article(id), l.out, idea); if (no) l.no = [...new Set([...l.no ?? [], idea])]; else l.known = true; return no; }
+/** Nothing left to work out: it held, or you did it yourself, or it is plain to see. */
+export const known = (l: Campaign['last'][TestId]): boolean => !l?.out.wreck?.mode || !!l.known;
 export const reduction = (s: ProgramState, id: TestId) => { const l = s.stand.last[id]; return l && l.out.ran && !l.out.wreck ? article(id).reduce(l.out.data, truth(s)) : []; };
 /** Put your name to the result. It goes in the record as you signed it, right or wrong. */
 export function signTest(s: ProgramState, id: TestId, ok: boolean): string | null {

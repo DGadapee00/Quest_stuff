@@ -62,6 +62,8 @@ export class Panel {
     this.box(x, y + h / 2 - 5, w, 10, '#0b1218'); this.box(x, y + h / 2 - 5, Math.max(10, w * at), 10, INK.on); this.dot(x + w * at, y + h / 2, 13, INK.text);
     this.hits.push({ x: x - 14, y, w: w + 28, h, press: (across) => set(Math.max(0, Math.min(1, (across * (w + 28) - 14) / w))) });
   }
+  /** Somewhere to press that wants to know how far along, 0 to 1. */
+  track(label: string, x: number, y: number, w: number, h: number, press: (across: number) => void): void { this.hits.push({ label, x, y, w, h, press }); }
   /** The middle of the button that says this, or undefined. */
   find(label: string): [number, number] | undefined { const b = this.hits.find((q) => q.label === label) ?? this.hits.find((q) => q.label?.startsWith(label)); return b && [b.x + b.w / 2, b.y + b.h / 2]; }
   path(points: [number, number][], color: string, width = 3): void {
