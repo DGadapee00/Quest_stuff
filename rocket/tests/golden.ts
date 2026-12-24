@@ -18,7 +18,7 @@ const clean: Do[] = [['clean', { with: 'Filtered oxygen-grade solvent', rinse: 1
 export { DESIGN };
 export const GOLDEN: Record<RecipeId, Do[]> = {
   s1Tank: [
-    ['plate', { metal: '2219-T87 aluminum' }], ['sample'], ['mill', { wall: 3, land: 2.2, wide: 1.5 }], ['gauge'], ['mill', (s) => ({ wall: near(2 - (read(s.gauge) - 3), 0.05), land: 2.2, wide: 1.5 })], ['gauge'], ['disk', { across: 1.41 }], ['domes', { how: 'Form it soft, then age it' }], ['bulkhead', { how: 'Honeycomb sandwich, pumped down and sealed' }],
+    ['plate', { metal: '2219-T87 aluminum' }], ['sample'], ['mill', { wall: 3, land: 2.2, wide: 1.5 }], ['gauge'], ['mill', (s) => ({ wall: near(2 - (read(s.gauge) - 3), 0.05), land: 2.2, wide: 1.5 })], ['gauge'], ['disk', { across: 1.41 }], ['domes', { how: 'Form it soft, then age it' }], ['bulkhead'], ['bond', { bag: 28, temp: 350, hours: 2 }], ['knock'], ['evac'], ['rim'], ['evac'],
     ['edges', { how: 'Scrape to bright metal, then wipe', wait: 4 }], ['fit', {}, 'best'], ['trial', { gap: 0.01 }], ['weld', (s) => ({ rpm: 300, gap: near(0.005 - (read(s.trial) - 0.01), 0.001) }), pace(5)], ['exit', { how: 'Friction plug weld' }], ['phased'], ['baffles', { rings: 8 }], ['vortex', { how: 'Cross of radial vanes' }],
     ['proof', { fluid: 'De-ionized water with inhibitor', psi: 57, min: 5 }], ['dry', { temp: 200, hours: 6 }], ['leak', { gas: 'Helium', how: 'Helium mass spectrometer', psi: 60, min: 5 }], ['coat', { how: 'Conversion coat and primer' }], ['foam', { mm: 20, humid: 30 }], ...clean,
   ],
@@ -37,7 +37,7 @@ export const GOLDEN: Record<RecipeId, Do[]> = {
   ],
   valves: [
     ['body', { metal: '347 stainless' }], ['ball', { grit: 10 }], ['ball', { grit: 5 }], ['ball', { grit: 5 }], ['vent', { where: 'To the tank side when shut' }], ['burrs', { look: '10x microscope' }], ['seal', { kind: 'Kel-F', squeeze: 0.009, spring: 'Spring behind the seal' }], ['lube', { with: 'Oxygen-safe fluorinated grease' }], ['stack'], ['build', { fail: 'Pushes it shut', push: 'Guide sleeve over the port edges' }], ['cycle', { times: 50 }],
-    ['time', { open: 0.022, close: 0.03 }], ['time', (s) => ({ open: near(0.022 * (Number(s.time.match(/in (\d+) ms/)![1]) / 150) ** (1 / 0.9), 0.002), close: 0.03 })], ['switch', { how: 'The ball stem' }], ['warm', { psi: 500 }], ['cold', { psi: 500, soak: 30 }], ['surge'], ...clean,
+    ['time', { open: 0.022, close: 0.03 }], ['time', (s) => ({ open: near(0.022 * (Number(s.time.match(/in (\d+) ms/)![1]) / 150) ** (1 / 0.9), 0.002), close: 0.03 })], ['switch', { how: 'The ball stem' }], ['warm', { psi: 500 }], ['cold', { psi: 500 }], ['surge'], ...clean,
   ],
   gasgen: [
     ['body', { metal: 'Hastelloy X', mix: 7 }], ['mr', { mr: 0.36 }], ['jet', { dia: 2.8 }], ['spark', { kind: 'Spark torch, two exciters' }], ['gap', {}, (s) => near2(s, 0.035)], ['pot', { how: 'Potted solid' }], ['sparks', { where: 'A vacuum tank' }], ['duct', { how: 'Tube with a bellows', seal: 'Pressure-assisted metal seal' }], ['bolt', {}, STAR], ['leak', { gas: 'Helium', how: 'Helium mass spectrometer', psi: 900, min: 5 }],
@@ -63,15 +63,15 @@ export const GOLDEN: Record<RecipeId, Do[]> = {
     ['proof', { fluid: 'De-ionized water', psi: 1920 }], ['dry', { temp: 200, hours: 6 }], ['leak', { gas: 'Helium', how: 'Helium mass spectrometer', psi: 1440, min: 5 }], ...clean.filter(([o]) => !['count', 'light'].includes(o)),
   ],
   s2Engine: [
-    ['stack'], ['join', { seal: 'Metal seal in a groove', order: 'Star pattern, three passes', torque: 200 }], ['leak', { gas: 'Nitrogen', how: 'Submerge in water', psi: 950, min: 5 }], ['gimbal', { shim: 0 }], ['gimbal', (s) => ({ shim: Math.round(read(s.gimbal) / 12 / 0.005) * 0.005 })], ['cold'],
-    ['trim', (s) => ({ dia: Math.round(500 * 0.3 * (read(s.cold) / 3.4) ** (1 / 1.6)) / 500 })], ['cold'], ['timing', { first: 'Fuel', lead: 200, spark: 300 }], ['purge', { gas: 'Dry nitrogen', chill: 10 }], ['fire', { secs: 5 }], ['after', { min: 30 }], ['fire', { secs: 80 }], ['look'], ['after', { min: 30 }], ['bag', { how: 'Clean bags, purged with nitrogen' }],
+    ['stack'], ['join', { seal: 'Metal seal in a groove' }, STAR], ['leak', { gas: 'Nitrogen', how: 'Submerge in water', psi: 950, min: 5 }], ['gimbal', { shim: 0 }], ['gimbal', (s) => ({ shim: Math.round(read(s.gimbal) / 12 / 0.005) * 0.005 })], ['cold'],
+    ['trim', (s) => ({ dia: Math.round(500 * 0.3 * (read(s.cold) / 3.4) ** (1 / 1.6)) / 500 })], ['cold'], ['timing', { first: 'Fuel', lead: 200, spark: 300 }], ['purge', { gas: 'Dry nitrogen' }], ['fire', { secs: 5 }], ['after', { min: 30 }], ['fire', { secs: 80 }], ['look'], ['after', { min: 30 }], ['bag', { how: 'Clean bags, purged with nitrogen' }],
   ],
   tvc: [
-    ['bearing', { metal: '17-4 stainless', liner: 'Woven Teflon liner' }], ['motor', { kind: 'Brushless motor and ball screw', wind: 'Two, separate drivers' }], ['gear', { ratio: 125 }], ['stops', { deg: 5.5 }], ['hoses', { how: 'Loops through the pivot' }], ['mount', { lock: 'Safety wire' }, STAR], ['null', {}, 'best'], ['wire', { way: 'Red to A, black to B' }], ['gain', { gain: 20 }],
-    ['step', { load: 2.8 }], ['wire', (s) => ({ way: /humming/.test(s.step) ? 'Red to B, black to A' : 'Red to A, black to B' })], ['step', { load: 2.8 }], ['polarity', { how: 'The nozzle itself' }], ['flip'], ['sign'], ['life', { cycles: 400 }],
+    ['bearing', { metal: '17-4 stainless', liner: 'Woven Teflon liner' }], ['joint'], ['motor', { kind: 'Brushless motor and ball screw', wind: 'Two, separate drivers' }], ['gear', { ratio: 125 }], ['stops', { deg: 5.5 }], ['hoses', { how: 'Loops through the pivot' }], ['mount', { lock: 'Safety wire' }, STAR], ['null', {}, 'best'], ['wire', { way: 'Red to A, black to B' }], ['gain', { gain: 20 }],
+    ['step', { load: 2.8 }], ['wire', (s) => ({ way: /humming/.test(s.step) ? 'Red to B, black to A' : 'Red to A, black to B' })], ['step', { load: 2.8 }], ['polarity'], ['flip'], ['sign'], ['life', { cycles: 400 }],
   ],
   interstage: [
-    ['skin', { kind: 'Skin with stringers', metal: '7075-T6 aluminum' }], ['bend', { temper: 'Soft, then heat treat', nose: 10, angle: 90 }], ['drill', { how: 'The mating ring as a guide', ream: 0.3 }], ['joint', { kind: 'Frangible joint with a crushable tube', catch: 'Caught and held' }], ['fire', { how: 'Two, on separate wires', safe: 'Shorted by a safing plug' }], ['shock', { hz: 80 }], ['gauge', { lot: 24 }], ['springs', { count: 8, how: 'Closest matched set', squeeze: 60 }], ['rails', { gap: 100 }], ['vents', { count: 12, where: 'On the smooth wall' }], ['test', { how: 'Hang both halves and film it' }], ['fresh'], ['safing'],
+    ['skin', { kind: 'Skin with stringers', metal: '7075-T6 aluminum' }], ['bend', { temper: 'Soft, then heat treat', nose: 10, angle: 90 }], ['drill', { how: 'The mating ring as a guide', ream: 0.3 }], ['joint', { kind: 'Frangible joint with a crushable tube', catch: 'Caught and held' }], ['fire', { how: 'Two, on separate wires', safe: 'Shorted by a safing plug' }], ['shock', { hz: 80 }], ['springs', { squeeze: 60 }], ['rails', { gap: 100 }], ['vents', { count: 12, where: 'On the smooth wall' }], ['test', { how: 'Hang both halves and film it' }], ['fresh'], ['safing'],
   ],
   harness: [
     ['wire', { awg: 12, skin: 'Crosslinked fluoropolymer' }], ['strip', { with: 'Thermal stripper' }], ['crimp', { die: '12', extra: 'Nothing else' }], ['pull'], ['shield', { how: 'One end' }], ['clamp', { gap: 8, edge: 'Rubber grommets' }], ['battery', { kind: 'Lithium-ion, 3.6 V a cell', cells: 8, ah: 10 }], ['warm', { how: 'Heater and blanket, vented' }], ['plugs', {}, 'best'], ['ring'], ['hipot', { volts: 600 }], ['load', { min: 25 }], ['charge'],

@@ -5,6 +5,7 @@
 import type { Bead } from '../tig';
 import type { PartId } from '../catalog';
 import { shown } from './say';
+import type { Got, Work } from './handwork';
 export type RecipeId = 's1Tank' | 'downcomer' | 'fuelLine' | 'press' | 'design' | 'injector' | 'chamber' | 'pump' | 'valves' | 'gasgen' | 's2Engine' | 'tvc' | 'interstage' | 'harness' | 'gnc' | 'fairing';
 /** Everything true about the part so far, seen or not. Plain values, so it can be saved. */
 export type Notes = Record<string, number | string | boolean>;
@@ -23,10 +24,10 @@ export const isChoice = (k: Knob): k is Choice => 'choices' in k;
  * What the hand did: how much of the path it covered, how fast, and how evenly. `turn` is where a handwheel was left,
  * in degrees. `map` is which socket each plug went in, or the order bolts were tightened.
  */
-export interface Hand { cover: number; pace: number; steady: number; turn?: number; map?: number[]; /** What the torch left, cell by cell. */ bead?: Bead; /** What a machine really did, if this step was run on one. */ rig?: Rigged }
+export interface Hand { cover: number; pace: number; steady: number; turn?: number; map?: number[]; /** What the torch left, cell by cell. */ bead?: Bead; /** What a machine really did, if this step was run on one. */ rig?: Rigged; /** What a job of many moves came to. See handwork.ts. */ got?: Got }
 /** `set` replaces the plan. `marks` are flaws nobody saw. */
 export interface Rigged { set: Settings; marks: string[]; /** How the travel went, where the step cares. */ hand?: Partial<Hand>; saw?: string; scrap?: string }
-export type HandWork = 'weld' | 'sweep' | 'turn' | 'plug' | 'bolts' | 'bend' | 'stack';
+export type HandWork = 'weld' | 'sweep' | 'turn' | 'plug' | 'bolts' | 'bend' | 'stack' | 'press' | 'watch' | 'tap' | 'springs' | 'steer';
 /** Something to pick up and put on the stand. `top` says what is different about its top side. */
 export interface Piece { name: string; shape: string; /** Meters. */ tall: number; /** It matters how far round it is turned. */ marked?: boolean }
 
@@ -48,6 +49,8 @@ export interface Op {
   card?: (n: Notes, k: Settings) => Settings;
   /** What the machine would feel in the part, seen by nobody. */
   there?: (n: Notes) => Notes;
+  /** For the jobs in handwork.ts: the thing to work with, set up for this part. */
+  job?: (n: Notes, k: Settings, luck: (n: number) => number) => Work;
   /** For `stack`: what lies on the table. */
   pieces?: Piece[];
   /** Physical impossibility only, like welding a tube that is not there. Never "you should do X first". */
@@ -114,6 +117,8 @@ export function crossed(order: number[] = []): boolean {
   if (order.length < 16 || new Set(order).size !== 8) return false;
   return order.every((b, i) => { if (!i || i % 8 === 0) return true; const d = Math.abs(b - order[i - 1]); return Math.min(d, 8 - d) >= 3 || (i % 2 === 0 && Math.min(d, 8 - d) >= 1); });
 }
+/** Did the bolts come down evenly? A click wrench knows how hard. Without one there is only the order they were pulled in. */
+export const snug = (h: Hand): boolean => h.got ? h.got.even === true : crossed(h.map);
 /** What went on the stand, from the bottom up: piece number from 1, below zero if it is upside down. */
 export const upright = (map: number[], piece: number): boolean => map.includes(piece);
 export const inOrder = (map: number[], ...pieces: number[]): boolean => { const at = pieces.map((p) => map.findIndex((m) => Math.abs(m) === p)); return at.every((a, i) => a >= 0 && (!i || a > at[i - 1])); };

@@ -1,8 +1,8 @@
 import { outside, sheet } from '../rigs-shop';
+import { CUPS, Springs, TRAY, lean, matched } from './handwork';
 import { dial, fault, num, pick, yes, type Notes, type Recipe } from './process';
 
 /** The ring between the stages, and the moment it lets go. */
-const LOTS = 24;
 /** Springs from the same box are not the same. Newtons at full squeeze. */
 export const spring = (l: (n: number) => number, i: number): number => 900 + 200 * l(110 + i);
 const ring = (n: Notes) => !n.skin && 'There is no ring yet.';
@@ -10,7 +10,7 @@ const joint = (n: Notes) => !n.joint && 'There is no separation joint.';
 const need = 1.1; // m/s apart
 /** How much of a 400 Hz bang gets through a springy mount, and how much may. 20,000 g at the joint, 2,000 at the shelf. */
 const BANG = 400, SOFT = 0.1, passes = (hz: number) => { const r = BANG / hz; return r <= 1.42 ? 1 : 1 / (r * r - 1); };
-const tip = (n: Notes): number => num(n, 'spread', 200) / 120 / Math.max(1, Math.sqrt(num(n, 'springs') / 4)) + (num(n, 'springs') < 3 ? 9 : 0); // degrees a second
+const tip = (n: Notes): number => num(n, 'lean', 1) * 55 + (num(n, 'springs') < 3 ? 9 : 0); // degrees a second
 const away = (n: Notes): number => 0.55 * Math.sqrt(num(n, 'springs') / 4) * (num(n, 'squeeze') / 40); // m/s
 export const interstage: Recipe = {
   id: 'interstage', title: 'Interstage and separation',
@@ -22,12 +22,10 @@ export const interstage: Recipe = {
     { id: 'joint', name: 'Pick the separation joint', group: 'Joint', blocked: ring, knobs: [pick('kind', 'Joint', 'Bolts and a wrench on a string', 'Explosive bolts', 'Clamp band', 'Frangible joint with a crushable tube'), pick('catch', 'Loose ends', 'Let them go', 'Caught and held')], run: (n, k) => { n.joint = String(k.kind); n.caught = k.catch !== 'Let them go'; return 'Fitted all round.'; }, tip: 'NASA wants no debris, and a clamp band that is held back when it springs open.' },
     { id: 'fire', name: 'Wire the firing circuit', group: 'Joint', blocked: joint, knobs: [pick('how', 'Initiators', 'One', 'Two, on one wire', 'Two, on separate wires'), pick('safe', 'Until launch', 'Live', 'Shorted by a safing plug')], run: (n, k) => { n.init = String(k.how); n.live = k.safe === 'Live'; return 'Meter reads one ohm.'; }, tip: 'NASA put numbers on it: a second path takes failures from one in a hundred to one in a thousand.' },
     { id: 'shock', name: 'Soften the shock', group: 'Joint', blocked: joint, knobs: [dial('hz', 'The shelf rings at', 'Hz', 10, 1000, 5)], run: (n, k) => { n.shelf = Number(k.hz); n.iso = passes(num(n, 'shelf')) <= SOFT; return Number(k.hz) > 600 ? 'Stiff rubber, hardly any give.' : Number(k.hz) < 40 ? 'Very soft. The shelf nods when you lean on it.' : 'Rubber pads under each foot.'; }, tip: 'on one Apollo flight the bang of a separation shut valves in another part of the ship.' },
-    { id: 'gauge', name: 'Measure the springs', group: 'Springs', knobs: [dial('lot', 'How many to test', '', 0, LOTS, 1)], run: (n, k, _h, c) => { n.known = Number(k.lot); const all = Array.from({ length: Number(k.lot) }, (_, i) => spring(c.luck, i)); return all.length ? `From ${Math.min(...all).toFixed(0)} to ${Math.max(...all).toFixed(0)} N.` : 'They all look the same.'; }, tip: 'they came from one box. They are not the same. Measure them all, then you can choose.' },
-    { id: 'springs', name: 'Fit the springs', group: 'Springs', knobs: [dial('count', 'Springs', '', 0, 12, 1), pick('how', 'Choose', 'First ones out of the box', 'Closest matched set'), dial('squeeze', 'Squeeze', 'mm', 5, 80, 5)], run: (n, k, _h, c) => {
-      const count = Number(k.count), have = Array.from({ length: k.how === 'Closest matched set' ? num(n, 'known') : count }, (_, i) => spring(c.luck, i)).sort((a, b) => a - b); if (k.how === 'Closest matched set' && have.length < count) return 'You have not measured that many.';
-      let best = have[have.length - 1] - have[0]; if (k.how === 'Closest matched set') { best = 1e9; for (let i = 0; i + count <= have.length; i++) best = Math.min(best, have[i + count - 1] - have[i]); }
-      n.springs = count; n.spread = count ? best : 0; n.squeeze = Number(k.squeeze); return count ? `Seated in their cups. ${Number(k.squeeze) > 60 ? 'They are coil bound.' : 'They push back hard.'}` : 'No springs.';
-    }, tip: 'three at least, says NASA, or it tips. Matched, or it tips. Too few and it does not go anywhere.' },
+    { id: 'springs', name: 'Weigh and fit the springs', group: 'Springs', hand: 'springs', job: (_n, _k, l) => new Springs((i) => spring(l, i)), knobs: [dial('squeeze', 'Squeeze', 'mm', 5, 80, 5)], run: (n, k, h, c) => {
+      const cups = h.map ?? matched((i) => spring(c.luck, i)), count = cups.filter((i) => i >= 0 && i < TRAY).length;
+      n.springs = count; n.lean = lean(cups, (i) => spring(c.luck, i)); n.squeeze = Number(k.squeeze); return count ? `${count} of ${CUPS} cups filled. ${Number(k.squeeze) > 60 ? 'The springs are coil bound.' : 'They push back hard.'}` : 'No springs.';
+    }, tip: 'they came from one box, and no two are the same. Weigh them. What matters is that each one matches the one across from it.' },
     { id: 'rails', name: 'Check the clearance', group: 'Springs', blocked: ring, knobs: [dial('gap', 'Gap round the engine bell', 'mm', 10, 200, 5)], run: (n, k) => { n.gap = Number(k.gap); return 'Swung through on the crane. It clears.'; }, tip: 'the bell has to slide out of a tube that is turning. Tip-off times time is distance.' },
     { id: 'vents', name: 'Cut the vents', group: 'Ring', blocked: ring, knobs: [dial('count', 'Vents', '', 0, 24, 1), pick('where', 'Place them', 'Just behind the step in the skin', 'On the smooth wall')], run: (n, k) => { n.vents = Number(k.count); n.step = k.where !== 'On the smooth wall'; return `${k.count} holes, the size of a hand.`; }, tip: 'an engine lights in here. And a whole rocket was once lost because a vent sat where the air made a shock.' },
     { id: 'test', name: 'Separation test', group: 'Prove', blocked: (n) => joint(n) || (!n.springs && 'There are no springs.'), knobs: [pick('how', 'Setup', 'Fire it on the floor', 'Hang both halves and film it')], run: (n, k) => {
@@ -59,9 +57,9 @@ export const interstage: Recipe = {
       ...f(yes(n, 'live'), 'Wire the firing circuit', 'ignition', 'The stages came apart on the pad', 'Static set off a live charge.', 0.2),
       ...f(!yes(n, 'iso'), 'Soften the shock', 'staging', 'The next stage never lit', num(n, 'shelf') ? `${Math.round(passes(num(n, 'shelf')) * 20000).toLocaleString('en-US')} g of the bang got through and shook its valves shut. It happened on an Apollo flight.` : 'The bang of the joint shook its valves shut. It happened on an Apollo flight.'),
       ...f(num(n, 'shelf') > 0 && num(n, 'shelf') < 40, 'Soften the shock', 'climb', 'The avionics shelf shook loose', `It rang at ${num(n, 'shelf')} Hz, right where the engines shake the rocket.`, 47),
-      ...f(num(n, 'squeeze') > 60, 'Fit the springs', 'staging', 'The stages hung together', 'The springs were coil bound and one had taken a set.'),
-      ...f(away(n) < need, 'Fit the springs', 'staging', 'The spent stage ran into the next one', `The springs only parted them at ${away(n).toFixed(2)} m/s.`),
-      ...f(tip(n) > 0.6, 'Fit the springs', 'staging', 'The engine bell hit the interstage', `It came away turning ${tip(n).toFixed(1)}° a second. The springs did not match.`),
+      ...f(num(n, 'squeeze') > 60, 'Weigh and fit the springs', 'staging', 'The stages hung together', 'The springs were coil bound and one had taken a set.'),
+      ...f(away(n) < need, 'Weigh and fit the springs', 'staging', 'The spent stage ran into the next one', `The springs only parted them at ${away(n).toFixed(2)} m/s.`),
+      ...f(tip(n) > 0.6, 'Weigh and fit the springs', 'staging', 'The engine bell hit the interstage', `It came away turning ${tip(n).toFixed(1)}° a second. The springs did not match the ones across from them.`),
       ...f(num(n, 'gap') < 50, 'Check the clearance', 'staging', 'The engine bell hit the interstage', `There were only ${num(n, 'gap')} mm to spare, and nothing comes out perfectly straight.`),
       ...f(num(n, 'vents') < 8, 'Cut the vents', 'staging', 'The interstage burst as stage 2 lit', 'The start gas had nowhere to go. NASA lost engines to the same thing.'),
       ...f(num(n, 'vents') > 16, 'Cut the vents', 'climb', 'The rocket folded in the middle', 'There was more hole than wall.', 53),

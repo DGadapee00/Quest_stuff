@@ -8,6 +8,9 @@ const spun = (g: THREE.Object3D, outline: P, m: THREE.Material, sides = 72) => a
 const washer = (g: THREE.Object3D, inner: number, outer: number, y: number, m: THREE.Material) => { const o = add(g, new THREE.RingGeometry(inner, outer, 72).rotateX(-Math.PI / 2), m, 0, y, 0); return o; };
 const copper = () => paint(0xb06a3a, 0.9, 0.3), red = () => paint(0xd2261c, 0, 0.45);
 
+/** How much a dome skin rises in the middle, on the bench model. */
+const BOW = 0.016, EVEN = ['film', 'comb'];
+const bowed = (g: THREE.Object3D, outline: P, m: THREE.Material) => { const [[, top], [r], , [, low]] = outline, at = (y: number) => Array.from({ length: 19 }, (_, i) => { const q = (i / 18) * r; return new THREE.Vector2(Math.max(0.0001, q), y + BOW * (1 - (q / r) ** 2)); }); add(g, new THREE.LatheGeometry([...at(low), ...at(top).reverse()], 96), m); };
 /** One piece, top side up, its middle at the origin. What is different about each side is there to be seen, not told. */
 function piece({ shape, tall }: Piece): THREE.Group {
   const g = new THREE.Group(), h = tall / 2;
@@ -32,6 +35,11 @@ function piece({ shape, tall }: Piece): THREE.Group {
     spun(g, [[0.0001, -h + 0.006], [0.044, -h + 0.006], [0.07, -h + 0.006], [0.07, -h + 0.019], [0.052, -h + 0.019], [0.04, h - 0.006], [0.012, h - 0.004], [0.0001, h - 0.004]], paint(0xb8bec4, 0.9, 0.3), 96); add(g, new THREE.CylinderGeometry(0.01, 0.01, 0.014, 32), metal(), 0, h, 0); add(g, new THREE.TorusGeometry(0.0535, 0.005, 16, 72).rotateX(Math.PI / 2), metal(), 0, -h + 0.024, 0);
     for (let k = 0; k <= 3; k++) for (let i = 0; i < Math.max(1, k * 6); i++) { const a = (i / Math.max(1, k * 6)) * 6.283 + k * 0.2; add(g, new THREE.CylinderGeometry(0.002, 0.002, 0.008, 14), metal(), 0.0115 * k * Math.cos(a), -h + 0.003, 0.0115 * k * Math.sin(a)); } washer(g, 0.0001, 0.043, -h + 0.0055, paint(0x9c9a92, 0.6, 0.75)).rotation.x = Math.PI; holes(0.063, -h + 0.0125); mark(-h + 0.0125, 0.0705);
   }
+  if (shape === 'dome') { const m = paint(0xd3d8dc, 0.9, 0.3).clone(); m.side = THREE.DoubleSide; bowed(g, [[0, h], [0.092, h], [0.092, -h], [0, -h]], m); add(g, new THREE.TorusGeometry(0.092, 0.0032, 10, 96).rotateX(Math.PI / 2), metal(), 0, -h * 0.2, 0); }
+  if (shape === 'film') { const m = paint(0xb8432f, 0, 0.55).clone(); m.side = THREE.DoubleSide; bowed(g, [[0, 0.0006], [0.089, 0.0006], [0.089, -0.0006], [0, -0.0006]], m); }
+  if (shape === 'comb') { const wall = paint(0xc9a24d, 0.45, 0.4).clone(); wall.side = THREE.DoubleSide; for (let q = -8; q <= 8; q++) for (let r = -8; r <= 8; r++) { const x = 0.0105 * (q + r / 2) * 1.0, z = 0.0105 * 0.866 * r, d = Math.hypot(x, z); if (d < 0.084) add(g, new THREE.CylinderGeometry(0.00606, 0.00606, tall, 6, 1, true), wall, x, BOW * (1 - (d / 0.092) ** 2), z); } }
+  if (shape === 'cup') { spun(g, [[0.012, -h], [0.044, -h], [0.044, h], ...Array.from({ length: 13 }, (_, i): [number, number] => { const a = (i / 12) * 0.9; return [0.0268 * Math.cos(a) + 0.0005, h - 0.0268 * Math.sin(a)]; }), [0.012, -h * 0.62]], metal(), 90); add(g, new THREE.TorusGeometry(0.0445, 0.0012, 8, 90).rotateX(Math.PI / 2), darkMetal(), 0, h * 0.5, 0); }
+  if (shape === 'swivel') { add(g, new THREE.SphereGeometry(h, 72, 48), paint(0xd9cf9a, 0, 0.45)); add(g, new THREE.CylinderGeometry(0.009, 0.009, tall + 0.004, 40), metal()); }
   bake(g); const wide = new THREE.Box3().setFromObject(g).max.x;
   // Fills the hole, so pointing at the middle of a ring takes hold of the ring.
   add(g, new THREE.CylinderGeometry(wide, wide, Math.max(tall, 0.012), 24), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })); return g;
@@ -56,8 +64,8 @@ export class HandStand {
   lay(pieces: Piece[], luck: (n: number) => number): void {
     this.clear(); const spots = [-0.72, -0.56, -0.4, 0.44, 0.6, 0.76];
     this.loose = pieces.map((spec, i) => {
-      const body = piece(spec), home = new THREE.Vector3(spots[(i * 5 + 1) % 6], TABLE + spec.tall / 2, i % 2 ? 0.04 : -0.08), turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(luck(60 + i) < 0.5 ? Math.PI : 0, spec.marked ? (Math.PI / 12) * (3 + Math.floor(luck(70 + i) * 17)) : 0, 0)), l: Loose = { spec, n: i + 1, body, home, to: home.clone(), turn, held: false };
-      body.position.copy(home); body.quaternion.copy(turn); this.root.add(body); this.shop.hands.touchable.add(body);
+      const body = piece(spec), home = new THREE.Vector3(spots[(i * 5 + 1) % 6], TABLE + spec.tall / 2, i % 2 ? 0.04 : -0.08), turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(luck(60 + i) < 0.5 && !EVEN.includes(spec.shape) ? Math.PI : 0, spec.marked ? (Math.PI / 12) * (3 + Math.floor(luck(70 + i) * 17)) : 0, 0)), l: Loose = { spec, n: i + 1, body, home, to: home.clone(), turn, held: false };
+      this.settle(l); body.position.copy(l.to); body.quaternion.copy(turn); this.root.add(body); this.shop.hands.touchable.add(body);
       body.userData.target = { kind: 'free', first: 'move', grab: () => this.lift(l), drop: () => this.put(l) }; return l;
     });
   }
@@ -68,15 +76,17 @@ export class HandStand {
   }
   private put(l: Loose): void {
     if (!l.held) return; l.held = false; this.inHand = '';
-    const p = l.body.position, up = UP.clone().applyQuaternion(l.body.quaternion), across = Math.hypot(p.x - this.at.x, p.z - this.at.z), high = 0.016 + this.pile.reduce((a, q) => a + q.spec.tall, 0), flip = up.y < 0;
+    const p = l.body.position, up = UP.clone().applyQuaternion(l.body.quaternion), across = Math.hypot(p.x - this.at.x, p.z - this.at.z), high = 0.016 + this.pile.reduce((a, q) => a + q.spec.tall, 0), flip = up.y < 0 && !EVEN.includes(l.spec.shape);
     // However it was tipped, it comes to rest flat, whichever way up was nearer.
     const side = new THREE.Vector3(1, 0, 0).applyQuaternion(l.body.quaternion); let yaw = Math.atan2(-side.z, side.x);
     if (across < 0.06 && Math.abs(up.y) > 0.86 && p.y < TABLE + 0.5) {
       if (l.spec.marked) { const step = Math.PI / 12, base = this.yaw(this.pile[0]); yaw = base + Math.round((yaw - base) / step) * step; }
       this.pile.push(l); l.to.set(this.at.x, TABLE + high + l.spec.tall / 2, this.at.z); this.shop.sound.beep(420, 0.05); this.shop.hands.buzz(null, 0.4, 30);
     } else l.to.copy(Math.abs(p.x) < 0.9 && Math.abs(p.z) < 0.33 && across > 0.16 ? p.clone().setY(l.home.y) : l.home);
-    l.turn.setFromEuler(new THREE.Euler(0, yaw, 0)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(flip ? Math.PI : 0, 0, 0)));
+    l.turn.setFromEuler(new THREE.Euler(0, yaw, 0)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(flip ? Math.PI : 0, 0, 0))); this.settle(l);
   }
+  /** A bowed skin lying hollow side up rests on its middle. */
+  private settle(l: Loose): void { if (l.spec.shape === 'dome' && UP.clone().applyQuaternion(l.turn).y < 0) l.to.y += BOW; }
   private yaw(l?: Loose): number { if (!l) return 0; const s = new THREE.Vector3(1, 0, 0).applyQuaternion(l.turn); return Math.atan2(-s.z, s.x); }
   update(dt: number): void { const k = Math.min(1, dt * 14); for (const l of this.loose) if (!l.held) { l.body.position.lerp(l.to, k); l.body.quaternion.slerp(l.turn, k); } }
   get map(): number[] { return this.pile.map((l) => UP.clone().applyQuaternion(l.turn).y > 0 ? l.n : -l.n); }
