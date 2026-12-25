@@ -8,13 +8,28 @@ Build an orbital rocket in a hangar, by hand and with a robot crew, then fly it 
 npm ci
 npm run dev      # http://localhost:5173
 npm test         # the rules, the machines and the flight
-npm run smoke    # plays the built game ten ways, one in an emulated Quest 3 (needs Playwright)
+npm run smoke    # plays the built game thirteen ways, some in an emulated Quest 3 (needs Playwright)
 npm run build
 ```
 
 ## Play it on a Quest
 
 Open <https://dgadapee00.github.io/Quest_stuff/> in the Quest browser and press Enter VR. It is rebuilt whenever `main` changes.
+
+### Through a PC with a graphics card
+
+This is the best-looking way to play. The PC draws, and the headset shows it over a cable or Wi-Fi.
+
+1. On the PC, install the Meta Horizon Link app (it used to be called Meta Quest Link), and plug the headset in.
+2. In that app's settings, under General, set it as the active OpenXR runtime. This is what lets the browser find the headset.
+3. In the headset, turn on Link from quick settings.
+4. On the PC, open <https://dgadapee00.github.io/Quest_stuff/> in Chrome or Edge, and press Enter VR.
+
+The button at the top left should say **Picture: Ultra**. If it names a built-in chip such as Intel instead, Windows is running the browser on the wrong one. Open Settings, System, Display, Graphics, add your browser, choose High performance, and restart it.
+
+Ultra gives every ceiling lamp its own soft shadows, light that bounces, reflections of what is really there, lit dust, and a sky, grass and trees outside. It is on by default for an RTX 2060 or better, or a Radeon or Arc of about that strength. It draws a little less sharply when the card falls behind. The headset by itself gets a lighter picture.
+
+### Your own copy
 
 To run your own copy: VR needs HTTPS or `localhost`. With the headset plugged in and developer mode on, run `npm run dev`, then `adb reverse tcp:5173 tcp:5173`, and open `http://localhost:5173` in the Quest browser. Or put `dist/` on any HTTPS host.
 
@@ -25,7 +40,7 @@ You go everywhere on foot. Walls, benches and machines are solid. A machine wake
 - **Screen:** W, A, S and D walk, Shift runs, drag to look. E steps off a cart. The arrow keys, R and F work the crane.
 - **Headset:** left stick walks, hold X to run, right stick turns, Y steps off a cart. Trigger or grip grabs, presses and turns. The edges of the view darken while you move, which helps with motion sickness.
 
-**Map** (or M) lists every place, for skipping a long walk. "Always jump" there turns walking off. If part of a computer screen goes black, press **Glow on** to turn the glow off.
+**Map** (or M) lists every place, for skipping a long walk. "Always jump" there turns walking off. **Picture**, beside it, changes how much the graphics card draws. If a computer screen goes black or runs slowly, press it for a lighter one.
 
 The part on the workshop bench, and the loose pieces of the valve, pump and engine, can be picked up and turned any way, with one hand or two. With a mouse: drag, Shift-drag, and the wheel to bring it nearer.
 

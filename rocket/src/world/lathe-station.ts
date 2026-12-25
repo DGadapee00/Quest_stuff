@@ -8,6 +8,7 @@ import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, ro
 import { INCH, flangeGeometry } from './rocket';
 import { Loupe } from './loupe';
 import { detail } from './surface';
+import * as Round from './round';
 
 const AT = new THREE.Vector3(SPOTS.lathe[0], 0, SPOTS.lathe[1]);
 const SPINDLE = new THREE.Vector3(0, 1.18, 0);
@@ -50,8 +51,8 @@ export class LatheStation {
     rod(body, 0.011, 0.011, 1.4, -0.6, 0.86, 0.17, metal()); rod(body, 0.008, 0.008, 1.4, -0.6, 0.825, 0.17, metal());
     // Headstock, with its gear levers and stop button.
     box(body, 0.5, 0.42, 0.42, 0.47, 1.14, -0.01, pale, 0.06); box(body, 0.51, 0.1, 0.43, 0.47, 1.0, -0.01, coat, 0.03); box(body, 0.34, 0.16, 0.02, 0.5, 1.23, 0.2, paint(COLOR.dark), 0.02);
-    for (const x of [0.41, 0.51]) { add(body, new THREE.CylinderGeometry(0.02, 0.022, 0.03, 32).rotateX(Math.PI / 2), metal(), x, 1.23, 0.22); add(body, new THREE.CapsuleGeometry(0.006, 0.05, 6, 16), metal(), x, 1.26, 0.235); add(body, new THREE.SphereGeometry(0.012, 20, 14), paint(COLOR.rubber), x, 1.297, 0.235); }
-    add(body, new THREE.CylinderGeometry(0.022, 0.024, 0.025, 32).rotateX(Math.PI / 2), paint(0xc8322b, 0, 0.3), 0.6, 1.23, 0.222);
+    for (const x of [0.41, 0.51]) { add(body, new Round.CylinderGeometry(0.02, 0.022, 0.03, 32).rotateX(Math.PI / 2), metal(), x, 1.23, 0.22); add(body, new THREE.CapsuleGeometry(0.006, 0.05, 6, 16), metal(), x, 1.26, 0.235); add(body, new Round.SphereGeometry(0.012, 20, 14), paint(COLOR.rubber), x, 1.297, 0.235); }
+    add(body, new Round.CylinderGeometry(0.022, 0.024, 0.025, 32).rotateX(Math.PI / 2), paint(0xc8322b, 0, 0.3), 0.6, 1.23, 0.222);
     // Tailstock pushed back out of the way, the apron the wheels are on, and a coolant hose.
     box(body, 0.16, 0.2, 0.17, -0.52, 1.02, -0.02, coat, 0.03); rod(body, 0.022, 0.022, 0.12, -0.46, 1.1, -0.02, metal()); box(body, 0.46, 0.17, 0.09, -0.18, 0.93, 0.235, pale, 0.025);
     pipe(body, [[0.24, 1.28, -0.12], [0.18, 1.42, -0.12], [0.06, 1.4, -0.1], [0.012, 1.3, -0.07]], 0.007, paint(COLOR.orange)); bake(body);
@@ -69,9 +70,9 @@ export class LatheStation {
     this.wheels = { z: this.wheel(-0.32, 'Z'), x: this.wheel(-0.05, 'X'), turn: this.wheel(0.26, 'turn') };
     // A dial indicator riding on the rim, on an arm from the bed.
     const face = new THREE.MeshStandardMaterial({ roughness: 0.4, map: canvasTexture(256, 256, (c) => { c.fillStyle = '#f4f1e8'; c.fillRect(0, 0, 256, 256); c.translate(128, 128); c.strokeStyle = c.fillStyle = '#1b2226'; c.font = '700 26px system-ui'; c.textAlign = 'center'; for (let i = -10; i <= 10; i++) { const a = i * 0.27 - Math.PI / 2; c.lineWidth = i % 5 ? 3 : 7; c.beginPath(); c.moveTo(118 * Math.cos(a), 118 * Math.sin(a)); c.lineTo((i % 5 ? 104 : 96) * Math.cos(a), (i % 5 ? 104 : 96) * Math.sin(a)); c.stroke(); if (!(i % 5)) c.fillText(String(Math.abs(i)), 74 * Math.cos(a), 74 * Math.sin(a) + 9); } c.font = '600 17px system-ui'; c.fillText('.001 in', 0, 50); }) });
-    this.gauge.position.set(0.008, SPINDLE.y + 0.125, 0.02); g.add(this.gauge); const still = new THREE.Group(); this.gauge.add(still); add(still, new THREE.CylinderGeometry(0.034, 0.034, 0.016, 56).rotateX(Math.PI / 2), metal()); add(still, new THREE.CircleGeometry(0.031, 56), face, 0, 0, 0.0085); add(still, new THREE.CylinderGeometry(0.004, 0.004, 0.034, 20), metal(), 0, -0.05, 0); add(still, new THREE.SphereGeometry(0.003, 16, 12), metal(), 0, -0.069, 0); pipe(still, [[-0.03, 0, -0.004], [-0.13, 0.03, -0.05], [-0.16, -0.14, -0.11], [-0.16, -0.33, -0.11]], 0.006, darkMetal()); bake(still);
-    this.gauge.add(this.hand); add(this.hand, new THREE.CapsuleGeometry(0.0009, 0.022, 4, 10), paint(0xc8322b, 0, 0.4), 0, 0.011, 0.0105); add(this.hand, new THREE.SphereGeometry(0.003, 16, 12), darkMetal(), 0, 0, 0.0105);
-    this.flood = add(g, new THREE.CylinderGeometry(0.003, 0.0055, 0.075, 16, 1, true), new THREE.MeshStandardMaterial({ color: 0xdff2ee, transparent: true, opacity: 0.55, roughness: 0.1 }), 0.012, 1.262, -0.03); this.flood.rotation.x = -0.75;
+    this.gauge.position.set(0.008, SPINDLE.y + 0.125, 0.02); g.add(this.gauge); const still = new THREE.Group(); this.gauge.add(still); add(still, new Round.CylinderGeometry(0.034, 0.034, 0.016, 56).rotateX(Math.PI / 2), metal()); add(still, new Round.CircleGeometry(0.031, 56), face, 0, 0, 0.0085); add(still, new Round.CylinderGeometry(0.004, 0.004, 0.034, 20), metal(), 0, -0.05, 0); add(still, new Round.SphereGeometry(0.003, 16, 12), metal(), 0, -0.069, 0); pipe(still, [[-0.03, 0, -0.004], [-0.13, 0.03, -0.05], [-0.16, -0.14, -0.11], [-0.16, -0.33, -0.11]], 0.006, darkMetal()); bake(still);
+    this.gauge.add(this.hand); add(this.hand, new THREE.CapsuleGeometry(0.0009, 0.022, 4, 10), paint(0xc8322b, 0, 0.4), 0, 0.011, 0.0105); add(this.hand, new Round.SphereGeometry(0.003, 16, 12), darkMetal(), 0, 0, 0.0105);
+    this.flood = add(g, new Round.CylinderGeometry(0.003, 0.0055, 0.075, 16, 1, true), new THREE.MeshStandardMaterial({ color: 0xdff2ee, transparent: true, opacity: 0.55, roughness: 0.1 }), 0.012, 1.262, -0.03); this.flood.rotation.x = -0.75;
     this.chips = new THREE.InstancedMesh(new THREE.BoxGeometry(0.004, 0.001, 0.0015), paint(0xe8dcc0, 0.5, 0.3), 60); this.chips.frustumCulled = false; g.add(this.chips);
     this.panel.mesh.position.set(-0.05, 1.735, -0.3); this.panel.mesh.rotation.x = -0.08; g.add(this.panel.mesh); shop.hands.touchable.add(this.panel.mesh);
     this.loupe = new Loupe(shop, renderer, 0.56, [this.panel.mesh]); this.loupe.root.position.set(0.68, 1.62, 0.02); this.loupe.root.rotation.y = -0.42; g.add(this.loupe.root); this.loupe.aim({ on: g, at: [0.012, SPINDLE.y + 0.004, 0.04], from: [-0.08, 0.1, 0.2], what: 'The tool and the work' });
@@ -80,10 +81,10 @@ export class LatheStation {
 
   private wheel(x: number, axis: 'X' | 'Z' | 'turn'): THREE.Group {
     const pivot = new THREE.Group(), face = new THREE.Group(); pivot.position.set(x, 0.94, 0.3); this.root.add(pivot); pivot.add(face);
-    add(face, new THREE.TorusGeometry(0.075, 0.0085, 18, 72), metal()); for (let i = 0; i < 3; i++) { const a = (i * 2 * Math.PI) / 3; add(face, new THREE.CapsuleGeometry(0.0055, 0.06, 6, 16).rotateZ(a - Math.PI / 2), metal(), 0.038 * Math.cos(a), 0.038 * Math.sin(a), 0); } add(face, new THREE.CylinderGeometry(0.017, 0.02, 0.03, 36).rotateX(Math.PI / 2), darkMetal());
+    add(face, new Round.TorusGeometry(0.075, 0.0085, 18, 72), metal()); for (let i = 0; i < 3; i++) { const a = (i * 2 * Math.PI) / 3; add(face, new THREE.CapsuleGeometry(0.0055, 0.06, 6, 16).rotateZ(a - Math.PI / 2), metal(), 0.038 * Math.cos(a), 0.038 * Math.sin(a), 0); } add(face, new Round.CylinderGeometry(0.017, 0.02, 0.03, 36).rotateX(Math.PI / 2), darkMetal());
     add(face, new THREE.CapsuleGeometry(0.011, 0.032, 8, 24).rotateX(Math.PI / 2), paint(COLOR.orange), 0.075, 0, 0.034); bake(face);
     // An unseen disc makes the whole wheel easy to grab with a mouse or a ray.
-    const disc = add(pivot, new THREE.CylinderGeometry(0.1, 0.1, 0.03, 20).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })); disc.renderOrder = -1;
+    const disc = add(pivot, new Round.CylinderGeometry(0.1, 0.1, 0.03, 20).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })); disc.renderOrder = -1;
     pivot.userData.target = { kind: 'dial', pivot, turn: (rad: number, dt: number) => {
       face.rotation.z += rad;
       const turns = rad / (2 * Math.PI);

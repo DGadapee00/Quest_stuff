@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { finer } from '../world/grade';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 export const INK = { bg: '#14202b', card: '#1f303f', line: '#35506a', text: '#f2f6f9', dim: '#9fb4c5', on: '#ff8a3d', good: '#63d297', bad: '#ff6b6b', button: '#2d4a63' };
@@ -14,10 +15,10 @@ export class Panel {
   private key = '';
 
   constructor(readonly w: number, readonly h: number, meters: number) {
-    this.canvas.width = w; this.canvas.height = h;
-    this.c = this.canvas.getContext('2d')!;
+    this.canvas.width = w * finer; this.canvas.height = h * finer; // twice as crisp, where there is power for it
+    this.c = this.canvas.getContext('2d')!; this.c.scale(finer, finer);
     this.texture = new THREE.CanvasTexture(this.canvas);
-    this.texture.colorSpace = THREE.SRGBColorSpace; this.texture.anisotropy = 4;
+    this.texture.colorSpace = THREE.SRGBColorSpace; this.texture.anisotropy = finer > 1 ? 16 : 4;
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(meters, (meters * h) / w), new THREE.MeshBasicMaterial({ map: this.texture, toneMapped: false }));
     // The screen's case. It cannot be pressed.
     const deep = 0.022, high = (meters * h) / w, shell = new THREE.Mesh(new RoundedBoxGeometry(meters + 0.03, high + 0.03, deep, 4, 0.0105), new THREE.MeshStandardMaterial({ color: 0x20272d, roughness: 0.35, metalness: 0.4 }));

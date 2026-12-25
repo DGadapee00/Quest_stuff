@@ -36,14 +36,17 @@ import { CRADLE, Site } from './world/site';
 import { Space } from './world/space';
 import { fine } from './world/surface';
 import { Sound } from './world/sound';
+import { Full } from './world/full';
+import { NAMES as PICTURES, chip, pace, picture, ultra } from './world/grade';
+import { Rays } from './world/rays';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 let store: Storage | undefined; try { store = localStorage; } catch { /* play on unsaved */ }
 const seed = () => Math.floor(Math.random() * 2 ** 31);
 const saved = load(store), program = new Program(saved ?? seed()); if (!saved) program.state.office.mode = 'new';
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.xr.enabled = true; renderer.xr.setFoveation(0.6);
+const renderer = new THREE.WebGLRenderer({ antialias: !ultra, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.xr.enabled = true; renderer.xr.setFoveation(ultra ? 0 : 0.6); if (ultra) renderer.xr.setFramebufferScaleFactor(1.2);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
 $('view').append(renderer.domElement);
@@ -89,7 +92,7 @@ const specks = new Specks(scene);
 const proving = new StandStation(shop, renderer);
 const launch = new Launch(shop, site, STANDS.pad.at, STANDS.pad.yaw);
 const space = new Space(shop, scene.environment);
-program.onNews = news; const ground = new Floor(); measure([site.facility.root, ...machines.still], (x, y, z) => ground.mark(x, y, z)); ground.close(); settleAll(scene); site.reflect(renderer);
+program.onNews = news; const ground = new Floor(); measure([site.facility.root, ...machines.still], (x, y, z) => ground.mark(x, y, z)); ground.close(); settleAll(scene); const rays = ultra ? new Rays(renderer) : null; if (rays) { site.facility.whole(); rays.all(scene); } site.reflect(renderer);
 /** Take the player to whatever comes next. */
 function go(to: Go): void {
   if (to.place === 'stand') proving.open(to.test as TestId); else if (to.place === 'eng') engineering.open(to.topic); else if (to.place === 'dev') developing.open(to.step); else if (to.place === 'office') office.open(to.page); else if (to.place === 'sign') office.open('sign', to.id); else if (to.place === 'part') work(to.id); else if (to.place === 'board') { board.show(to.id); travel('hangar'); camera.rotation.y = 0.75; } else travel(to.place);
@@ -274,11 +277,29 @@ addEventListener('blur', () => { held.clear(); letGo(); bench.feeding = false; h
 let rolled = 0;
 function notch(e: WheelEvent): boolean { const by = hands.over()?.userData.nudge as ((n: number) => void) | undefined; if (!by) return false; const far = e.deltaY || e.deltaX; rolled -= e.deltaMode ? far * 33 : far; const n = Math.trunc(rolled / 40); if (n) { rolled -= n * 40; by(Math.sign(n) * Math.min(3, Math.abs(n)) * (e.shiftKey ? 0.2 : 1)); } return true; }
 renderer.domElement.addEventListener('wheel', (e) => { if (notch(e)) return; const lens_ = here === 'rig' && machines.rig ? machines.loupe : here === 'lathe' ? lathe.loupe : here === 'mill' ? mill.loupe : null; if (lens_?.on) { lens_.zoom(Math.exp(-e.deltaY * 0.0012)); return; } if (hands.reach(e.deltaY) || (here === 'process' && process.torch.press(-e.deltaY * 0.001))) return; camera.fov = Math.max(12, Math.min(80, camera.fov + e.deltaY * 0.03)); camera.updateProjectionMatrix(); }, { passive: true });
-const lens = new Lens(renderer, scene, camera), draw = () => { if (renderer.xr.isPresenting || !lens.level) renderer.render(rig.parent as THREE.Scene, camera); else lens.render(rig.parent as THREE.Scene, camera); };
+const lens = new Lens(renderer, scene, camera), full = ultra ? new Full(renderer) : null, draw = (dt = 0.016) => { if (full && lens.level) return whole(dt); if (renderer.xr.isPresenting || !lens.level) renderer.render(rig.parent as THREE.Scene, camera); else lens.render(rig.parent as THREE.Scene, camera); };
 const fit = () => { const { clientWidth: w, clientHeight: h } = $('view'); renderer.setSize(w, h); lens.size(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
-// If a graphics chip gets the glow wrong, the picture is worth more than the glow.
-const glow = $('glow'), glowLabel = () => { glow.textContent = lens.level ? 'Glow on' : 'Glow off'; }; try { if (store?.getItem('glow') === 'no') lens.level = 0; } catch { /* leave it on */ } glowLabel();
-glow.addEventListener('click', () => { lens.level = lens.level ? 0 : 2; glowLabel(); try { store?.setItem('glow', lens.level ? 'yes' : 'no'); } catch { /* not saved */ } });
+/** The full picture, once for a screen or once for each eye. */
+function whole(dt: number): void {
+  const world = rig.parent as THREE.Scene, { xr } = renderer, inside = world === scene && here !== 'pad'; if (inside && rays) { const p = eye(); rays.again(scene, p.x, p.z, dt); } full!.wet = inside; const away_ = here === 'space' || here === 'moon'; full!.outside = away_ ? 2 : here === 'pad' || here === 'stand' ? 1 : 0; if (here === 'pad') { full!.glow.set(0.2, 0.2, 0.2); full!.sunny.set(0.914, 0.181, -0.361); } else { full!.glow.set(0.055, 0.055, 0.07); full!.sunny.set(-0.798, 0.075, -0.598); } full!.range.set(away_ ? 0.3 : 0.7, away_ ? 0.95 : 4.5); if (inside && lens.level < 2) full!.wet = false; const stop = meter(dt);
+  if (!xr.isPresenting) { camera.updateWorldMatrix(true, false); const s = renderer.getDrawingBufferSize(new THREE.Vector2()); full!.draw(world, camera, 0, Math.round(s.x * scale), Math.round(s.y * scale), null, null, dt); stop(); return; }
+  const to = renderer.getRenderTarget() as THREE.WebGLRenderTarget; xr.updateCamera(camera); const two = xr.getCamera().cameras as (THREE.PerspectiveCamera & { viewport: THREE.Vector4 })[]; xr.enabled = false;
+  two.forEach((c, i) => full!.draw(world, c, i, Math.round(c.viewport.z * scale), Math.round(c.viewport.w * scale), to, c.viewport, dt, false)); xr.enabled = true; renderer.setRenderTarget(to); stop();
+}
+/** Time what the card does. Some browsers will not say; then all there is to go on is late frames. */
+const watchmaker = ultra ? renderer.getContext().getExtension('EXT_disjoint_timer_query_webgl2') as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null : null, asked_: WebGLQuery[] = []; let sum = 0, count = 0, slowest = 0;
+function meter(dt: number): () => void {
+  const gl = renderer.getContext() as WebGL2RenderingContext, xr = renderer.xr, had = xr.isPresenting ? 1000 / ((xr.getSession() as { frameRate?: number } | null)?.frameRate || 72) : 1000 / 60;
+  if (watchmaker) { while (asked_.length && gl.getQueryParameter(asked_[0], gl.QUERY_RESULT_AVAILABLE)) { const q = asked_.shift()!; if (!gl.getParameter(watchmaker.GPU_DISJOINT_EXT)) { sum += gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; count++; } gl.deleteQuery(q); } }
+  else if (dt < 0.25) { sum += dt * 1000 > had * 1.35 ? dt * 1000 : had * 0.7; count++; }
+  if (count >= 40) { const took = sum / count, to = pace(scale, took, had * 0.82); sum = count = 0; if (to !== scale) scale = to; else if (scale <= 0.55 && took > had) { if (++slowest === 3 && lens.level > 1) { lens.level = 1; glowLabel(); } else if (slowest === 9) news(`${chip} is struggling with this picture. Press "Picture" for the lighter one.`, true); } else slowest = 0; }
+  if (!watchmaker || asked_.length > 6) return () => {}; const q = gl.createQuery()!; gl.beginQuery(watchmaker.TIME_ELAPSED_EXT, q); return () => { gl.endQuery(watchmaker.TIME_ELAPSED_EXT); asked_.push(q); };
+}
+/** How much of the headset's own sharpness is drawn. Goes down when the card falls behind, and back up when it has time to spare. */
+let scale = 0.9;
+// Anyone can pick another picture. Everything is built for one of them, so changing it starts the page again. The game is kept.
+const glow = $('glow'); let old = false; try { old = store?.getItem('glow') === 'no'; } catch { /* nothing kept */ } if (picture === 'low' || (old && !ultra)) lens.level = 0; const glowLabel = () => { glow.textContent = `Picture: ${!lens.level ? PICTURES.low : lens.level < 2 ? `${PICTURES[picture]}, eased` : PICTURES[picture]}${ultra || /Adreno|unknown/.test(chip) ? '' : `, on ${chip}`}`; glow.title = `Drawn by ${chip}. Press to change.`; }; glowLabel();
+glow.addEventListener('click', () => { const to = !lens.level ? 'ultra' : picture === 'ultra' ? 'high' : 'low'; try { store?.setItem('picture', to); store?.removeItem('glow'); } catch { /* not saved */ } save(store, program.state); const at = new URL(location.href); at.searchParams.delete('picture'); if (!store) at.searchParams.set('picture', to); location.href = at.href; if (at.href === location.href) location.reload(); });
 new ResizeObserver(() => { if (!renderer.xr.isPresenting) fit(); }).observe($('view')); fit();
 $('view').append(VRButton.createButton(renderer, { optionalFeatures: ['local-floor', 'hand-tracking'] }));
 let settle = 0;
@@ -303,6 +324,7 @@ function sticks(dt: number): void {
 /** If a headset cannot keep up for a few seconds, drop the shadows and the fine surface detail, which cost the most. */
 let slow = 0;
 function watch(dt: number): void {
+  if (full && lens.level) return; // the full picture keeps its own time
   if (!renderer.xr.isPresenting) {
     // On a screen: below 28 frames a second for three seconds, give up one thing. One long wait counts as a second at most.
     if (document.hidden || !fine.on) return; slow = Math.max(0, slow + (dt > 1 / 28 ? Math.min(1, dt) : -dt)); if (slow < 3) return; slow = 0;
@@ -336,8 +358,8 @@ function frame(dt: number): void {
   if ((sinceSave += dt) > 2) { sinceSave = 0; save(store, program.state); }
 }
 addEventListener('pagehide', () => save(store, program.state));
-travel(program.state.onPad ? 'pad' : program.state.office.mode === 'new' ? 'office' : 'hangar', true);
-renderer.setAnimationLoop(() => { const dt = clock.getDelta(); watch(dt); frame(Math.min(0.05, dt)); draw(); });
+$('wait').remove(); travel(program.state.onPad ? 'pad' : program.state.office.mode === 'new' ? 'office' : 'hangar', true);
+renderer.setAnimationLoop(() => { const dt = clock.getDelta(); watch(dt); frame(Math.min(0.05, dt)); draw(dt); });
 
 // For the browser test, and for poking at things from the console.
-Object.assign(window, { shop: { at: shop.at, program, lathe, mill, bench, joint, process, machines, haul, office, engineering, developing, inquiry, proving, specks, hoist, site, launch, hands, board, space, camera, rig, renderer, ground, guide, zones, walk: (on: boolean) => { feet = on; }, travel, command, frame, plain, draw, lens } });
+Object.assign(window, { shop: { at: shop.at, program, lathe, mill, bench, joint, process, machines, haul, office, engineering, developing, inquiry, proving, specks, hoist, site, launch, hands, board, space, camera, rig, renderer, ground, guide, zones, walk: (on: boolean) => { feet = on; }, travel, command, frame, plain, draw, lens, full, rays } });

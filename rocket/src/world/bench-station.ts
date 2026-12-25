@@ -5,6 +5,7 @@ import { YOU } from '../sim/program';
 import { Board, GROUND, IRONS, MELTS, type JointState } from '../sim/solder';
 import { INK, Panel } from '../vr/panel';
 import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, turned, type Shop } from './kit';
+import * as Round from './round';
 
 const AT = new THREE.Vector3(SPOTS.bench[0], 0, SPOTS.bench[1]);
 const TIP = 0.15; // from the hand to the working end of a tool
@@ -34,11 +35,11 @@ export class BenchStation {
     for (const x of [-0.68, 0.68]) for (const z of [-0.26, 0.26]) box(body, 0.06, 0.9, 0.06, x, 0.45, z, darkMetal(), 0.012);
     box(body, 1.34, 0.05, 0.03, 0, 0.8, 0.26, darkMetal(), 0.01); box(body, 1.34, 0.05, 0.03, 0, 0.8, -0.26, darkMetal(), 0.01); box(body, 0.42, 0.5, 0.5, 0.42, 0.62, 0, paint(0x2f5f78, 0.1, 0.36), 0.025); for (const y of [0.5, 0.65, 0.8]) box(body, 0.2, 0.014, 0.02, 0.42, y, 0.26, metal());
     // Solder station, its stand, a lamp and a few reels.
-    box(body, 0.16, 0.12, 0.16, 0.52, 1.01, -0.12, paint(COLOR.dark, 0.1, 0.4), 0.02); box(body, 0.1, 0.035, 0.004, 0.51, 1.03, -0.04, new THREE.MeshBasicMaterial({ color: 0x59ffb0 }), 0.001); add(body, new THREE.CylinderGeometry(0.013, 0.015, 0.02, 32).rotateX(Math.PI / 2), paint(COLOR.orange), 0.52, 0.98, -0.035);
+    box(body, 0.16, 0.12, 0.16, 0.52, 1.01, -0.12, paint(COLOR.dark, 0.1, 0.4), 0.02); box(body, 0.1, 0.035, 0.004, 0.51, 1.03, -0.04, new THREE.MeshBasicMaterial({ color: 0x59ffb0 }), 0.001); add(body, new Round.CylinderGeometry(0.013, 0.015, 0.02, 32).rotateX(Math.PI / 2), paint(COLOR.orange), 0.52, 0.98, -0.035);
     pipe(body, [[0.45, 0.98, -0.05], [0.4, 0.965, 0.05], [0.33, 0.965, 0.22], [0.26, 0.995, 0.26]], 0.004, paint(COLOR.rubber));
     turned(body, [[0.0001, 0], [0.06, 0], [0.06, 0.012], [0.02, 0.022], [0.008, 0.05]], darkMetal(), -0.55, 0.95, -0.15); pipe(body, [[-0.55, 0.98, -0.15], [-0.6, 1.24, -0.17], [-0.42, 1.42, -0.1], [-0.33, 1.4, -0.05]], 0.008, darkMetal()); const shade = turned(body, [[0.018, 0.05], [0.03, 0.045], [0.07, 0]], new THREE.MeshStandardMaterial({ color: COLOR.orange, roughness: 0.35, side: THREE.DoubleSide }), -0.32, 1.355, -0.045); shade.rotation.z = 0.25;
-    [0xd9dde0, 0xb06a3a, 0xc8322b].forEach((c, i) => { const r = add(body, new THREE.TorusGeometry(0.028, 0.013, 20, 48).rotateX(Math.PI / 2), paint(c, i < 2 ? 0.8 : 0, 0.35), -0.62 + i * 0.085, 0.966, 0.12); r.scale.y = 1.4; });
-    this.wool.position.set(0.41, 0.965, 0.16); g.add(this.wool); const cup = new THREE.Group(); this.wool.add(cup); turned(cup, [[0.0001, 0], [0.03, 0], [0.036, 0.03], [0.033, 0.03], [0.028, 0.004]], darkMetal()); for (let i = 0; i < 26; i++) { const c = add(cup, new THREE.TorusGeometry(0.009 + (i % 4) * 0.002, 0.0011, 6, 20, 4.5), paint(0xd9a441, 0.9, 0.3), Math.cos(i * 2.4) * 0.013, 0.02 + (i % 5) * 0.004, Math.sin(i * 2.4) * 0.013); c.rotation.set(i, i * 1.7, i * 0.6); } bake(cup);
+    [0xd9dde0, 0xb06a3a, 0xc8322b].forEach((c, i) => { const r = add(body, new Round.TorusGeometry(0.028, 0.013, 20, 48).rotateX(Math.PI / 2), paint(c, i < 2 ? 0.8 : 0, 0.35), -0.62 + i * 0.085, 0.966, 0.12); r.scale.y = 1.4; });
+    this.wool.position.set(0.41, 0.965, 0.16); g.add(this.wool); const cup = new THREE.Group(); this.wool.add(cup); turned(cup, [[0.0001, 0], [0.03, 0], [0.036, 0.03], [0.033, 0.03], [0.028, 0.004]], darkMetal()); for (let i = 0; i < 26; i++) { const c = add(cup, new Round.TorusGeometry(0.009 + (i % 4) * 0.002, 0.0011, 6, 20, 4.5), paint(0xd9a441, 0.9, 0.3), Math.cos(i * 2.4) * 0.013, 0.02 + (i % 5) * 0.004, Math.sin(i * 2.4) * 0.013); c.rotation.set(i, i * 1.7, i * 0.6); } bake(cup);
     bake(body);
     const tray = new THREE.Group(); tray.position.set(0, 1.0, 0.08); tray.rotation.x = 0.45; g.add(tray);
     const parts = new THREE.Group(); tray.add(parts);
@@ -53,16 +54,16 @@ export class BenchStation {
     add(parts, new THREE.PlaneGeometry(0.24, 0.16).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: print, roughness: 0.32, metalness: 0.1 }), 0, 0.0034, 0); box(parts, 0.24, 0.006, 0.16, 0, 0, 0, paint(COLOR.green), 0.002);
     const chip = paint(COLOR.rubber, 0, 0.5);
     for (const [x, z, w] of [[-0.05, -0.035, 0.042], [0.05, -0.04, 0.028]]) { box(parts, w, 0.006, w, x, 0.0085, z, chip, 0.001); for (let i = 0; i < 8; i++) for (const k of [-1, 1]) { const o = ((i - 3.5) * w) / 9; box(parts, w * 0.045, 0.002, 0.005, x + o, 0.005, z + k * (w / 2 + 0.002), metal(), 0.0004); box(parts, 0.005, 0.002, w * 0.045, x + k * (w / 2 + 0.002), 0.005, z + o, metal(), 0.0004); } }
-    for (let i = 0; i < 5; i++) { add(parts, new THREE.CylinderGeometry(0.0055, 0.0055, 0.013, 32), paint(i % 2 ? 0x2b4a7c : 0x33383d, 0.4, 0.3), 0.092, 0.01, -0.062 + i * 0.016); box(parts, 0.006, 0.003, 0.003, -0.098, 0.005, -0.06 + i * 0.012, paint(COLOR.rubber), 0.0006); }
+    for (let i = 0; i < 5; i++) { add(parts, new Round.CylinderGeometry(0.0055, 0.0055, 0.013, 32), paint(i % 2 ? 0x2b4a7c : 0x33383d, 0.4, 0.3), 0.092, 0.01, -0.062 + i * 0.016); box(parts, 0.006, 0.003, 0.003, -0.098, 0.005, -0.06 + i * 0.012, paint(COLOR.rubber), 0.0006); }
     box(parts, 0.22, 0.012, 0.012, 0, 0.007, 0.067, paint(COLOR.white), 0.002);
-    for (const x of [-0.108, 0.108]) add(parts, new THREE.TorusGeometry(0.004, 0.0014, 12, 32).rotateX(Math.PI / 2), paint(COLOR.gold, 0.9, 0.3), x, 0.0045, 0.045);
+    for (const x of [-0.108, 0.108]) add(parts, new Round.TorusGeometry(0.004, 0.0014, 12, 32).rotateX(Math.PI / 2), paint(COLOR.gold, 0.9, 0.3), x, 0.0045, 0.045);
     bake(parts);
     for (let i = 0; i < JOINTS; i++) {
       const spot = new THREE.Group(); spot.position.set((i - (JOINTS - 1) / 2) * 0.026, 0.004, 0.03); tray.add(spot);
-      add(spot, new THREE.CylinderGeometry(0.0065, 0.0065, 0.001, 40), paint(COLOR.gold, 0.95, 0.25));
-      const pin = add(spot, new THREE.CylinderGeometry(0.0016, 0.0016, 0.012, 20), new THREE.MeshStandardMaterial({ color: 0xd9dde0, emissive: 0xff4a10, emissiveIntensity: 0, metalness: 0.9, roughness: 0.3 }), 0, 0.005, 0);
-      const blob = add(spot, new THREE.SphereGeometry(0.006, 32, 18, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xdfe6ea, metalness: 0.95, roughness: 0.16 }));
-      const pick = add(spot, new THREE.SphereGeometry(0.012, 8, 6), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+      add(spot, new Round.CylinderGeometry(0.0065, 0.0065, 0.001, 40), paint(COLOR.gold, 0.95, 0.25));
+      const pin = add(spot, new Round.CylinderGeometry(0.0016, 0.0016, 0.012, 20), new THREE.MeshStandardMaterial({ color: 0xd9dde0, emissive: 0xff4a10, emissiveIntensity: 0, metalness: 0.9, roughness: 0.3 }), 0, 0.005, 0);
+      const blob = add(spot, new Round.SphereGeometry(0.006, 32, 18, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xdfe6ea, metalness: 0.95, roughness: 0.16 }));
+      const pick = add(spot, new Round.SphereGeometry(0.012, 8, 6), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
       pick.userData.target = { kind: 'hold', hold: () => { this.heated.add(i); if (this.feeding) this.fed.add(i); } }; shop.hands.touchable.add(pick);
       this.pins.push({ spot, blob, pin });
     }
@@ -77,8 +78,8 @@ export class BenchStation {
       upright([[0.0001, -0.095], [0.009, -0.093], [0.0135, -0.08], [0.0115, -0.05], [0.0125, -0.015], [0.016, 0.022], [0.0155, 0.03], [0.008, 0.034]], paint(COLOR.orange, 0, 0.45));
       upright([[0.007, 0.03], [0.007, 0.06], [0.0045, 0.066], [0.0045, 0.11], [0.0042, 0.116]], metal()); upright([[0.0042, 0.115], [0.0036, 0.125], [0.0012, 0.147], [0.0001, 0.15]], darkMetal());
     } else {
-      const wire = paint(0xdfe6ea, 0.95, 0.24); for (let i = 0; i < 5; i++) add(g, new THREE.TorusGeometry(0.0205, 0.0032, 12, 48), wire, 0, 0, 0.004 + i * 0.006);
-      for (const z of [-0.002, 0.034]) add(g, new THREE.TorusGeometry(0.02, 0.006, 14, 48), paint(COLOR.blue), 0, 0, z).scale.set(1.15, 1.15, 0.5); add(g, new THREE.CylinderGeometry(0.0014, 0.0014, 0.15, 14).rotateX(Math.PI / 2), wire, 0, 0, -0.075);
+      const wire = paint(0xdfe6ea, 0.95, 0.24); for (let i = 0; i < 5; i++) add(g, new Round.TorusGeometry(0.0205, 0.0032, 12, 48), wire, 0, 0, 0.004 + i * 0.006);
+      for (const z of [-0.002, 0.034]) add(g, new Round.TorusGeometry(0.02, 0.006, 14, 48), paint(COLOR.blue), 0, 0, z).scale.set(1.15, 1.15, 0.5); add(g, new Round.CylinderGeometry(0.0014, 0.0014, 0.15, 14).rotateX(Math.PI / 2), wire, 0, 0, -0.075);
     }
     bake(g);
     const rest = () => { this.root.add(g); g.position.copy(home); g.rotation.set(-0.5, which === 'iron' ? 0.25 : -0.25, 0); };

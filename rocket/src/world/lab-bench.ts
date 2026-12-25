@@ -3,6 +3,7 @@ import { dollars } from '../sim/money';
 import { FEE, SAMPLES, TESTS, curve, type Reading, type Test } from '../sim/shop/lab';
 import { INK, type Panel } from '../vr/panel';
 import { COLOR, add, bake, box, darkMetal, metal, paint, type Shop } from './kit';
+import * as Round from './round';
 
 const SECONDS = 2.6;
 const TINT = (name: string): THREE.Material => /alum/.test(name) ? paint(0xd3d8dc, 0.9, 0.34) : /Copper/.test(name) ? paint(0xc9764a, 0.95, 0.28) : /titan/.test(name) ? paint(0x9a958f, 0.9, 0.4) : /4130/.test(name) ? paint(0x7a6a60, 0.8, 0.5) : /Kel/.test(name) ? paint(0xf2efe2, 0, 0.4) : /Buna|Carbon/.test(name) ? paint(COLOR.rubber, 0.1, 0.45) : paint(0xc3cad0, 0.95, 0.24);
@@ -22,16 +23,16 @@ export class LabBench {
 
   constructor(private readonly shop: Shop, parent: THREE.Object3D, at: THREE.Vector3) {
     const g = this.root; g.position.copy(at); g.position.y -= 0.165; parent.add(g); const body = new THREE.Group(); g.add(body);
-    box(body, 0.34, 0.05, 0.2, 0, 0.025, 0, paint(0x2f5f78, 0.1, 0.36), 0.01); for (const x of [-0.13, 0.13]) add(body, new THREE.CylinderGeometry(0.013, 0.013, 0.34, 32), metal(), x, 0.2, 0); box(body, 0.34, 0.035, 0.12, 0, 0.375, 0, paint(0x2f5f78, 0.1, 0.36), 0.01); add(body, new THREE.CylinderGeometry(0.03, 0.036, 0.05, 40), darkMetal(), 0, 0.075, 0); bake(body);
-    box(this.head, 0.31, 0.04, 0.1, 0, 0, 0, paint(COLOR.orange, 0.1, 0.4), 0.01); add(this.head, new THREE.CylinderGeometry(0.036, 0.03, 0.05, 40), darkMetal(), 0, -0.045, 0); bake(this.head); g.add(this.head);
+    box(body, 0.34, 0.05, 0.2, 0, 0.025, 0, paint(0x2f5f78, 0.1, 0.36), 0.01); for (const x of [-0.13, 0.13]) add(body, new Round.CylinderGeometry(0.013, 0.013, 0.34, 32), metal(), x, 0.2, 0); box(body, 0.34, 0.035, 0.12, 0, 0.375, 0, paint(0x2f5f78, 0.1, 0.36), 0.01); add(body, new Round.CylinderGeometry(0.03, 0.036, 0.05, 40), darkMetal(), 0, 0.075, 0); bake(body);
+    box(this.head, 0.31, 0.04, 0.1, 0, 0, 0, paint(COLOR.orange, 0.1, 0.4), 0.01); add(this.head, new Round.CylinderGeometry(0.036, 0.03, 0.05, 40), darkMetal(), 0, -0.045, 0); bake(this.head); g.add(this.head);
     for (let i = 0; i < 2; i++) { const e = new THREE.Group(); this.ends.push(e); g.add(e); }
-    this.frost = add(g, new THREE.CylinderGeometry(0.055, 0.055, 0.16, 48, 1, true), new THREE.MeshStandardMaterial({ color: 0xdff2ff, transparent: true, opacity: 0.35, roughness: 0.3, side: THREE.DoubleSide, depthWrite: false }), 0, 0.19, 0);
-    this.flash = add(g, new THREE.SphereGeometry(0.12, 32, 20), new THREE.MeshBasicMaterial({ color: 0xffe9b0, transparent: true, opacity: 0, toneMapped: false, depthWrite: false }), 0, 0.19, 0);
+    this.frost = add(g, new Round.CylinderGeometry(0.055, 0.055, 0.16, 48, 1, true), new THREE.MeshStandardMaterial({ color: 0xdff2ff, transparent: true, opacity: 0.35, roughness: 0.3, side: THREE.DoubleSide, depthWrite: false }), 0, 0.19, 0);
+    this.flash = add(g, new Round.SphereGeometry(0.12, 32, 20), new THREE.MeshBasicMaterial({ color: 0xffe9b0, transparent: true, opacity: 0, toneMapped: false, depthWrite: false }), 0, 0.19, 0);
     this.load();
   }
   /** Clamp a fresh sample in the grips. Two halves, so it can come apart. */
   private load(): void {
-    for (const [i, e] of this.ends.entries()) { e.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); e.clear(); const s = i ? 1 : -1; add(e, new THREE.LatheGeometry([[0.0001, 0], [0.0085, 0], [0.0085, 0.03], [0.009, 0.038], [0.017, 0.055], [0.017, 0.085], [0.0001, 0.085]].map(([r, h]) => new THREE.Vector2(r, h)), 40).scale(1, s, 1), TINT(this.name)); }
+    for (const [i, e] of this.ends.entries()) { e.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); e.clear(); const s = i ? 1 : -1; add(e, new Round.LatheGeometry([[0.0001, 0], [0.0085, 0], [0.0085, 0.03], [0.009, 0.038], [0.017, 0.055], [0.017, 0.085], [0.0001, 0.085]].map(([r, h]) => new THREE.Vector2(r, h)), 40).scale(1, s, 1), TINT(this.name)); }
   }
   private go(): void { const r = this.shop.program.tryOut(this.name, this.test); if (!r) return; this.load(); this.now = r; this.t = 0; this.page = 0; }
 
