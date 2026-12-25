@@ -5,6 +5,10 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mirror } from './surface';
 
+/** Some graphics chips give "not a number" where others give black. The glow would smear one such pixel over half the screen, so none may get that far. Tested by its bits, because a chip may skip a plain comparison. */
+const SAFE = 'vec3 safe(vec3 c) { bvec3 bad = equal(floatBitsToUint(c) & 0x7f800000u, uvec3(0x7f800000u)); return any(bad) ? vec3(0.) : clamp(c, 0., 500.); }';
+THREE.ShaderChunk.opaque_fragment += '\n{ bvec3 oddBits = equal(floatBitsToUint(gl_FragColor.rgb) & 0x7f800000u, uvec3(0x7f800000u)); if (any(oddBits)) gl_FragColor.rgb = vec3(0.); else gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(500.)); }';
+
 /** What a camera adds: bright things bleed, the corners fall off, a little grain, and film-like contrast. Flat screens only; a headset has no time for it. */
 export class Lens {
   private readonly composer: EffectComposer; private readonly pass: RenderPass; private readonly last: ShaderPass; private readonly bloom: UnrealBloomPass; /** 2 is everything, 1 leaves out the mirror in the floor, 0 draws straight to the screen. */ level = 2; private readonly glass = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); private readonly under = new THREE.PerspectiveCamera();
@@ -16,7 +20,7 @@ export class Lens {
       void main() { vec2 d = u - .5; float r = dot(d, d); vec2 s = d * r * .006; vec3 c = vec3(texture2D(tDiffuse, u - s).r, texture2D(tDiffuse, u).g, texture2D(tDiffuse, u + s).b); c = film(max(c, 0.) * (1. - r * .75));
         float l = dot(c, vec3(.3, .59, .11)); c = mix(c * vec3(.95, 1., 1.07), c * vec3(1.03, 1., .96), smoothstep(.05, .6, l)); c = mix(vec3(l), c, 1.06);
         c = mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1. / 2.4)) - .055, step(.0031308, c)); gl_FragColor = vec4(c + (hash(gl_FragCoord.xy) - .5) * .018, 1.); }` });
-    this.composer.addPass(this.pass); this.composer.addPass(this.bloom); this.composer.addPass(this.last);
+    this.composer.addPass(this.pass); this.composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: `varying vec2 u; uniform sampler2D tDiffuse; ${SAFE} void main() { gl_FragColor = vec4(safe(texture2D(tDiffuse, u).rgb), 1.); }` })); this.composer.addPass(this.bloom); this.composer.addPass(this.last);
   }
   size(w: number, h: number): void { this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(w, h); this.glass.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); }
   /** See the room from as far below the floor as the eye is above it. */
