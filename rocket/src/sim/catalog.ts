@@ -31,7 +31,7 @@ const max = (id: string, label: string, unit: string, limit: number, digits: num
 export const JOINTS = 8;
 
 export const PARTS: PartSpec[] = [
-  { id: 's1Tank', name: 'Stage 1 tanks', department: 'structures', hours: 60, price: 1800, at: 0.9, length: 10.1, needs: [], byHand: true,
+  { id: 's1Tank', name: 'Stage 1 tanks', department: 'structures', hours: 60, price: 1800, at: 1, length: 10, needs: [], byHand: true,
     features: [tol('wall', 'Wall thickness', 'mm', 2, 0.1, 2), max('flaw', 'Worst weld flaw', 'mm', 0.64, 2)] },
   { id: 'downcomer', name: 'Oxygen downcomer', department: 'structures', hours: 60, price: 250, at: 1, length: 4.5, needs: ['s1Tank'], byHand: true,
     features: [tol('bore', 'Bore', 'in', 4.5, 0.01, 3)] },
@@ -40,7 +40,7 @@ export const PARTS: PartSpec[] = [
   { id: 'press', name: 'Helium pressurization', department: 'structures', hours: 50, price: 500, at: 5.6, length: 0.7, needs: ['downcomer'], byHand: true,
     features: [tol('low', 'Lowest tank pressure', 'psi', 40, 2, 1), tol('relief', 'Relief valve opens', 'psi', 48.5, 1.5, 1)] },
   { id: 'design', name: 'Engine design', department: 'engines', hours: 40, price: 300, at: 0, length: 0.3, needs: [], byHand: true, sub: true,
-    features: [tol('thrust', 'Chamber thrust, long nozzle', 'kN', 26, 0.5, 1), tol('isp', 'Chamber specific impulse', 's', 343, 3, 1), max('wall', 'Hottest wall', 'K', 800, 0), max('jacket', 'Cooling jacket drop', 'bar', 35, 1)] },
+    features: [tol('thrust', 'Thrust in vacuum', 'kN', 26, 0.5, 1), tol('isp', 'Specific impulse', 's', 343, 3, 1), max('wall', 'Hottest wall', 'K', 800, 0), max('jacket', 'Cooling jacket drop', 'bar', 35, 1)] },
   { id: 'injector', name: 'Injector', department: 'engines', hours: 60, price: 180, at: 0, length: 0.3, needs: [], byHand: true, sub: true,
     features: [tol('drop', 'Pressure drop', '% of design', 100, 5, 0), max('off', 'Worst post off center', 'in', 0.002, 4)] },
   { id: 'chamber', name: 'Combustion chamber', department: 'engines', hours: 80, price: 350, at: 0, length: 0.4, needs: [], byHand: true, sub: true,

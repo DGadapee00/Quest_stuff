@@ -3,9 +3,8 @@ import { TORQUE } from './joint';
 import type { Program, ProgramState } from './program';
 import { FIRST, isRecipe } from './shop';
 import { DESIGN } from './shop/design';
-import { LINE, NEEDS, PEOPLE, SUMS, TASKS, TEST_SEAT, STEP_SEAT, TOPIC_SEAT, WALK, ask, board, builtWrong, check, fillBook, gate, holdUps, person, seatOf, staffed, theirs, waitingOnYou, type Duty, type Seat } from './office';
+import { LINE, NEEDS, PEOPLE, SUMS, TASKS, TEST_SEAT, TOPIC_SEAT, ask, board, builtWrong, check, fillBook, gate, holdUps, person, seatOf, staffed, theirs, waitingOnYou, type Duty, type Seat } from './office';
 import { TOPICS, done } from './eng';
-import { STEPS, before, did, settleStep, type Step } from './dev';
 import { ARTICLES, article, flaws, waits, type TestId } from './stand';
 
 /** The specialists at work: what each does next, how long it takes, and what they hand over. */
@@ -16,10 +15,7 @@ const QUICK = 0.55, FIT = 8, TEST = 16, DESK = 20, REMAKE = 0.3;
 
 /** What this seat can do now, best first. */
 export function nextDuty(s: ProgramState, seat: Seat): Duty | null {
-  const o = s.office, D = (id: string, name: string, total: number): Duty => ({ id, name, t: 0, total }); if (s.onPad) return null;
-  // Development goes in its own order, and only while someone is asking for it.
-  const step = o.mode === 'train' && o.walk >= WALK.length ? STEPS.find(([k]) => !did(s.dev, k)) : undefined, due = o.mode === 'train' && o.walk >= WALK.length ? STEPS.find(([k]) => STEP_SEAT[k] === seat && !did(s.dev, k) && !before(s, k) && (k !== 'trr' || did(s.dev, 'cdr'))) : undefined;
-  if (due && (step?.[0] === due[0] || o.planned)) return D(`step:${due[0]}`, due[1].toLowerCase(), DESK); if (o.mode === 'train' && !o.sized) return null;
+  const o = s.office, D = (id: string, name: string, total: number): Duty => ({ id, name, t: 0, total }); if (s.onPad || (o.mode === 'train' && !o.sized)) return null;
   if (seat === 'systems' && o.mode === 'train') { if (!o.matched) return D('page:proof', 'the test plan', DESK); if (!o.planned) return D('page:plan', 'the build plan', DESK); }
   const t = TOPICS.find(([k]) => TOPIC_SEAT[k] === seat && !done(s.eng, k)); if (t) return D(`topic:${t[0]}`, t[1].toLowerCase(), DESK);
   const test = ARTICLES.find((a) => TEST_SEAT[a.id] === seat && !s.stand.signed[a.id]?.ok && !waits(s, a)); if (test) return D(`test:${test.id}`, `the test: ${test.short.toLowerCase()}`, TEST);
@@ -49,7 +45,6 @@ function finish(p: Program, seat: Seat, d: Duty, luck: () => number): void {
   else if (kind === 'fit') { if (p.install(id as PartId, by)) { if (id === 'loxFlange') s.bolts = s.bolts.map(() => TORQUE.target); p.onNews(`${by} fitted the ${part(id as PartId).name.toLowerCase()}.`); } }
   else if (kind === 'test') tested(p, id as TestId, by);
   else if (kind === 'page') { if (id === 'proof') { for (const n of NEEDS) o.proof[n.id] = n.best; board.match(o); } else { o.order = TASKS.map((t) => t.id); o.critical = holdUps(o.order); board.schedule(o); } p.onNews(`${by} finished ${d.name}.`); }
-  else if (kind === 'step') { settleStep(s.dev, id as Step); p.onNews(`${by} finished: ${d.name}.`); }
   else { const e = s.eng; if (id === 'part') e.released = { draw: { ...e.draw }, fault: null }; else if (id === 'joints') e.closed = { faults: [] }; else if (id === 'code') e.loaded = { faults: [] }; else e.licence = { plan: { ...e.plan }, all: 0, faults: [] }; p.onNews(`${by} finished: ${d.name}.`); }
 }
 /** Still worth doing? You may have taken the seat, or pulled the part. */

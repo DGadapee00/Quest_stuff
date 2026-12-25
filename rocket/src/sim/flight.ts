@@ -3,13 +3,11 @@ import { mission, siteOf, spin, stack } from './space/missions';
 import { part, used, ROCKET, type PartId } from './catalog';
 import { LEAK_LIMIT, leakRate } from './joint';
 import { paperFaults } from './eng';
-import { devFaults } from './dev';
 import type { ProgramState } from './program';
 import { BOOK, Plant, Recorder, SLOW, active, type Active, type Built, type Trace, type World } from './plant';
 import type { ModeId } from './modes';
 import type { Fault, When } from './shop/process';
 import { truth } from './stand/truth';
-import { VEHICLE as V } from './office/sizing';
 
 /**
  * The launch, worked out from the parts as built. A point mass in the plane of a round, turning Earth, with
@@ -40,8 +38,8 @@ export function stages(s: ProgramState): { s1: Stage; s2: Stage; payload: number
     return { ispVac: vac * loss, ispSea: sea * loss, thrust: thrust * push * (value(id, 'throat') / 52) ** 2 };
   };
   return {
-    s1: { dry: 950 + 420 * (value('s1Tank', 'wall') / 2 - 1), prop: 9400, ...engine('s1Engines', V.ispVac1, V.ispSea1, V.thrust1) },
-    s2: { dry: 240 + 90 * (value('s2Tank', 'wall') / 1.5 - 1), prop: 2050, ...engine('s2Engine', V.isp2, 100, V.thrust2) },
+    s1: { dry: 950 + 420 * (value('s1Tank', 'wall') / 2 - 1), prop: 9400, ...engine('s1Engines', 325, 295, 230e3) },
+    s2: { dry: 240 + 90 * (value('s2Tank', 'wall') / 1.5 - 1), prop: 2050, ...engine('s2Engine', 345, 100, 26e3) },
     payload: s.deal && s.deal.id !== 'watcher' ? stack(s.deal.plan, mission(s.deal.id)) / s.deal.plan.size : value('payload', 'mass'), fairing: Math.min(45, value('fairing', 'mass')),
   };
 }
@@ -65,7 +63,7 @@ function faults(s: ProgramState): Fault[] {
 /** Things that go off with a bang take the rocket with them, held down or not. */
 const VIOLENT = /explo|blew|burst|fire|broke loose|hit each other|came apart|screech|melted/i;
 /** Everything wrong with it: from the shop, the drawings, the road and the pad. Nobody has told the player. */
-export function wrongs(s: ProgramState): Fault[] { return [...faults(s), ...Object.values(s.parts).flatMap((p) => p.status === 'installed' ? p.faults ?? [] : []), ...paperFaults(s), ...devFaults(s)]; }
+export function wrongs(s: ProgramState): Fault[] { return [...faults(s), ...Object.values(s.parts).flatMap((p) => p.status === 'installed' ? p.faults ?? [] : []), ...paperFaults(s)]; }
 /** Stage 2's engine keeps its own clock. What is wrong on paper belongs to stage 1's, whichever part it names. */
 function working(s: ProgramState, go: Go, only?: Fault[]): Active[] {
   if (only) return only.map((f) => active(f, f.part === 's2Engine' && f.when === 'climb'));

@@ -64,7 +64,7 @@ export const GOLDEN: Record<RecipeId, Do[]> = {
   ],
   s2Engine: [
     ['stack'], ['join', { seal: 'Metal seal in a groove' }, STAR], ['leak', { gas: 'Nitrogen', how: 'Submerge in water', psi: 950, min: 5 }], ['gimbal', { shim: 0 }], ['gimbal', (s) => ({ shim: Math.round(read(s.gimbal) / 12 / 0.005) * 0.005 })], ['cold'],
-    ['trim', (s) => ({ dia: Math.round(500 * 0.3 * (read(s.cold) / 3.4) ** (1 / 1.6)) / 500 })], ['cold'], ['timing', { first: 'Fuel', lead: 200, spark: 300 }], ['purge', { gas: 'Dry nitrogen' }], ['fire', { secs: 5 }], ['after', { min: 30 }], ['fire', { secs: 260 }], ['look'], ['after', { min: 30 }], ['bag', { how: 'Clean bags, purged with nitrogen' }],
+    ['trim', (s) => ({ dia: Math.round(500 * 0.3 * (read(s.cold) / 3.4) ** (1 / 1.6)) / 500 })], ['cold'], ['timing', { first: 'Fuel', lead: 200, spark: 300 }], ['purge', { gas: 'Dry nitrogen' }], ['fire', { secs: 5 }], ['after', { min: 30 }], ['fire', { secs: 80 }], ['look'], ['after', { min: 30 }], ['bag', { how: 'Clean bags, purged with nitrogen' }],
   ],
   tvc: [
     ['bearing', { metal: '17-4 stainless', liner: 'Woven Teflon liner' }], ['joint'], ['motor', { kind: 'Brushless motor and ball screw', wind: 'Two, separate drivers' }], ['gear', { ratio: 125 }], ['stops', { deg: 5.5 }], ['hoses', { how: 'Loops through the pivot' }], ['mount', { lock: 'Safety wire' }, STAR], ['null', {}, 'best'], ['wire', { way: 'Red to A, black to B' }], ['gain', { gain: 20 }],

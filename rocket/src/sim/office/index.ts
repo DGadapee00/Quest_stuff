@@ -3,7 +3,6 @@ import type { ProgramState } from '../program';
 import { nextTest, type TestId } from '../stand';
 import { FIRST } from '../shop';
 import { TOPICS, WAITS, done, owed, type Topic } from '../eng';
-import { AFTER_CDR, STEPS, before, did, owes, type Step } from '../dev';
 import { NEEDS } from './evidence';
 import { SIGN_ON, WALK, type Quiz } from './lessons';
 import { FIRST_DRAFT, SHORTEST, TASKS, holdUps, plan, task } from './schedule';
@@ -35,13 +34,10 @@ export function gate(s: ProgramState, what: PartId | 'flight', crew = false): st
   const o = s.office; if (!crew && what !== 'flight' && theirs(o, what)) return `${person(seatOf(what)).name} has this one. To do it yourself, take the seat back on the Team page.`;
   if (o.mode === 'open') return null;
   if (what === 'flight' && s.inquiry?.state === 'open') return 'The last failure is still open. The board wants to know what happened before anything else flies.';
-  if (what === 'flight') { const left = NEEDS.filter((n) => !o.ready[n.id]).length; if (left) return `The readiness review is open. ${left} ${left === 1 ? 'requirement is' : 'requirements are'} not signed.`; const t = owed(s, true), d = owes(s, 'fly'); if (d) return `Not finished in development: ${stepName(d)}.`; return t ? `Not finished in the engineering office: ${TOPICS.find(([k]) => k === t)![1].toLowerCase()}.` : null; }
+  if (what === 'flight') { const left = NEEDS.filter((n) => !o.ready[n.id]).length; if (left) return `The readiness review is open. ${left} ${left === 1 ? 'requirement is' : 'requirements are'} not signed.`; const t = owed(s, true); return t ? `Not finished in the engineering office: ${TOPICS.find(([k]) => k === t)![1].toLowerCase()}.` : null; }
   if (o.walk < WALK.length) return 'Walk the building first, so you know where this fits.';
-  const idea = owes(s, 'idea'); if (idea) return idea === 'concept' ? 'Nobody has decided which rocket to build. Compare them first.' : 'The requirements have not been through their review.';
   if (!o.sized) return 'The design book is not approved. Nobody knows yet what this has to be.';
-  if (what === 'design' && o.matched && o.planned) { const d = owes(s, 'start'); if (d) return `First, in development: ${stepName(d)}.`; }
   if (what !== 'design') { if (!o.matched) return 'There is no test plan. Decide how you will prove each requirement first.'; if (!o.planned) return 'The build plan is not approved.'; if (s.parts.design.status !== 'ready' && TASKS.some((t) => t.parts?.includes(what) && t.after.includes('design'))) return 'This comes from the engine design, and that is not signed off.'; }
-  { const d = owes(s, 'start') ?? (AFTER_CDR.includes(what) ? owes(s, 'metal') : undefined); if (d) return `First, in development: ${stepName(d)}.${AFTER_CDR.includes(what) ? ' No flight metal is cut before the critical review.' : ''}`; }
   const paper = WAITS[what]; if (paper && !done(s.eng, paper)) return 'It hangs from a bracket that nobody has drawn yet.';
   if (!crew && SIGN_ON[what] && !o.signed[what]) return 'You are not signed on for this work yet.';
   return null;
@@ -65,16 +61,10 @@ export const board = {
 /** The right answer first in the data, shuffled on the screen, and differently each time you come back. */
 export const shuffled = (q: Quiz, salt: number): { text: string; right: boolean }[] => q.a.map((text, i) => ({ text, right: i === 0, at: Math.sin((i + 1) * 97.3 + q.q.length * 13.7 + salt * 31.9) })).sort((a, b) => a.at - b.at).map(({ text, right }) => ({ text, right }));
 
-export type Go = { place: 'office'; page: 'home' | 'team' | 'walk' | 'sums' | 'proof' | 'plan' | 'ready' } | { place: 'part'; id: PartId } | { place: 'stand'; test: string } | { place: 'eng'; topic: Topic } | { place: 'dev'; step: Step } | { place: 'hangar' } | { place: 'pad' } | { place: 'inquiry' } | { place: 'board'; id: PartId } | { place: 'sign'; id: PartId };
+export type Go = { place: 'office'; page: 'home' | 'team' | 'walk' | 'sums' | 'proof' | 'plan' | 'ready' } | { place: 'part'; id: PartId } | { place: 'stand'; test: string } | { place: 'eng'; topic: Topic } | { place: 'hangar' } | { place: 'pad' } | { place: 'inquiry' } | { place: 'board'; id: PartId } | { place: 'sign'; id: PartId };
 const DESK: Record<Topic, Seat> = { part: 'structures', joints: 'systems', code: 'avionics', range: 'systems' }, SIGNED = Object.fromEntries(PARTS.map((p) => [p.id, true])) as Partial<Record<PartId, true>>;
 const STAND: Record<TestId, Seat> = { igniter: 'propulsion', turbine: 'propulsion', oxpump: 'propulsion', fuelpump: 'propulsion', powerpack: 'propulsion', engine: 'propulsion', tank: 'structures', stage: 'systems' };
-const WORKS: Record<Step, Seat> = { concept: 'systems', srr: 'systems', loads: 'structures', pdr: 'systems', flaws: 'structures', engine: 'propulsion', pogo: 'fluids', cdr: 'systems', trr: 'systems', box: 'avionics', ten: 'propulsion' };
-export { DESK as TOPIC_SEAT, STAND as TEST_SEAT, WORKS as STEP_SEAT };
-const stepName = (k: Step): string => STEPS.find(([q]) => q === k)![1].toLowerCase();
-const TODO: Record<Step, string> = { concept: 'Four rockets could do this job. Pick one, and say what is wrong with the others.', srr: 'Read the requirements, and find the ones nobody could check.', loads: 'Work out what the sky does to it.', pdr: 'Hold the preliminary design review.', flaws: 'Work out how big a crack may live in it.', engine: 'Build an engine to break, and find what is wrong with the design.', pogo: 'Keep the pipes and the body from shaking each other.', cdr: 'Hold the critical design review. After it, flight metal is cut.', trr: 'Hold the test readiness review before the engine goes on the stand.', box: 'Shake, shock and bake the flight computer’s twin.', ten: 'Look over the ten engines that will fly.' };
-/** The development work that is yours to do now, or the seat it waits for. */
-const dev = (s: ProgramState, where: Parameters<typeof owes>[1]): { text: string; go: Go } | null => { const k = owes(s, where); return !k ? null : staffed(s.office, WORKS[k]) ? idle : { text: TODO[k], go: { place: 'dev', step: k } }; };
-/** Runs that need the readiness review first: whole engines, and the whole stage. */ export const WANTS_TRR: TestId[] = ['engine', 'stage'];
+export { DESK as TOPIC_SEAT, STAND as TEST_SEAT };
 const idle: { text: string; go: Go } = { text: 'Your part is done for now. See how the others are getting on.', go: { place: 'office', page: 'team' } }, asks = (q: Ask): { text: string; go: Go } => ({ text: `${person(q.from).name} needs a number from you before they can go on.`, go: { place: 'office', page: 'team' } });
 const PAPER: Record<Topic, string> = { part: 'Draw the bracket that holds the oxygen line, and prove it on paper.', joints: 'Read both sides of every joint before anyone cuts metal.', code: 'Test the flight code until nothing breaks it, then load it.', range: 'Find a safe path out to sea, and get the licence.' };
 /** What a new person should do next, and why it is next. */
@@ -85,7 +75,6 @@ export function next(s: ProgramState): { text: string; go: Go } {
   if (s.inquiry?.state === 'open') return { text: 'Find out what broke. The recordings and the pieces are in the investigation room.', go: { place: 'inquiry' } };
   if (o.mode === 'train') {
     if (o.walk < WALK.length) return { text: `Walk the building. Next stop: ${WALK[o.walk].title.toLowerCase()}.`, go: { place: 'office', page: 'walk' } };
-    const first = dev(s, 'idea'); if (first) return first;
     if (!o.sized) return { text: o.team ? 'Work your lines of the design book. The others fill in theirs.' : 'Work the design book: can this rocket do the job at all?', go: { place: 'office', page: 'sums' } };
     const q = waitingOnYou(o)[0]; if (q) return asks(q);
     if (staffed(o, 'systems') && !(o.matched && o.planned)) return idle;
@@ -93,10 +82,9 @@ export function next(s: ProgramState): { text: string; go: Go } {
     if (!o.planned) return { text: 'Put the work in an order that can happen, and find what sets the date.', go: { place: 'office', page: 'plan' } };
   }
   const q = waitingOnYou(o)[0]; if (q) return asks(q);
-  if (o.mode === 'train') { const t = owed(s, false), d = dev(s, 'start'); if (d && d !== idle) return d; if (t && !staffed(o, DESK[t])) return { text: PAPER[t], go: { place: 'eng', topic: t } }; }
+  if (o.mode === 'train') { const t = owed(s, false); if (t && !staffed(o, DESK[t])) return { text: PAPER[t], go: { place: 'eng', topic: t } }; }
   const look = PARTS.find((p) => st(p.id) === 'inspect'); if (look) return { text: `Inspect the ${name(look.id)}. Nothing moves on until you sign.`, go: { place: 'board', id: look.id } };
-  if (o.mode === 'train' && st('design') === 'ready') { const d = dev(s, 'metal'); if (d && d !== idle && !before(s, (d.go as { step: Step }).step)) return d; }
-  if (o.mode === 'train') { const t = nextTest(s, (id) => !staffed(o, STAND[id])); if (t && WANTS_TRR.includes(t.id)) { const d = dev(s, 'stand'); if (d) return d; } if (t) return { text: `Take it out to the test stand: ${t.name.toLowerCase()}.`, go: { place: 'stand', test: t.id } }; }
+  if (o.mode === 'train') { const t = nextTest(s, (id) => !staffed(o, STAND[id])); if (t) return { text: `Take it out to the test stand: ${t.name.toLowerCase()}.`, go: { place: 'stand', test: t.id } }; }
   // The order the plan puts them in, with every part's own needs first.
   const parts = plan(o.planned ? o.order : TASKS.map((t) => t.id)).bars.sort((a, b) => a.from - b.from).flatMap((b) => task(b.id).parts ?? []), todo = parts.find((id) => (!o.team || (!theirs(o, id) && !gate({ ...s, office: { ...o, signed: SIGNED } }, id) && !(FIRST[id] ?? []).some((n) => st(n) !== 'ready'))) && ['todo', 'rework', 'making'].includes(st(id)) && !(st(id) === 'making' && s.parts[id].maker !== 'You') && (part(id).byHand || !s.robots.some((r) => r.job?.part === id)));
   const fit = PARTS.find((p) => !p.sub && st(p.id) === 'ready' && p.needs.every((n) => st(n) === 'installed'));
@@ -105,7 +93,7 @@ export function next(s: ProgramState): { text: string; go: Go } {
   if (fit && !staffed(o, 'systems')) return { text: `Bring the ${name(fit.id)} to the rocket and fit it.`, go: { place: 'hangar' } };
   if (o.team && PARTS.some((p) => !p.sub && st(p.id) !== 'installed')) return idle;
   if (PARTS.some((p) => !p.sub && st(p.id) !== 'installed')) return { text: 'The crew is busy. Look over what they are doing.', go: { place: 'hangar' } };
-  if (o.mode === 'train') { const t = owed(s, true), d = dev(s, 'fly'); if (d) return d; if (t && staffed(o, DESK[t])) return idle; if (t) return { text: PAPER[t], go: { place: 'eng', topic: t } }; }
+  if (o.mode === 'train') { const t = owed(s, true); if (t && staffed(o, DESK[t])) return idle; if (t) return { text: PAPER[t], go: { place: 'eng', topic: t } }; }
   if (gate(s, 'flight')) return { text: 'Hold the readiness review. Every requirement needs evidence, or a name.', go: { place: 'office', page: 'ready' } };
   return { text: 'Roll out to the pad.', go: { place: 'hangar' } };
 }
