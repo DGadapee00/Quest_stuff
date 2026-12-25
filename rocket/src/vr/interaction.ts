@@ -36,6 +36,8 @@ export class Interaction {
   private readonly pointer = new THREE.Vector2();
   private looking = false;
   private shift = false;
+  /** Shift is down: everything the mouse turns or pushes goes a fifth as far. */ get fine(): boolean { return this.shift && !this.renderer.xr.isPresenting; }
+  /** What the mouse is on, or holding. */ over(): THREE.Object3D | undefined { return this.mouse.held?.object ?? this.pick(this.mouse)?.object; }
   private readonly pulse = new Map<Hand, number>();
 
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly camera: THREE.Camera, private readonly rig: THREE.Object3D, scene: THREE.Scene) {
@@ -210,7 +212,7 @@ export class Interaction {
       let d = now - held.angle;
       if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
       held.angle = now;
-      if (d) target.turn(d, dt);
+      if (d) target.turn(h.mouse && this.shift ? d * 0.2 : d, dt);
     }
     if (target.kind === 'slide') {
       this.aim(h);

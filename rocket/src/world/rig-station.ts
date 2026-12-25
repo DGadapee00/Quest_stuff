@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { Afar } from './afar';
+import { Controls, DESK as LOW, type Layout } from './controls';
+import { Loupe, type Look } from './loupe';
 import { SPOTS, type Spot } from '../sim/plan';
 import { part } from '../sim/catalog';
 import { LESSONS, practise, review, type Review } from '../sim/practice';
@@ -14,8 +16,22 @@ import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, tu
 
 const AT: Record<RigKind, Spot> = { press: 'press', furnace: 'furnace', autoclave: 'autoclave', hydro: 'hydro', pit: 'pit', roll: 'roll', printer: 'printer', slots: 'slots', booth: 'booth', crimper: 'crimper', shaker: 'shaker', grinder: 'grinder', balancer: 'balancer', stirrer: 'stirrer', xray: 'xray', plater: 'plater', winder: 'tow', eroder: 'eroder', sniffer: 'sniffer', saw: 'saw', jet: 'jet', brake: 'brake', bender: 'bender', spinner: 'spinner', puller: 'puller', flow: 'flow', scanner: 'scanner' };
 export const KINDS = Object.keys(AT) as RigKind[];
-const DESK: Partial<Record<RigKind, number>> = { autoclave: 1.9, furnace: 1.15, stirrer: 1.35, xray: 1.05, plater: 1.05, jet: 1.05, scanner: 1.05, spinner: 1.0 }; // how far in front of the machine its desk stands, if not the usual
-export interface Machine { root: THREE.Group; /** Make the machine look like what it is doing. `rig` is null when nobody is using it. */ show: (rig: Rig | null, dt: number) => void }
+export { Controls } from './controls';
+/** What the numbers on the controls are in. A lever with none here is a share of its travel. */
+const UNIT: Record<string, string> = { 'press.oven': '°F', 'press.tilt': '°', 'furnace.power': '%', 'autoclave.heat': '%', 'roll.top': '%', 'printer.watts': 'W', 'printer.speed': 'mm/s', 'printer.level': 'µm', 'printer.dose': '×', 'slots.depth': 'mm', 'slots.rpm': 'rpm', 'booth.dryer': '%', 'shaker.hz': 'Hz', 'grinder.in': 'mm', 'balancer.turn': '°', 'balancer.cut': 'mg·in', 'stirrer.rpm': 'rpm', 'stirrer.pin': 'in', 'stirrer.side': 'in', 'xray.kv': 'kV', 'xray.secs': 's', 'xray.angle': '°', 'plater.heat': '°F', 'plater.amps': 'A/ft²', 'winder.brake': 'lbf', 'eroder.amps': 'A', 'sniffer.wand': '%', 'saw.speed': 'm/min', 'jet.pump': 'bar', 'jet.high': 'mm', 'brake.nose': 'mm', 'brake.ram': 'mm', 'spinner.out': '%', 'flow.pump': 'bar', 'flow.back': 'bar', 'scanner.gain': 'dB', 'scanner.row': '%' };
+export function setting(kind: string, c: Control, v = c.value): string { if (c.kind === 'switch') return v > 0.5 ? 'ON' : 'OFF'; const unit = UNIT[`${kind}.${c.id}`]; if (c.kind !== 'wheel' && !unit) return `${Math.round(v * 100)} %`; const span = c.max - c.min, digits = span <= 1 ? 3 : span <= 12 ? 2 : span <= 60 ? 1 : 0, n = v.toFixed(digits); return `${Number(n) === 0 ? n.replace('-', '') : n}${unit ? ` ${unit}` : ''}`; }
+/** Heavy things take time to come up to speed. How much a second, in the control's own units. What is missing here follows the hand. */
+const HEAVY: Record<string, number> = { 'stirrer.rpm': 260, 'slots.rpm': 2400, 'saw.speed': 130, 'spinner.spin': 0.45, 'jet.pump': 1500, 'balancer.drive': 0.6, 'printer.watts': 400, 'brake.ram': 9, 'flow.pump': 16 };
+/** Machines you stand right up against and run by the wheels on their own front. The others are run from a desk, as they are in life. `z` is the machine's front, `y` how high its controls are. */
+const FRONT: Partial<Record<RigKind, { z: number; y: number; wide: number }>> = { press: { z: 0.4, y: 0.86, wide: 1.15 }, roll: { z: 0.48, y: 0.82, wide: 1.2 }, crimper: { z: 0.42, y: 0.92, wide: 1.0 }, grinder: { z: 0.36, y: 0.8, wide: 1.3 }, balancer: { z: 0.36, y: 0.86, wide: 1.3 }, saw: { z: 0.38, y: 0.86, wide: 1.2 }, brake: { z: 0.2, y: 0.78, wide: 1.2 }, bender: { z: 0.34, y: 0.8, wide: 1.3 }, spinner: { z: 0.44, y: 0.84, wide: 1.2 }, puller: { z: 0.34, y: 0.86, wide: 1.0 }, sniffer: { z: 0.34, y: 0.8, wide: 1.2 }, winder: { z: 0.42, y: 0.8, wide: 1.2 } };
+const UP: Layout = { slope: 0.95, size: 1.3, gap: 0.255, across: 5 };
+/** What the close-up shows: where the work happens, from the machine's own middle or from the part of it that moves, and where to look from. */
+const CLOSE: Record<RigKind, [string, [number, number, number], [number, number, number], number?]> = {
+  press: ['The wheel and its shaft', [0.35, 1.3, 0], [0.25, 0.28, 0.75], 2.2], furnace: ['The work, inside the furnace', [0, 1.18, -0.5], [0.12, 0.2, 0.42]], autoclave: ['The panel under its bag', [0, 1.3, -1.0], [0.25, 0.5, 0.75]], hydro: ['The tank and its dial', [0.1, 1.5, 0], [0.35, 0.3, 1.9]], pit: ['The disk, under the lid', [0, -0.36, 0], [0.38, 0.16, 0.42]], roll: ['Where the rolls pinch the sheet', [0.3, 1.09, 0], [-0.12, 0.2, 0.55]], printer: ['The powder bed', [0, 1.06, -0.1], [0.18, 0.42, 0.4], 2], slots: ['The saw and the copper', [0.11, 1.17, 0.05], [0.16, 0.16, 0.34]], booth: ['The gun and the foam', [0, 1.58, -0.18], [0.55, 0.2, 0.6]], crimper: ['The jaws and the wire', [0, 1.2, 0.1], [0.06, 0.08, 0.24], 1.8], shaker: ['The tube, end to end', [0, 1.5, -0.2], [0.5, 0.35, 2.6]],
+  grinder: ['The stone and the shaft', [0, 1.12, 0.05], [0.2, 0.2, 0.36]], balancer: ['The rotor and the stone', [0, 1.36, -0.05], [0.2, 0.13, 0.42]], stirrer: ['The pin on the seam', [0.012, 0.002, 0], [0.045, 0.055, 0.13], 2.4], xray: ['The part, in front of the tube', [-0.05, 1.3, -0.2], [0.18, 0.3, 0.36], 2.4], plater: ['The part in the bath', [0, 0.96, -0.1], [0.6, 0.26, 0.14]], winder: ['Where the thread goes down', [0, 1.3, 0.05], [0.22, 0.26, 0.55]], eroder: ['The rod and the holes', [0, 0.98, -0.06], [0.06, 0.34, 0.16]], sniffer: ['The tip of the wand', [0, 0, 0], [0.1, 0.12, 0.32]], saw: ['The blade and the bar', [0.02, 1.02, 0.1], [0.28, 0.14, 0.5], 2.4], jet: ['The nozzle over the plate', [0, 0.83, 0], [0.12, 0.08, 0.2], 2.6], brake: ['The nose and the sheet', [0.4, 1.18, 0], [-0.25, 0.12, 0.42], 2.2], bender: ['The tube on its die', [0.1, 1.06, -0.1], [0.12, 0.5, 0.42], 1.8], spinner: ['The roller on the disk', [0, 0, 0], [0.5, 0.22, 0.36], 1.8], puller: ['The neck of the piece', [0, 1.13, -0.1], [0.07, 0.04, 0.2], 2], flow: ['The spray and the bucket', [0, 1.2, 0], [0.25, 0.2, 0.9]], scanner: ['The probe over the plate', [0, 0.83, 0], [0.09, 0.3, 0.2]],
+};
+const STANDS: Partial<Record<RigKind, number>> = { autoclave: 1.9, furnace: 1.15, stirrer: 1.35, xray: 1.05, plater: 1.05, jet: 1.05, scanner: 1.05, spinner: 1.0 }; // how far in front of the machine its desk stands, if not the usual
+export interface Machine { root: THREE.Group; /** Make the machine look like what it is doing. `rig` is null when nobody is using it. */ show: (rig: Rig | null, dt: number) => void; /** The part of it that goes where the work is, for the close-up to follow. */ tip?: THREE.Object3D }
 const PALE = () => paint(0xa9aea6, 0.05, 0.38), BLUE = () => paint(0x2f5f78, 0.1, 0.36), YELLOW = () => paint(0xd8960f, 0.05, 0.45), BLACK = () => paint(COLOR.rubber, 0, 0.7);
 const glass = () => new THREE.MeshStandardMaterial({ color: 0xbfe0ea, transparent: true, opacity: 0.2, roughness: 0.05, metalness: 0.3, depthWrite: false });
 const cyl = (p: THREE.Object3D, r: number, h: number, m: THREE.Material, x = 0, y = 0, z = 0, sides = 48) => add(p, new THREE.CylinderGeometry(r, r, h, sides), m, x, y, z);
@@ -24,41 +40,15 @@ const live = <T extends THREE.Object3D>(o: T): T => { o.userData.live = true; re
 function heatGlow(m: THREE.MeshStandardMaterial, f: number): void { const k = THREE.MathUtils.clamp((f - 900) / 1100, 0, 1); m.emissive.setRGB(k * 1.6, k * k * 0.8, k ** 4 * 0.5); }
 
 /** One kind of control desk for every machine in the building. */
-export class Controls {
-  readonly root = new THREE.Group();
-  widgets: { c: Control; object: THREE.Object3D; pose: () => void }[] = [];
-  constructor(private readonly shop: Shop) {}
-  clear(): void { for (const w of this.widgets) this.shop.hands.touchable.delete(w.object); this.root.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); const m = o.material as THREE.MeshBasicMaterial; if (o.userData.tag) { m.map?.dispose(); m.dispose(); } } }); this.root.clear(); this.widgets = []; }
-
-  /** Wheels, levers and switches for this list, on a slope facing the player. `use` is told what the hands ask for. */
-  set(list: Control[], use: (c: Control, v: number) => void): void {
-    this.clear(); const across = list.length > 5 ? Math.ceil(list.length / 2) : list.length, slope = new THREE.Group(); slope.rotation.x = 0.42; this.root.add(slope);
-    list.forEach((c, i) => {
-      const row = Math.floor(i / across), count = row ? list.length - across : across, two = list.length > across, g = new THREE.Group(); g.position.set(((i % across) - (count - 1) / 2) * 0.2, 0, two ? (row ? 0.1 : -0.105) : 0); slope.add(g); let object: THREE.Object3D, pose: () => void;
-      if (c.kind === 'wheel') {
-        // Lies on the slope, facing up at the player: the pivot's z axis is the desk's normal.
-        const pivot = new THREE.Group(); pivot.rotation.x = -Math.PI / 2; pivot.position.y = 0.045; g.add(pivot); const rim = new THREE.Group(); pivot.add(rim); add(rim, new THREE.TorusGeometry(0.052, 0.007, 12, 48), darkMetal()); add(rim, new THREE.CylinderGeometry(0.016, 0.02, 0.03, 24).rotateX(Math.PI / 2), metal(), 0, 0, -0.012); for (let k = 0; k < 3; k++) { const s = add(rim, new THREE.BoxGeometry(0.009, 0.05, 0.007), metal(), Math.sin(k * 2.094) * 0.027, Math.cos(k * 2.094) * 0.027, 0); s.rotation.z = -k * 2.094; } add(rim, new THREE.CylinderGeometry(0.008, 0.01, 0.032, 20).rotateX(Math.PI / 2), paint(COLOR.orange, 0, 0.4), 0, 0.052, 0.018); add(rim, new THREE.CircleGeometry(0.066, 32), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })); bake(rim);
-        object = rim; pose = () => { rim.rotation.z = (-(c.value) / c.turn!) * Math.PI * 2; };
-        rim.userData.target = { kind: 'dial', pivot, turn: (rad: number) => { use(c, c.value - (rad / (2 * Math.PI)) * c.turn!); this.shop.hands.buzz(rim, 0.07, 12); } };
-      } else if (c.kind === 'switch') {
-        const b = new THREE.Group(); g.add(b); add(b, new THREE.CylinderGeometry(0.024, 0.026, 0.02, 32), darkMetal(), 0, 0.03, 0); const cap = live(add(b, new THREE.CylinderGeometry(0.018, 0.018, 0.024, 32), new THREE.MeshStandardMaterial({ color: 0x4a525a, roughness: 0.35 }), 0, 0.044, 0)); add(b, new THREE.SphereGeometry(0.045, 10, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), 0, 0.03, 0);
-        object = b; pose = () => { const on = c.value > 0.5; cap.position.y = on ? 0.037 : 0.046; const m = cap.material as THREE.MeshStandardMaterial; m.color.setHex(on ? 0x5fe39a : 0x59626a); m.emissive.setHex(on ? 0x1f7a48 : 0); }; b.userData.target = { kind: 'button', press: () => { use(c, c.value > 0.5 ? 0 : 1); this.shop.sound.clank(0.05, 0.07); } };
-      } else {
-        // A lever in a slot. Forward is more.
-        add(g, new THREE.BoxGeometry(0.035, 0.012, 0.13), darkMetal(), 0, 0.03, 0); const arm = new THREE.Group(); arm.position.y = 0.02; g.add(arm); add(arm, new THREE.CylinderGeometry(0.006, 0.007, 0.11, 16), metal(), 0, 0.055, 0); add(arm, new THREE.SphereGeometry(0.017, 24, 16), paint(c.kind === 'spring' ? 0xc0392b : COLOR.dark, 0, 0.35), 0, 0.115, 0); add(arm, new THREE.SphereGeometry(0.045, 10, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), 0, 0.1, 0); bake(arm);
-        object = arm; pose = () => { const v = c.value; arm.rotation.x = 0.55 - (1.1 * (v - c.min)) / (c.max - c.min); }; let from = 0; const home = Math.max(0, c.min);
-        arm.userData.target = { kind: 'slide', grab: () => { from = c.value; }, move: (d: THREE.Vector3) => { use(c, from + (((d.y - d.z) * 1) / 0.13) * (c.max - c.min)); }, drop: () => { if (c.kind === 'spring') { use(c, home); c.value = home; } } };
-      }
-      if (c.kind !== 'switch') { const base = new THREE.Group(); g.add(base); bolts(base, [[-0.075, 0.026, -0.075], [0.075, 0.026, -0.075]], 0.004, 'y'); if (c.kind === 'wheel') { add(base, new THREE.CylinderGeometry(0.062, 0.064, 0.006, 48), metal(), 0, 0.028, 0); for (let k = 0; k < 24; k++) { const a = k * 0.2618, t = add(base, new THREE.BoxGeometry(k % 6 ? 0.0015 : 0.003, 0.001, k % 6 ? 0.005 : 0.009), darkMetal(), Math.sin(a) * 0.072, 0.0262, Math.cos(a) * 0.072); t.rotation.y = a; t.castShadow = false; } } else for (let k = 0; k <= 10; k++) add(base, new THREE.BoxGeometry(k % 5 ? 0.006 : 0.012, 0.001, 0.0015), metal(), 0.028, 0.0262, -0.055 + k * 0.011); bake(base); }
-      const name = canvasTexture(256, 60, (q) => { q.fillStyle = '#f4f7f9'; q.font = '650 36px system-ui, sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(c.label, 128, 30, 250); }), tag = add(g, new THREE.PlaneGeometry(0.17, 0.04).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: name, transparent: true, toneMapped: false }), 0, 0.028, 0.076); tag.userData.tag = true;
-      this.shop.hands.touchable.add(object); this.widgets.push({ c, object, pose });
-    });
-  }
-  pose(): void { for (const w of this.widgets) w.pose(); }
-}
-
 /** The big machines, each in its own bay, and one kind of desk to run them from. */
 /** The desk every machine is run from. It is always there. Its screens wake up when you do. */
+const reach = (k: RigKind): number => FRONT[k] ? FRONT[k]!.z + 0.1 : STANDS[k] ?? 0.92;
+/** The front of a machine that has its own wheels: a sloping plate on two arms. */
+function apron(root: THREE.Object3D, { z, y, wide }: { z: number; y: number; wide: number }): void {
+  const d = new THREE.Group(); d.position.set(0, y, z + 0.1); root.add(d); const plate = box(d, wide, 0.05, 0.36, 0, 0.07, 0, paint(0x39434c, 0.3, 0.45), 0.012); plate.rotation.x = UP.slope; const back = box(d, wide * 0.92, 0.3, 0.1, 0, -0.03, -0.07, BLUE(), 0.02); back.rotation.x = UP.slope - Math.PI / 2;
+  for (const s of [-1, 1]) { box(d, 0.07, 0.09, 0.26, s * wide * 0.36, -0.02, -0.2, darkMetal(), 0.012); box(d, 0.07, y - 0.12, 0.07, s * wide * 0.36, -y / 2 - 0.05, -0.12, darkMetal(), 0.012); box(d, 0.12, 0.02, 0.16, s * wide * 0.36, -y + 0.011, -0.1, darkMetal(), 0.006); } add(d, new THREE.CylinderGeometry(0.026, 0.026, 0.03, 32).rotateX(UP.slope), paint(0xc0392b, 0, 0.35), wide / 2 - 0.05, 0.19, -0.04);
+  for (const s of [-1, 1]) pipe(d, [[s * 0.5, 0.0, -0.12], [s * 0.66, 0.1, -0.16], [s * 0.7, 1.22 - y, -0.09]], 0.016, darkMetal());
+}
 function console_(root: THREE.Object3D, z: number): void {
   const d = new THREE.Group(); d.position.z = z; root.add(d); box(d, 1.16, 0.9, 0.34, 0, 0.45, -0.03, PALE(), 0.03); const top = box(d, 1.16, 0.05, 0.44, 0, 0.95, 0, paint(0x39434c, 0.3, 0.45), 0.012); top.rotation.x = 0.42; box(d, 1.18, 0.1, 0.36, 0, 0.05, -0.03, BLACK(), 0.01); add(d, new THREE.CylinderGeometry(0.022, 0.022, 0.03, 24), paint(0xc0392b, 0, 0.35), 0.53, 0.995, -0.13); stop(d, 0.45, 0.72, 0.14); stick(d, 'keys', 0.2, -0.4, 0.68, 0.141); stick(d, 'louver', 0.26, 0.12, 0.6, 0.141); stick(d, 'plateB', 0.14, -0.12, 0.76, 0.141); stick(d, 'check', 0.15, -0.14, 0.52, 0.142);
   for (const s of [-1, 1]) pipe(d, [[s * 0.5, 0.86, -0.1], [s * 0.72, 1.0, -0.26], [s * 0.78, 1.18, -0.31]], 0.016, darkMetal());
@@ -71,6 +61,8 @@ export class RigStation {
   readonly controls: Controls;
   private readonly gauges = new Panel(760, 700, 0.62);
   private readonly card = new Panel(700, 700, 0.56);
+  /** The close-up: large over a desk, smaller and higher where you can see past it. */ private readonly big: Loupe; private readonly small: Loupe; get loupe(): Loupe { return FRONT[this.kind] ? this.small : this.big; }
+  /** What the hands have asked of the heavy things, and what they last got. */ private readonly wants = new Map<string, { to: number; had: number }>();
   rig: Rig | null = null;
   kind: RigKind = 'press';
   private touched = false;
@@ -78,10 +70,10 @@ export class RigStation {
   private sure = false;
   /** Set when a practice piece has been taken out and talked over. */ private verdict: Review | null = null; private go = 1; private hole = false;
 
-  constructor(private readonly shop: Shop) {
+  constructor(private readonly shop: Shop, renderer: THREE.WebGLRenderer) {
     const make: Record<RigKind, () => Machine> = { press: press_, furnace, autoclave, hydro, pit, roll, printer, slots, booth, crimper, shaker, ...MORE, ...EXTRA };
-    for (const k of Object.keys(make) as RigKind[]) { const m = this.machines[k] = make[k](), [x, z] = SPOTS[AT[k]]; if (!(k in MORE) && !(k in EXTRA)) dress(k as Exclude<RigKind, More | Extra>, m.root); console_(m.root, DESK[k] ?? 0.92); bake(m.root); m.root.position.set(x, 0, z); shop.scene.add(m.root); m.show(null, 0); this.afar.add(m.root); }
-    const d = this.desk; this.controls = new Controls(shop); this.controls.root.position.y = 0.978; d.add(this.controls.root); shop.scene.add(d);
+    for (const k of Object.keys(make) as RigKind[]) { const m = this.machines[k] = make[k](), [x, z] = SPOTS[AT[k]]; if (!(k in MORE) && !(k in EXTRA)) dress(k as Exclude<RigKind, More | Extra>, m.root); if (FRONT[k]) apron(m.root, FRONT[k]!); else console_(m.root, STANDS[k] ?? 0.92); bake(m.root); m.root.position.set(x, 0, z); shop.scene.add(m.root); m.show(null, 0); this.afar.add(m.root); }
+    const d = this.desk; this.controls = new Controls(shop); this.controls.want = (c) => this.wants.get(c.id)?.to ?? c.value; d.add(this.controls.root); shop.scene.add(d); this.big = new Loupe(shop, renderer, 0.84, [d]); this.small = new Loupe(shop, renderer, 0.54, [d]); this.big.root.position.set(0, 1.55, -0.34); this.small.root.position.set(0, 1.65, -0.04); d.add(this.big.root, this.small.root);
     this.gauges.mesh.position.set(-0.78, 1.5, -0.28); this.gauges.mesh.rotation.set(0, 0.6, 0); this.card.mesh.position.set(0.78, 1.5, -0.28); this.card.mesh.rotation.set(0, -0.6, 0);
     for (const p of [this.gauges, this.card]) { d.add(p.mesh); shop.hands.touchable.add(p.mesh); } d.visible = false;
   }
@@ -90,7 +82,8 @@ export class RigStation {
   /** Where to stand. */
   /** The operator is on the way over. */ coming = false;
   get spot(): [number, number] { const [x, z] = SPOTS[AT[this.kind]]; return [x, z + this.reach + 0.62]; }
-  private get reach(): number { return DESK[this.kind] ?? 0.92; }
+  private get reach(): number { return reach(this.kind); }
+  /** How to stand on a flat screen: a step back, and looking down at the wheels, when they are on the machine's own front. */ get pose(): { back: number; look: number } | null { return !this.rig ? null : FRONT[this.kind] ? { back: 0.5, look: -0.3 } : this.rig.controls.length > 5 ? { back: 0.48, look: -0.33 } : { back: 0.36, look: -0.22 }; }
   get center(): readonly [number, number] { return SPOTS[AT[this.kind]]; }
 
   open(kind: RigKind, id: RecipeId, name: string, plan: Settings, serial: number, there: Notes, done: (hand: Hand | null) => void): void { this.start(kind, startRig(kind, plan, serial, there), { id, name, done }); }
@@ -98,23 +91,25 @@ export class RigStation {
   practice(kind: RigKind = this.kind): void { const rig = practise(kind, this.go++); this.hole = !!rig.hides; this.start(kind, rig, { id: null, name: LESSONS[kind].name, done: () => {} }); }
   /** The next one along, for people who jump from place to place. */
   private next(): void { this.practice(KINDS[(KINDS.indexOf(this.kind) + 1) % KINDS.length]); }
-  spotOf(kind: RigKind): [number, number] { const [x, z] = SPOTS[AT[kind]]; return [x, z + (DESK[kind] ?? 0.92) + 0.62]; }
+  spotOf(kind: RigKind): [number, number] { const [x, z] = SPOTS[AT[kind]]; return [x, z + reach(kind) + 0.62]; }
   get practicing(): boolean { return !!this.rig && !this.job?.id; }
   private start(kind: RigKind, rig: Rig, job: NonNullable<RigStation['job']>): void {
-    this.shop.hands.releaseAll(); this.verdict = null; this.kind = kind; this.rig = rig; this.job = job; this.touched = this.sure = false; this.controls.set(this.rig.controls, (c, v) => this.use(c, v)); const [x, z] = SPOTS[AT[kind]]; this.desk.position.set(x, 0, z + this.reach); this.desk.visible = true; this.desk.updateMatrixWorld(true); this.shop.travel('rig');
+    this.shop.hands.releaseAll(); this.verdict = null; this.kind = kind; this.rig = rig; this.job = job; this.touched = this.sure = false; this.wants.clear(); const front = FRONT[kind]; this.controls.root.position.y = front ? front.y + 0.075 : 0.978; this.controls.set(this.rig.controls, (c, v) => this.use(c, v), (c) => setting(kind, c, this.wants.get(c.id)?.to), front ? UP : LOW); const [x, z] = SPOTS[AT[kind]], [what, at, from, bright] = CLOSE[kind], m = this.machines[kind], look: Look = { on: m.tip ?? m.root, at, from, what, bright }; for (const [p, way] of [[this.gauges, -1], [this.card, 1]] as const) { p.mesh.position.set(way * (front ? 0.69 : 0.78), 1.5, front ? -0.06 : -0.28); p.mesh.scale.setScalar(front ? 0.9 : 1); } this.big.aim(front ? null : look); this.small.aim(front ? look : null); this.desk.position.set(x, 0, z + this.reach); this.desk.visible = true; this.desk.updateMatrixWorld(true); this.shop.travel('rig');
   }
   /** Something of yours is still on a machine. */
   get busy(): boolean { return !!this.rig && !!this.job?.id; }
   /** Forget it, when the whole program starts over. */
   forget(): void { this.verdict = null; this.rig = null; this.job = null; this.controls.clear(); this.desk.visible = false; }
   private close(hand: Hand | null): void { if (this.practicing) { this.judge(hand); return; } const { job } = this; this.coming = false; this.shop.hands.releaseAll(); this.rig = null; this.job = null; this.controls.clear(); this.desk.visible = false; this.shop.travel('process'); job?.done(hand); }
-  private use(c: Control, v: number): void { if (!this.rig || this.rig.wreck || this.verdict) return; this.touched = true; this.rig.put(c.id, v); }
+  private use(c: Control, v: number): void { if (!this.rig || this.rig.wreck || this.verdict) return; this.touched = true; const slow = HEAVY[`${this.kind}.${c.id}`]; if (slow) this.wants.set(c.id, { to: Math.max(c.min, Math.min(c.max, v)), had: c.value }); else this.rig.put(c.id, v); }
+  /** Bring the heavy things toward what was asked. If the machine itself has moved one, that is what it is now. */
+  private chase(rig: Rig, dt: number): void { for (const [id, w] of this.wants) { const now = rig.at(id); if (now !== w.had) { this.wants.delete(id); continue; } const most = HEAVY[`${this.kind}.${id}`] * dt; rig.put(id, now + Math.max(-most, Math.min(most, w.to - now))); w.had = rig.at(id); if (w.had === w.to) this.wants.delete(id); } }
 
   update(dt: number, here: boolean): void {
-    const { rig } = this; if (rig && here && !this.verdict) { rig.tick(dt); this.noise(rig); } if (rig && !here && (!this.touched || this.practicing) && !this.coming) this.forget();
+    const { rig } = this; if (rig && here && !this.verdict) { this.chase(rig, dt); rig.tick(dt); this.noise(rig); } if (rig && !here && (!this.touched || this.practicing) && !this.coming) this.forget();
     this.afar.update(this.shop.camera.getWorldPosition(new THREE.Vector3()));
     for (const k of Object.keys(this.machines) as RigKind[]) { const m = this.machines[k]; if (m.root.visible) m.show(k === this.kind ? this.rig : null, dt); }
-    if (!rig || !here) return; this.controls.pose(); this.draw(rig);
+    if (!rig || !here) return; this.controls.pose(); this.draw(rig); this.loupe.update(dt);
   }
   private noise(r: Rig): void {
     hum(this.kind, r, this.shop.sound); murmur(this.kind, r, this.shop.sound);
@@ -190,7 +185,7 @@ function pit(): Machine {
   const root = new THREE.Group(); const wall = add(root, new THREE.CylinderGeometry(0.85, 0.9, 0.95, 64, 1, true), new THREE.MeshStandardMaterial({ color: 0x4d5b64, roughness: 0.45, metalness: 0.4, side: THREE.DoubleSide }), 0, 0.475, -0.1); wall.castShadow = false; add(root, new THREE.TorusGeometry(0.87, 0.06, 14, 64).rotateX(Math.PI / 2), YELLOW(), 0, 0.95, -0.1); add(root, new THREE.CircleGeometry(0.84, 48).rotateX(-Math.PI / 2), BLACK(), 0, 0.12, -0.1); for (const s of [-1, 1]) box(root, 0.14, 2.6, 0.14, s * 1.02, 1.3, -0.4, BLUE(), 0.02); box(root, 2.2, 0.18, 0.2, 0, 2.6, -0.4, BLUE(), 0.02); pipe(root, [[-0.9, 0.3, -0.3], [-1.3, 0.3, -0.5], [-1.3, 0.8, -0.8]], 0.06, metal()); cyl(root, 0.18, 0.5, PALE(), -1.3, 0.25, -0.9); bake(root);
   const lid = live(new THREE.Group()); root.add(lid); add(lid, new THREE.RingGeometry(0.34, 0.9, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x66747d, metalness: 0.5, roughness: 0.4, side: THREE.DoubleSide }), 0, 0.02, 0); add(lid, new THREE.TorusGeometry(0.34, 0.03, 12, 48).rotateX(Math.PI / 2), metal(), 0, 0.03, 0); add(lid, new THREE.CircleGeometry(0.34, 48).rotateX(-Math.PI / 2), glass(), 0, 0.05, 0); cyl(lid, 0.05, 0.5, metal(), 0, 0.3, 0, 24); cyl(lid, 0.12, 0.2, BLUE(), 0, 0.6, 0);
   const rotor = live(new THREE.Group()); lid.add(rotor); cyl(rotor, 0.012, 0.5, metal(), 0, -0.2, 0, 16); cyl(rotor, 0.14, 0.03, metal(), 0, -0.42, 0); for (let i = 0; i < 30; i++) { const b = add(rotor, new THREE.BoxGeometry(0.03, 0.028, 0.004), darkMetal(), Math.cos(i * 0.2094) * 0.155, -0.42, Math.sin(i * 0.2094) * 0.155); b.rotation.y = -i * 0.2094 + 0.5; } const lamp = add(rotor, new THREE.CircleGeometry(0.018, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf47b2a }), 0.09, -0.403, 0); void lamp; bake(rotor); let up = 1, a = 0;
-  return { root, show: (r, dt) => { const g = r?.gauges(), rpm = g?.[0].value ?? 0, on = !!r && (rpm > 5 || r.on('pump')); up += ((on ? 0 : 1) - up) * Math.min(1, dt * 2); lid.position.set(0, 0.98 + 0.62 * up, -0.1); a += Math.min(rpm / 60, 11.7) * 6.283 * dt; const w = (g?.[2].value ?? 0) * 0.004; rotor.rotation.y = a; rotor.position.set(w * Math.cos(a * 0.9), 0, w * Math.sin(a * 0.9)); rotor.visible = !r?.wreck; } };
+  return { root, tip: lid, show: (r, dt) => { const g = r?.gauges(), rpm = g?.[0].value ?? 0, on = !!r && (rpm > 5 || r.on('pump')); up += ((on ? 0 : 1) - up) * Math.min(1, dt * 2); lid.position.set(0, 0.98 + 0.62 * up, -0.1); a += Math.min(rpm / 60, 11.7) * 6.283 * dt; const w = (g?.[2].value ?? 0) * 0.004; rotor.rotation.y = a; rotor.position.set(w * Math.cos(a * 0.9), 0, w * Math.sin(a * 0.9)); rotor.visible = !r?.wreck; } };
 }
 function roll(): Machine {
   const root = new THREE.Group(), coat = BLUE(); for (const s of [-1, 1]) box(root, 0.22, 1.35, 0.7, s * 0.72, 0.68, 0, coat, 0.03); box(root, 1.7, 0.16, 0.8, 0, 0.08, 0, darkMetal(), 0.02); bake(root); const bar = (y: number, z: number) => { const b = live(new THREE.Group()); b.position.set(0, y, z); root.add(b); add(b, new THREE.CylinderGeometry(0.075, 0.075, 1.3, 40).rotateZ(Math.PI / 2), metal()); add(b, new THREE.BoxGeometry(1.3, 0.004, 0.01), darkMetal(), 0, 0.075, 0); return b; }; const low = [bar(1.0, -0.13), bar(1.0, 0.13)], top = bar(1.2, 0);
@@ -216,7 +211,7 @@ function slots(): Machine {
 function booth(): Machine {
   const root = new THREE.Group(); const skin = new THREE.MeshStandardMaterial({ color: 0xc9d0d4, metalness: 0.7, roughness: 0.35, side: THREE.DoubleSide }), y = 1.55, x0 = -1.3, w = 2.6; const t = add(root, new THREE.CylinderGeometry(0.6, 0.6, w, 72).rotateZ(Math.PI / 2), skin, 0, y, -0.75); t.castShadow = true; for (const s of [-1, 1]) { box(root, 0.14, 1.0, 1.1, s * 1.05, 0.5, -0.75, YELLOW(), 0.02); } box(root, 5, 0.06, 0.1, 0, 2.62, -0.1, metal(), 0.008); for (const s of [-1, 1]) box(root, 0.1, 2.6, 0.1, s * 2.5, 1.3, -0.1, darkMetal(), 0.01); bake(root); const foam = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, w / 20 + 0.004, 48).rotateZ(Math.PI / 2), paint(0xe8c987, 0, 0.92), 20); foam.userData.live = true; foam.frustumCulled = false; root.add(foam);
   const gun = live(new THREE.Group()); root.add(gun); box(gun, 0.14, 0.12, 0.14, 0, 2.55, -0.1, BLUE(), 0.02); cyl(gun, 0.015, 0.9, metal(), 0, 2.1, -0.1, 16); const g2 = box(gun, 0.05, 0.05, 0.16, 0, 1.6, -0.1, darkMetal(), 0.01); void g2; const mist = live(add(gun, new THREE.ConeGeometry(0.08, 0.2, 24, 1, true).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf5e3b8, transparent: true, opacity: 0.55, depthWrite: false }), 0, 1.6, -0.24)); const m = new THREE.Matrix4();
-  return { root, show: (r) => { const q = r as (Rig & { coat: number[]; at_: number }) | null, at = q?.at_ ?? -9; gun.position.x = x0 + ((at + 0) / 20) * w; mist.visible = !!r && r.at('gun') > 0; mist.scale.setScalar(0.5 + 0.5 * (r?.at('gun') ?? 0)); for (let i = 0; i < 20; i++) { const c = q?.coat[i] ?? 0, k = c > 0.05 ? 0.6 + c / 1000 : 0; foam.setMatrixAt(i, m.makeScale(k ? 1 : 0, k, k).setPosition(x0 + ((i + 0.5) / 20) * w, y, -0.75)); } foam.instanceMatrix.needsUpdate = true; } };
+  return { root, tip: gun, show: (r) => { const q = r as (Rig & { coat: number[]; at_: number }) | null, at = q?.at_ ?? -9; gun.position.x = x0 + ((at + 0) / 20) * w; mist.visible = !!r && r.at('gun') > 0; mist.scale.setScalar(0.5 + 0.5 * (r?.at('gun') ?? 0)); for (let i = 0; i < 20; i++) { const c = q?.coat[i] ?? 0, k = c > 0.05 ? 0.6 + c / 1000 : 0; foam.setMatrixAt(i, m.makeScale(k ? 1 : 0, k, k).setPosition(x0 + ((i + 0.5) / 20) * w, y, -0.75)); } foam.instanceMatrix.needsUpdate = true; } };
 }
 function crimper(): Machine {
   const root = new THREE.Group(); box(root, 1.3, 0.05, 0.7, 0, 1.0, 0, paint(0x6fa3b8, 0, 0.6), 0.01); for (const x of [-0.6, 0.6]) for (const z of [-0.3, 0.3]) box(root, 0.05, 1, 0.05, x, 0.5, z, darkMetal(), 0.006); box(root, 0.16, 0.12, 0.12, 0, 1.08, 0.05, BLUE(), 0.02); add(root, new THREE.CylinderGeometry(0.055, 0.055, 0.06, 40).rotateX(Math.PI / 2), metal(), 0, 1.2, 0.05); add(root, new THREE.CylinderGeometry(0.016, 0.016, 0.066, 24).rotateX(Math.PI / 2), BLACK(), 0, 1.2, 0.05); turned(root, [[0.03, 0], [0.12, 0.01], [0.12, 0.03], [0.03, 0.04], [0.03, 0.12], [0.12, 0.13], [0.12, 0.15], [0.03, 0.16]], paint(0xb8362f, 0, 0.5), 0.42, 1.03, -0.12); bake(root);

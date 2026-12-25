@@ -6,6 +6,7 @@ import { luck } from '../sim/shop/process';
 import { INK, Panel } from '../vr/panel';
 import { COLOR, add, bake, box, darkMetal, metal, paint, pipe, rod, turned, type Shop } from './kit';
 import { INCH, flangeGeometry } from './rocket';
+import { Loupe } from './loupe';
 import { detail } from './surface';
 
 const AT = new THREE.Vector3(SPOTS.mill[0], 0, SPOTS.mill[1]), FACE = 1.09; // height of the flange's drilled face
@@ -29,7 +30,8 @@ export class MillStation {
   private broke = '';
   private had: unknown = null;
 
-  constructor(private readonly shop: Shop) {
+  readonly loupe: Loupe;
+  constructor(private readonly shop: Shop, renderer: THREE.WebGLRenderer) {
     const g = this.root, coat = paint(0x2f5f78, 0.1, 0.36), pale = paint(0xa9aea6, 0.05, 0.4); g.position.copy(AT); shop.scene.add(g); const body = new THREE.Group(); g.add(body);
     // Base, column with its dovetail, the knee, and the head on its ram.
     box(body, 0.7, 0.12, 0.8, 0, 0.06, -0.16, coat, 0.03); box(body, 0.34, 1.5, 0.34, 0, 0.85, -0.42, coat, 0.05); box(body, 0.2, 1.2, 0.04, 0, 0.95, -0.235, metal(), 0.008); box(body, 0.3, 0.34, 0.42, 0, 0.76, -0.04, coat, 0.04); rod(body, 0.03, 0.03, 0.55, 0, 0.1, 0, metal()).rotation.z = Math.PI / 2;
@@ -49,11 +51,11 @@ export class MillStation {
     };
     this.wheels = { x: this.wheel(-0.24, 0.9, 0.2, 'X', 0.075), y: this.wheel(0.06, 0.9, 0.24, 'Y', 0.075), z: this.lever() };
     this.chips = new THREE.InstancedMesh(new THREE.TorusGeometry(0.0018, 0.0005, 6, 10, 4), paint(0xe8dcc0, 0.6, 0.3), 50); this.chips.frustumCulled = false; g.add(this.chips);
-    this.panel.mesh.position.set(-0.56, 1.5, 0.02); this.panel.mesh.rotation.y = 0.36; g.add(this.panel.mesh); shop.hands.touchable.add(this.panel.mesh); this.fresh();
+    this.panel.mesh.position.set(-0.56, 1.5, 0.02); this.panel.mesh.rotation.y = 0.36; g.add(this.panel.mesh); shop.hands.touchable.add(this.panel.mesh); this.loupe = new Loupe(shop, renderer, 0.56, [this.panel.mesh]); this.loupe.root.position.set(0.6, 1.4, 0.0); this.loupe.root.rotation.y = -0.42; g.add(this.loupe.root); this.loupe.aim({ on: g, at: [0, FACE + 0.006, 0], from: [0.07, 0.09, 0.2], what: 'The bit over the flange' }); this.fresh();
   }
   private grip(pivot: THREE.Group, face: THREE.Group, r: number, turn: (turns: number, dt: number) => void): void {
     add(pivot, new THREE.CylinderGeometry(r, r, 0.03, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
-    pivot.userData.target = { kind: 'dial', pivot, turn: (rad: number, dt: number) => { face.rotation.z += rad; turn(-rad / (2 * Math.PI), dt); } }; this.shop.hands.touchable.add(pivot); this.root.add(pivot);
+    pivot.userData.target = { kind: 'dial', pivot, turn: (rad: number, dt: number) => { face.rotation.z += rad; turn(-rad / (2 * Math.PI), dt); } }; pivot.userData.nudge = (n: number) => pivot.userData.target.turn((-n * 2 * Math.PI) / 200, 0.1); this.shop.hands.touchable.add(pivot); this.root.add(pivot);
   }
   private wheel(x: number, y: number, z: number, axis: 'X' | 'Y', r: number): THREE.Group {
     const pivot = new THREE.Group(), face = new THREE.Group(); pivot.position.set(x, y, z); pivot.add(face); add(face, new THREE.TorusGeometry(r, 0.0085, 18, 72), metal()); for (let i = 0; i < 3; i++) { const a = i * 2.094; add(face, new THREE.CapsuleGeometry(0.0055, r - 0.015, 6, 16).rotateZ(a - Math.PI / 2), metal(), (r / 2) * Math.cos(a), (r / 2) * Math.sin(a), 0); }
@@ -77,6 +79,7 @@ export class MillStation {
   private spray(): void { if (this.flying.length < 46) this.flying.push({ p: new THREE.Vector3(0, FACE + 0.004, 0), v: new THREE.Vector3((Math.random() - 0.5) * 0.7, 0.2 + Math.random() * 0.4, (Math.random() - 0.3) * 0.7), life: 0.8 }); }
 
   update(dt: number, here: boolean): void {
+    if (here) this.loupe.update(dt);
     const m = this.mill, { state } = this.shop.program, r = m.read;
     if (this.had !== state.turned) { this.had = state.turned; if (state.turned) this.fresh(); }
     if (m.broken && m.broken !== this.broke) { this.shop.news(m.broken, true); this.shop.sound.beep(140, 0.4); this.shop.hands.buzz(null, 1, 160); } this.broke = m.broken; m.settle(dt);
