@@ -7,6 +7,7 @@ import { markFaults } from './rigs';
 import { gate, openOffice, settle, theirs, type Office } from './office';
 import { workTeam } from './specialists';
 import { nextEng, openEng, type Eng } from './eng';
+import { catchUp, nextDev, openDev, type Dev } from './dev';
 import { nextCampaign, openCampaign, type Campaign, type Outcome, type TestId, TEARDOWN } from './stand';
 import { openCase, seekHelp, type Case } from './inquiry';
 import type { Go } from './countdown';
@@ -27,14 +28,14 @@ export interface PartState { id: PartId; status: Status; maker: string; measured
 export interface Lesson { measured: Record<string, number>; faults: Fault[]; carry: Record<string, number> }
 export interface Job { part: PartId; kind: 'make' | 'rework' | 'install'; t: number; total: number }
 export interface Robot { id: string; name: string; order: Order | null; job: Job | null }
-export interface ProgramState { /** The last failure, and what is known about it. */ inquiry?: Case | null; office: Office; stand: Campaign; eng: Eng; seed: number; parts: Record<PartId, PartState>; robots: Robot[]; bolts: number[]; /** Under the flange. */ seal: Seal; flights: number; onPad: boolean; /** Finished parts that are waiting beside the rocket. */ moved: Partial<Record<PartId, true>>; work: Partial<Record<RecipeId, Article>>; taught: Partial<Record<RecipeId, Lesson>>; books: Books; /** What the test lab has found, newest last. */ lab: Reading[]; /** What this rocket is for. Nothing signed means the 150 kg satellite. */ deal: Deal | null; /** Sizes of a flange that is off the lathe and still needs its holes. */ turned: Record<string, number> | null; /** Missions flown and paid for. */ done: string[] }
+export interface ProgramState { /** The last failure, and what is known about it. */ inquiry?: Case | null; office: Office; stand: Campaign; eng: Eng; dev: Dev; seed: number; parts: Record<PartId, PartState>; robots: Robot[]; bolts: number[]; /** Under the flange. */ seal: Seal; flights: number; onPad: boolean; /** Finished parts that are waiting beside the rocket. */ moved: Partial<Record<PartId, true>>; work: Partial<Record<RecipeId, Article>>; taught: Partial<Record<RecipeId, Lesson>>; books: Books; /** What the test lab has found, newest last. */ lab: Reading[]; /** What this rocket is for. Nothing signed means the 150 kg satellite. */ deal: Deal | null; /** Sizes of a flange that is off the lathe and still needs its holes. */ turned: Record<string, number> | null; /** Missions flown and paid for. */ done: string[] }
 
 export const YOU = 'You';
 const INSTALL_SECONDS = 8;
 
 export function freshState(seed: number): ProgramState {
   return {
-    office: openOffice(), stand: openCampaign(), eng: openEng(seed), seed, bolts: Array(BOLTS).fill(0), seal: openSeal(), flights: 0, onPad: false, moved: {}, work: {}, taught: {}, books: openBooks(), lab: [], deal: null, done: [], turned: null,
+    office: openOffice(), stand: openCampaign(), eng: openEng(seed), dev: openDev(seed), seed, bolts: Array(BOLTS).fill(0), seal: openSeal(), flights: 0, onPad: false, moved: {}, work: {}, taught: {}, books: openBooks(), lab: [], deal: null, done: [], turned: null,
     parts: Object.fromEntries(PARTS.map(({ id }) => [id, { id, status: 'todo', maker: '', measured: {}, waived: false, history: [] }])) as unknown as Record<PartId, PartState>,
     robots: ['Ada', 'Bolt', 'Kit'].map((name) => ({ id: name.toLowerCase(), name, order: null, job: null })),
   };
@@ -210,14 +211,14 @@ export class Program {
   revert(how: 'orbit' | 'missed' | 'lost' | 'aborted' | 'scrubbed' | 'not flown' = 'not flown'): void {
     this.state.onPad = false; const { books } = this.state; if (how === 'not flown') return;
     if (how === 'scrubbed') { this.pay(SCRUB, 'test'); return; }
-    this.state.flights++;
+    this.state.flights++; delete this.state.dev.wet; // the next one has never been loaded
     if (how === 'aborted') this.pay(ABORT, 'test'); else this.pay(this.cost + (how === 'lost' ? PAD_REPAIR : 0), how === 'orbit' ? 'build' : 'lost');
     if (how !== 'orbit') return;
     const { deal: d } = this.state, won = d ? mission(d.id).pay : this.value + CONTRACT; books.cash += won; books.won += won;
     if (!this.state.done.includes(d?.id ?? 'watcher')) this.state.done.push(d?.id ?? 'watcher'); this.state.deal = null;
   }
   /** A new program, with new money. What the crew has learned, they keep. */
-  restart(seed: number): void { const { flights, taught, books, lab, done, inquiry } = this.state, broke = this.broke; const office = settle(this.state.office), stand = nextCampaign(this.state.stand), eng = nextEng(this.state.eng, seed); this.state = { ...freshState(seed), office, stand, eng, flights, taught, lab, done, inquiry, books: broke ? openBooks() : books }; }
+  restart(seed: number): void { const { flights, taught, books, lab, done, inquiry } = this.state, broke = this.broke; const office = settle(this.state.office), stand = nextCampaign(this.state.stand), eng = nextEng(this.state.eng, seed), dev = nextDev(this.state.dev, seed); this.state = { ...freshState(seed), office, stand, eng, dev, flights, taught, lab, done, inquiry, books: broke ? openBooks() : books }; }
 
   // ---- robots ----
   tick(dt: number): void {
@@ -300,7 +301,7 @@ export function load(store: Storage | undefined): ProgramState | undefined {
   try {
     const s = JSON.parse(store?.getItem(KEY) ?? 'null') as ProgramState | null;
     if (!s || !Number.isFinite(s.seed) || !Array.isArray(s.robots) || !s.work || !s.taught || !Number.isFinite(s.books?.cash) || !Array.isArray(s.lab) || s.bolts?.length !== BOLTS || !PARTS.every((p) => s.parts?.[p.id]?.status)) return undefined;
-    s.deal ??= null; s.turned ??= null; s.seal ??= openSeal(); const flange = s.parts.loxFlange.measured; if (flange.od !== undefined) flange.holes ??= 0; /* made before there was a mill */ if (s.parts.loxFlange.maker !== YOU || s.parts.loxFlange.status !== 'making') s.turned = null; s.done ??= []; s.moved ??= {}; s.office ??= openOffice(); s.stand ??= openCampaign(); s.eng ??= openEng(s.seed);
+    s.deal ??= null; s.turned ??= null; s.seal ??= openSeal(); const flange = s.parts.loxFlange.measured; if (flange.od !== undefined) flange.holes ??= 0; /* made before there was a mill */ if (s.parts.loxFlange.maker !== YOU || s.parts.loxFlange.status !== 'making') s.turned = null; s.done ??= []; s.moved ??= {}; s.office ??= openOffice(); s.stand ??= openCampaign(); s.eng ??= openEng(s.seed); s.dev ??= catchUp(s);
     // Chips and solder on the bench are not saved, so those start over. Step-by-step work is kept, mistakes included.
     for (const p of Object.values(s.parts)) if (p.status === 'making' && p.maker === YOU && !s.work[p.id as RecipeId] && !(p.id === 'loxFlange' && s.turned)) { p.status = 'todo'; p.maker = ''; }
     return s;

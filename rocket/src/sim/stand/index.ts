@@ -18,6 +18,7 @@ export const nextCampaign = (c: Campaign): Campaign => ({ ...openCampaign(), sum
 /** Why this cannot be put on the stand today. */
 export function waits(s: ProgramState, a: Article): string | null {
   const miss = a.parts.find((p) => !['ready', 'installed'].includes(s.parts[p].status)); if (miss) return `The ${part(miss).name.toLowerCase()} is not finished.`;
+  if (s.office.mode === 'train' && ['engine', 'stage'].includes(a.id) && !s.dev.closed.trr) return 'The test readiness review has not been held. It is in the development room.';
   const first = s.office.mode === 'open' ? undefined : a.after.find((t) => !s.stand.signed[t]?.ok); return first ? `First: ${article(first).name.toLowerCase()}.` : null;
 }
 export const flaws = (s: ProgramState, a: Article): Fault[] => a.parts.flatMap((p) => s.parts[p].faults ?? []);

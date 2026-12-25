@@ -3,6 +3,7 @@ import { mission, siteOf, spin, stack } from './space/missions';
 import { part, used, ROCKET, type PartId } from './catalog';
 import { LEAK_LIMIT, leakRate } from './joint';
 import { paperFaults } from './eng';
+import { devFaults } from './dev';
 import type { ProgramState } from './program';
 import { BOOK, Plant, Recorder, SLOW, active, type Active, type Built, type Trace, type World } from './plant';
 import type { ModeId } from './modes';
@@ -64,7 +65,7 @@ function faults(s: ProgramState): Fault[] {
 /** Things that go off with a bang take the rocket with them, held down or not. */
 const VIOLENT = /explo|blew|burst|fire|broke loose|hit each other|came apart|screech|melted/i;
 /** Everything wrong with it: from the shop, the drawings, the road and the pad. Nobody has told the player. */
-export function wrongs(s: ProgramState): Fault[] { return [...faults(s), ...Object.values(s.parts).flatMap((p) => p.status === 'installed' ? p.faults ?? [] : []), ...paperFaults(s)]; }
+export function wrongs(s: ProgramState): Fault[] { return [...faults(s), ...Object.values(s.parts).flatMap((p) => p.status === 'installed' ? p.faults ?? [] : []), ...paperFaults(s), ...devFaults(s)]; }
 /** Stage 2's engine keeps its own clock. What is wrong on paper belongs to stage 1's, whichever part it names. */
 function working(s: ProgramState, go: Go, only?: Fault[]): Active[] {
   if (only) return only.map((f) => active(f, f.part === 's2Engine' && f.when === 'climb'));
