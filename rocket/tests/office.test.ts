@@ -7,6 +7,8 @@ import { Program, freshState } from '../src/sim/program';
 import { RECIPES } from '../src/sim/shop';
 import { fly, stages } from '../src/sim/flight';
 import { ARTICLES, TestDay, article, flaws, reduction, signTest, trulyMet, truth, type TestId } from '../src/sim/stand';
+import { FULL } from '../src/sim/stand/articles';
+import { NOZZLES, whole } from '../src/sim/shop/engine-math';
 import { engineer } from './eng-hand';
 import { burn, lineUp } from './stand-hand';
 import { GOLDEN, make } from './golden';
@@ -17,9 +19,12 @@ const good = [...TASKS.map((t) => t.id)];
 const study = (p: Program) => { const o = p.state.office; o.walk = WALK.length; for (const s of SUMS) o.sums[s.id] = +s.answer.toFixed(s.digits); assert.ok(board.size(o)); for (const n of NEEDS) o.proof[n.id] = n.best; assert.equal(board.match(o), null); o.order = [...good]; o.critical = plan(good).critical; assert.equal(board.schedule(o), null); };
 
 test('the design book uses the rocket that flies', () => {
-  const p = new Program(1); p.state.parts.fairing.measured.mass = 45; const s = stages(p.state); assert.deepEqual([s.s1.prop, s.s1.dry, s.s2.prop, s.s2.dry, s.payload, s.fairing, s.s1.thrust, s.s1.ispVac, s.s1.ispSea, s.s2.ispVac], [VEHICLE.prop1, VEHICLE.dry1, VEHICLE.prop2, VEHICLE.dry2, VEHICLE.payload, VEHICLE.fairing, VEHICLE.thrust1, VEHICLE.ispVac1, VEHICLE.ispSea1, VEHICLE.isp2]);
-  // The margin on paper is about what the flight has: by 340 kg it is gone.
-  const heavy = perfect(); heavy.state.parts.payload.measured.mass = 335; assert.ok(fly(heavy.state).ok); heavy.state.parts.payload.measured.mass = 460; assert.ok(!fly(heavy.state).ok);
+  const p = new Program(1); p.state.parts.fairing.measured.mass = 45; const s = stages(p.state); assert.deepEqual([s.s1.prop, s.s1.dry, s.s2.prop, s.s2.dry, s.payload, s.fairing, s.s1.thrust, s.s1.ispVac, s.s1.ispSea, s.s2.ispVac], [VEHICLE.prop1, VEHICLE.dry1, VEHICLE.prop2, VEHICLE.dry2, VEHICLE.payload, VEHICLE.fairing, VEHICLE.thrust1, VEHICLE.ispVac1, VEHICLE.ispSea1, VEHICLE.isp2]); assert.equal(s.s2.thrust, VEHICLE.thrust2);
+  // The two nozzles and the turbine, from the chamber the design desk draws. And everything fits in the tank.
+  const paper = { thrust: 26, flow: 26000 / (343 * 9.80665) }, long = whole(paper, 'long'), short = whole(paper, 'short'); assert.ok(Math.abs(long.isp - VEHICLE.isp2) < 0.6 && Math.abs(long.thrust * 1000 - VEHICLE.thrust2) < 60, `${long.isp} ${long.thrust}`); assert.ok(Math.abs(short.isp - VEHICLE.ispVac1) < 0.6 && Math.abs(9 * short.thrust * 1000 - VEHICLE.thrust1) < 600, `${short.isp} ${short.thrust}`);
+  const sea = short.thrust - 101.325 * (Math.PI / 4) * NOZZLES.short.exit ** 2; assert.ok(Math.abs((sea * 1000) / (short.flow * 9.80665) - VEHICLE.ispSea1) < 1, `${sea}`); assert.ok(FULL * long.flow > VEHICLE.prop2 * 0.995, 'the stand runs a whole stage 2 burn');
+  // The margin on paper is about what the flight has: by about 285 kg it is gone.
+  const heavy = perfect(); heavy.state.parts.payload.measured.mass = 280; assert.ok(fly(heavy.state).ok); heavy.state.parts.payload.measured.mass = 320; assert.ok(!fly(heavy.state).ok);
 });
 test('every sum takes its own rounded answer, and names the usual slips', () => {
   for (const s of SUMS) { assert.ok(check(s, +s.answer.toFixed(s.digits)).ok, s.id); for (const [w, says] of s.slips) { const v = check(s, w); assert.ok(!v.ok, `${s.id} takes ${w}`); assert.equal(v.says, says, s.id); } assert.ok(!check(s, s.answer * 1.3).ok); assert.match(check(s, s.answer * 1000).says, /units/); }

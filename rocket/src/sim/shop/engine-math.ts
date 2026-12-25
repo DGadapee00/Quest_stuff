@@ -3,6 +3,17 @@
  * side, Dittus-Boelter for the coolant). Gas properties are round numbers for this mixture, good to maybe 15 percent.
  */
 export const ENGINE = { throat: 0.052, chamber: 0.11, cf: 1.875, g: 9.80665, elements: 37, rhoLox: 1141, sound: 1200, cavitySound: 1000 };
+/**
+ * The turbine's gas is thrown overboard slowly. It takes 4 kg for every 100 the chamber burns, and pushes at only 150 s.
+ * Both are our estimates, for a turbine about 40 percent efficient. NASA keeps chamber and engine impulse apart for this (SP-125).
+ */
+export const TURBINE = { share: 0.04, isp: 150 };
+/** One chamber, two nozzles. The short one fits nine side by side and works at sea level. The long one only works up high. */
+export const NOZZLES = { short: { exit: 0.174, cf: 1.74 }, long: { exit: 0.33, cf: 1.875 } };
+/** The whole engine, from what the chamber does with the long nozzle: thrust in kN, flow in kg/s. */
+export function whole(r: { thrust: number; flow: number }, nozzle: keyof typeof NOZZLES): { thrust: number; isp: number; flow: number; gas: number; push: number } {
+  const gas = r.flow * TURBINE.share, push = (gas * TURBINE.isp * ENGINE.g) / 1000, flow = r.flow + gas, thrust = (r.thrust * NOZZLES[nozzle].cf) / NOZZLES.long.cf + push; return { thrust, flow, gas, push, isp: (thrust * 1000) / (flow * ENGINE.g) };
+}
 export interface Paper { pc: number; mr: number; film: number; drop: number; count: number; width: number; depth: number; wall: number; cavity: number }
 export interface Numbers { thrust: number; isp: number; flow: number; lox: number; fuel: number; flux: number; wallTemp: number; jacketDrop: number; rib: number; tone: number; tuned: number; orifice: number }
 
