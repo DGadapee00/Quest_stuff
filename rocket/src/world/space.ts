@@ -212,7 +212,7 @@ export class Space {
     });
   }
   private drawDash(): void {
-    const v = this.v, l = v?.landing; if (!v || !l) return; const s0 = this.moonscape.sample(this.t), over = this.phase === 'done';
+    const v = this.v, l = v?.landing; this.dash.mesh.visible = !!l; if (!v || !l) return; const s0 = this.moonscape.sample(this.t), over = this.phase === 'done';
     this.dash.draw(`${this.t.toFixed(1)}${over}${this.live}`, (s) => {
       s.text(v.mission.name, 28, 42, 34, INK.text, 600, 'left', true); s.text(`${Math.floor(this.t / 60)} min ${String(Math.floor(this.t % 60)).padStart(2, '0')} s`, 872, 42, 30, INK.on, 230, 'right', true);
       const km = (h: number) => h > 2000 ? `${(h / 1000).toFixed(1)} km` : `${Math.max(0, h).toFixed(0)} m`; ([['True height', km(s0.alt)], ['It thinks', km(s0.thinks)], ['Falling', `${Math.max(0, -s0.vy).toFixed(1)} m/s`], ['Sideways', `${Math.abs(s0.vx).toFixed(1)} m/s`], ['Engine', `${Math.round(s0.push * 100)} %`], ['Propellant', `${Math.round(s0.fuel)} kg`]] as const).forEach(([a, b], i) => { const [x, y] = [28 + (i % 3) * 284, 80 + Math.floor(i / 3) * 100]; s.box(x, y, 274, 88, INK.card); s.text(a, x + 16, y + 24, 21, INK.dim); s.text(b, x + 16, y + 60, 34, INK.text, 244, 'left', true); });
