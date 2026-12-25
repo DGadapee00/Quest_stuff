@@ -84,14 +84,14 @@ export const RAYS = `uniform highp sampler2D rBook; uniform highp sampler2DShado
   vec4 rWay(vec4 at, vec4 kind, vec3 p) { vec3 v = at.xyz - p; float d = length(v), e = 1. - pow(min(d / at.w, 1.), 4.); v /= d; return vec4(v, pow(clamp((v.y - kind.y - .01) / .32, 0., 1.), 1.2) * e * e / (d * d + .35)); }
   float rDeep(float z, float far) { return (far + ${NEAR}) / (far - ${NEAR}) * .5 + .5 - far * ${NEAR} / ((far - ${NEAR}) * z); }
   /** One quick look, for dust in the air. */
-  float rPeek(int i, vec4 at, vec4 kind, vec3 p) { vec4 sq = rRow(2, i); vec3 v = p - at.xyz; float z = -v.y; if (z < ${NEAR}) return 0.; vec2 u = vec2(v.x, -v.z) / (z * kind.x); if (max(abs(u.x), abs(u.y)) > .99) return 0.; return texture(rNear, vec3(sq.xy + u * sq.zw, rDeep(z, at.w) - .0004)); }
+  float rPeek(int i, vec4 at, vec4 kind, vec3 p) { vec4 sq = rRow(2, i); vec3 v = p - at.xyz; float z = -v.y; if (z < ${NEAR}) return 0.; vec2 u = vec2(v.x, -v.z) / (z * kind.x); if (max(abs(u.x), abs(u.y)) > .99) return 0.; return textureLod(rNear, vec3(sq.xy + u * sq.zw, rDeep(z, at.w) - .0004), 0.); }
   float rShade(int i, vec4 at, vec4 kind, float radius, vec3 p, vec3 n, float ndl, float spin) {
     vec4 sq = rRow(2, i); float z0 = at.y - p.y, texel = z0 * kind.x / (sq.z * ${WIDE}.); vec3 q = p + n * (.004 + texel * 1.6 * (1.15 - ndl)); vec3 v = q - at.xyz; float z = -v.y; if (z < ${NEAR}) return 1.;
     vec2 u = vec2(v.x, -v.z) / (z * kind.x); if (max(abs(u.x), abs(u.y)) > .995) return 1.; vec2 c = sq.xy + u * sq.zw, lo = sq.xy - sq.zw * .996, hi = sq.xy + sq.zw * .996, one = sq.zw / (z * kind.x);
     // How high above is whatever is in the way?
-    float cs = cos(spin), sn = sin(spin); mat2 turn = mat2(cs, sn, -sn, cs); float sum = 0., hit = 0.; vec2 wide = one * radius * .55; for (int k = 0; k < 8; k++) { float r = sqrt((float(k) + .5) / 8.), a = float(k) * 2.39996; float h = texture2D(rFar, clamp(c + turn * (vec2(cos(a), sin(a)) * r) * wide, lo, hi)).r; if (h < z - .03 - r * radius * .2) { sum += h; hit += 1.; } }
-    if (hit < .5) return texture(rNear, vec3(c, rDeep(z, at.w) - .00003 / z)); float above = sum / hit, soft = clamp(radius * (z - above) / above, texel * 1.1, .9);
-    float s = 0., ref = rDeep(z - .004 - soft * .06, at.w); for (int k = 0; k < 16; k++) { float r = sqrt((float(k) + .5) / 16.), a = float(k) * 2.39996; s += texture(rNear, vec3(clamp(c + turn * (vec2(cos(a), sin(a)) * r) * one * soft, lo, hi), ref)); } return s / 16.;
+    float cs = cos(spin), sn = sin(spin); mat2 turn = mat2(cs, sn, -sn, cs); float sum = 0., hit = 0.; vec2 wide = one * radius * .55; for (int k = 0; k < 8; k++) { float r = sqrt((float(k) + .5) / 8.), a = float(k) * 2.39996; float h = textureLod(rFar, clamp(c + turn * (vec2(cos(a), sin(a)) * r) * wide, lo, hi), 0.).r; if (h < z - .03 - r * radius * .2) { sum += h; hit += 1.; } }
+    if (hit < .5) return textureLod(rNear, vec3(c, rDeep(z, at.w) - .00003 / z), 0.); float above = sum / hit, soft = clamp(radius * (z - above) / above, texel * 1.1, .9);
+    float s = 0., ref = rDeep(z - .004 - soft * .06, at.w); for (int k = 0; k < 16; k++) { float r = sqrt((float(k) + .5) / 16.), a = float(k) * 2.39996; s += textureLod(rNear, vec3(clamp(c + turn * (vec2(cos(a), sin(a)) * r) * one * soft, lo, hi), ref), 0.); } return s / 16.;
   }`;
 /** Each lamp on a surface, with its own shadow and its own glint. */
 export const EACH_LAMP = `{ vec3 rN = inverseTransformDirection(normal, viewMatrix), rG = inverseTransformDirection(nonPerturbedNormal, viewMatrix); vec4 rA, rB; rList(hPos, rA, rB); float rSpin = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), rRough = material.roughness;

@@ -76,7 +76,7 @@ function bounce(full: Uint8Array, col: Float32Array, dir: Float32Array, kept: Fl
 
 /** The full picture's own way to read the four blocks. `aSoft` is the bounced light that lands on a face looking along `n`. */
 const AIR_ULTRA = `uniform mediump sampler3D aCol; uniform vec3 aFrom, aSize; uniform float aMost;
-  vec3 aRead(vec3 p, float which) { vec3 q = clamp((p - aFrom) / aSize, 0., 1.); q.z = (clamp(q.z, ${(0.5 / N[2]).toFixed(5)}, ${(1 - 0.5 / N[2]).toFixed(5)}) + which) * .25; return texture(aCol, q).rgb; }
+  vec3 aRead(vec3 p, float which) { vec3 q = clamp((p - aFrom) / aSize, 0., 1.); q.z = (clamp(q.z, ${(0.5 / N[2]).toFixed(5)}, ${(1 - 0.5 / N[2]).toFixed(5)}) + which) * .25; return textureLod(aCol, q, 0.).rgb; }
   vec3 aLight(vec3 p, float lod) { vec3 c = aRead(p, 0.); return c * c * aMost; }
   vec3 aSoft(vec3 p, vec3 n) { vec3 c = aRead(p, 2.), d = aRead(p, 3.) * 2. - 1.; return c * c * ${SOFT}. * 4.6 * max(.12, 1. + 2. * dot(d, n)); }`;
 const LIT_ULTRA = `{ vec3 aN = inverseTransformDirection(normal, viewMatrix), aP = hPos + aN * .32, aE = aLight(aP, 0.), aD = aRead(aP, 1.) * 2. - 1.; float aK = clamp(length(aD), 0., 1.);
