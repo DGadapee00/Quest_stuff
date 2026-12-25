@@ -21,8 +21,8 @@ export const MISSIONS: Mission[] = [
   { id: 'relay', name: 'Relay satellite', customer: 'A phone company', kind: 'geo', like: 'A mid-size geostationary satellite', mass: 2000, dry: 2000, isp: 0, thrust: 0, height: 35786e3, advance: 60000, pay: 40000, wants: ['2000 kg to 35,786 km, within 150 km', 'Over the equator, so it hangs still in the sky', 'You do both burns'] },
   { id: 'prospector', name: 'Ice prospector', customer: 'A university', kind: 'orbiter', like: 'Small lunar orbiters such as Danuri', mass: 680, dry: 480, isp: 310, thrust: 440, height: 100e3, advance: 15000, pay: 38000, wants: ['680 kg into orbit round the Moon', 'Low point between 60 and 160 km', 'It has 200 kg of its own propellant to stop with'] },
   { id: 'peregrine', name: 'Peregrine-class lander', customer: 'Small parcels to the Moon', kind: 'lander', like: 'Astrobotic Peregrine. 1283 kg at launch, published', mass: 1283, dry: 480, isp: 320, thrust: 3300, height: 100e3, advance: 40000, pay: 62000, site: 'flat', wants: ['1283 kg toward the Moon. 90 kg of it is cargo', 'Land upright on the plain, under 2 m/s', 'Within 500 m of the mark'] },
-  { id: 'griffin', name: 'Griffin-class lander', customer: 'A rover team', kind: 'lander', like: 'Astrobotic Griffin. 625 kg of cargo, published. Launch mass is our guess', mass: 6000, dry: 2300, isp: 325, thrust: 17000, height: 100e3, advance: 100000, pay: 75000, site: 'crater', wants: ['6000 kg toward the Moon. 625 kg of it is a rover', 'Land inside a crater, past a 3 km rim', 'The ramps need less than 8° of slope'] },
-  { id: 'bluemoon', name: 'Blue Moon-class lander', customer: 'The base camp', kind: 'lander', like: 'Blue Origin Blue Moon Mark 1. 21,350 kg fueled, 3000 kg of cargo, 8 m tall, all published', mass: 21350, dry: 9400, isp: 445, thrust: 44000, height: 100e3, advance: 230000, pay: 90000, site: 'pole', wants: ['21,350 kg toward the Moon. 3000 kg of it is cargo', 'Land on a ridge near the south pole, in long shadows', 'It is 8 m tall. It must not tip'] },
+  { id: 'griffin', name: 'Griffin-class lander', customer: 'A rover team', kind: 'lander', like: 'Astrobotic Griffin. 625 kg of cargo, published. Launch mass is our guess', mass: 6000, dry: 2300, isp: 325, thrust: 17000, height: 100e3, advance: 110500, pay: 75000, site: 'crater', wants: ['6000 kg toward the Moon. 625 kg of it is a rover', 'Land inside a crater, past a 3 km rim', 'The ramps need less than 8° of slope'] },
+  { id: 'bluemoon', name: 'Blue Moon-class lander', customer: 'The base camp', kind: 'lander', like: 'Blue Origin Blue Moon Mark 1. 21,350 kg fueled, 3000 kg of cargo, 8 m tall, all published', mass: 21350, dry: 9400, isp: 445, thrust: 44000, height: 100e3, advance: 254500, pay: 90000, site: 'pole', wants: ['21,350 kg toward the Moon. 3000 kg of it is cargo', 'Land on a ridge near the south pole, in long shadows', 'It is 8 m tall. It must not tip'] },
 ];
 export const mission = (id: string): Mission => MISSIONS.find((m) => m.id === id)!;
 
@@ -30,7 +30,7 @@ export const mission = (id: string): Mission => MISSIONS.find((m) => m.id === id
 export interface Plan { size: number; site: string; /** Transfer stage propellant, kg. */ fuel: number; /** Burns, m/s. */ dv1: number; dv2: number; /** Degrees the Moon is ahead at departure. */ lead: number; /** Propellant the lander keeps for trims, m/s. */ spare: number }
 export const startPlan = (): Plan => ({ size: 1, site: 'cape', fuel: 0, dv1: 0, dv2: 0, lead: 90, spare: 20 });
 /** The rocket lifts this much to 300 km at size 1, from the Cape. */
-export const LIFT = 340, KICK_ISP = 343;
+export const LIFT = 285, KICK_ISP = 343;
 /** A stage's tanks and engine weigh a tenth of its propellant, plus an adapter for what rides on top. */
 export const kickDry = (p: Plan, m: Mission): number => p.fuel > 0 ? 0.1 * p.fuel + 0.03 * m.mass + 15 : 0;
 export const stack = (p: Plan, m: Mission): number => m.mass + p.fuel + kickDry(p, m);
@@ -40,7 +40,7 @@ export const growth = (size: number): number => size ** 0.55;
 /** The ground's own speed toward the east, m/s. A polar launch cannot use it. */
 export const spin = (site: Site, polar: boolean): number => polar ? -90 : 465 * Math.cos((site.lat * Math.PI) / 180);
 /** What size 1 lifts to 300 km from here, kg. Measured by flying our own rocket. */
-export const liftOf = (site: Site, polar: boolean): number => LIFT + (spin(site, polar) - 408) * 0.17;
+export const liftOf = (site: Site, polar: boolean): number => LIFT + (spin(site, polar) - 408) * 0.165;
 export const siteOf = (p: Plan): Site => SITES.find((s) => s.id === p.site) ?? SITES[0];
 /** Your share of the bill, after the customer's advance, $k. */
 export const bill = (p: Plan, m: Mission, value: number): number => value * growth(p.size) + kickDry(p, m) * 1.5 - m.advance;

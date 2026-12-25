@@ -20,7 +20,7 @@ test('the load sums take their own answers and catch the usual slips', () => {
   for (const a of ARTICLES) for (const s of a.statics.sums) { assert.ok(check(s, +s.answer.toFixed(s.digits)).ok, `${a.id}/${s.id}`); for (const [w] of s.slips) assert.ok(!check(s, w).ok, `${a.id}/${s.id} takes ${w} for ${s.answer}`); }
 });
 test('the data finds the engine it was given', () => {
-  const d = day('engine'); lineUp(d); burn(d); const q = Object.fromEntries(article('engine').reduce(d.out!.data, d.truth).map((s) => [s.id, s.answer])); assert.ok(Math.abs(q.vac - d.truth.vac) < 0.1, `${q.vac}`); assert.ok(Math.abs(q.mr - 3.4) < 0.03); assert.ok(q.isp > 340 && q.isp < 346, `${q.isp}`);
+  const d = day('engine'); lineUp(d); burn(d); const q = Object.fromEntries(article('engine').reduce(d.out!.data, d.truth).map((s) => [s.id, s.answer])); assert.ok(Math.abs(q.vac - d.truth.vac) < 0.1, `${q.vac}`); assert.ok(Math.abs(q.mr - 3.4) < 0.03); assert.ok(q.isp > 309 && q.isp < 315, `${q.isp}`);
   const lean = new TestDay('engine', { ...truth(null), lox: 6.3, fuel: 1.6 }, [], 7); lineUp(lean); burn(lean); assert.ok(!article('engine').meets(lean.out!.data, lean.truth));
 });
 test('each thing left out of the line-up has its own way of going wrong', () => {

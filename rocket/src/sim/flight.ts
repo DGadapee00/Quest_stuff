@@ -8,6 +8,7 @@ import { BOOK, Plant, Recorder, SLOW, active, type Active, type Built, type Trac
 import type { ModeId } from './modes';
 import type { Fault, When } from './shop/process';
 import { truth } from './stand/truth';
+import { VEHICLE as V } from './office/sizing';
 
 /**
  * The launch, worked out from the parts as built. A point mass in the plane of a round, turning Earth, with
@@ -38,8 +39,8 @@ export function stages(s: ProgramState): { s1: Stage; s2: Stage; payload: number
     return { ispVac: vac * loss, ispSea: sea * loss, thrust: thrust * push * (value(id, 'throat') / 52) ** 2 };
   };
   return {
-    s1: { dry: 950 + 420 * (value('s1Tank', 'wall') / 2 - 1), prop: 9400, ...engine('s1Engines', 325, 295, 230e3) },
-    s2: { dry: 240 + 90 * (value('s2Tank', 'wall') / 1.5 - 1), prop: 2050, ...engine('s2Engine', 345, 100, 26e3) },
+    s1: { dry: 950 + 420 * (value('s1Tank', 'wall') / 2 - 1), prop: 9400, ...engine('s1Engines', V.ispVac1, V.ispSea1, V.thrust1) },
+    s2: { dry: 240 + 90 * (value('s2Tank', 'wall') / 1.5 - 1), prop: 2050, ...engine('s2Engine', V.isp2, 100, V.thrust2) },
     payload: s.deal && s.deal.id !== 'watcher' ? stack(s.deal.plan, mission(s.deal.id)) / s.deal.plan.size : value('payload', 'mass'), fairing: Math.min(45, value('fairing', 'mass')),
   };
 }
