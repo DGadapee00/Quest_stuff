@@ -6,11 +6,12 @@ const joined = (n: Notes) => !yes(n, 'joined') && 'The injector and chamber are 
 const leaks = (n: Notes) => n.seal !== 'Metal seal in a groove' || !yes(n, 'even') || yes(n, 'ringless');
 /** The mixture it really runs at. Bigger fuel orifice, more fuel, lower ratio. */
 export const mixture = (n: Notes): number => num(n, 'raw', 3.6) * (num(n, 'trim', 0.3) === 0 ? 1 : (0.3 / num(n, 'trim', 0.3)) ** 1.6);
-const HOLD = 60;
+/** Stage 2 burns this long in one go. */
+const HOLD = 255;
 
 export const engine: Recipe = {
   id: 's2Engine', title: 'Engine build and test',
-  drawing: ['EN-500 rev A. Engine assembly', 'Fits the injector, chamber, pump, valve and gas generator you made', 'Mixture ratio on the test stand: 3.40 ±0.10', 'Injector and chamber: red mark to red mark', 'Flange bolts: 200 in·lbf, evenly', 'No leaks at 950 psi', 'Start: fuel arrives first. 100 to 300 ms', 'Oxygen side purged with dry nitrogen', 'Prove it: a full burn of 60 s or more', 'Then look inside before you sign'],
+  drawing: ['EN-500 rev A. Engine assembly', 'Fits the injector, chamber, pump, valve and gas generator you made', 'Mixture ratio on the test stand: 3.40 ±0.10', 'Injector and chamber: red mark to red mark', 'Flange bolts: 200 in·lbf, evenly', 'No leaks at 950 psi', 'Start: fuel arrives first. 100 to 300 ms', 'Oxygen side purged with dry nitrogen', 'Prove it: a full stage 2 burn, 255 s or more', 'Then look inside before you sign'],
   ops: [
     { id: 'stack', name: 'Set injector on chamber', group: 'Build', hand: 'stack', knobs: [], blocked: (n) => yes(n, 'joined') && 'They are bolted together.',
       pieces: [{ name: 'Chamber', shape: 'chamber', tall: 0.13 }, { name: 'Seal ring', shape: 'cring', tall: 0.004 }, { name: 'Injector', shape: 'injector', tall: 0.04, marked: true }],
@@ -22,7 +23,7 @@ export const engine: Recipe = {
     { id: 'trim', name: 'Fit a fuel trim orifice', group: 'Set', blocked: joined, knobs: [dial('dia', 'Orifice', 'in', 0.2, 0.4, 0.002, 3)], run: (n, k) => { n.trim = Number(k.dia); return `A ${Number(k.dia).toFixed(3)} in orifice is in the fuel line. A 0.300 in one was there before.`; }, tip: 'a bigger hole passes more fuel. Change it, then cold flow again.' },
     { id: 'timing', name: 'Set the start', group: 'Set', blocked: joined, knobs: [pick('first', 'Opens first', 'Oxygen', 'Both together', 'Fuel'), dial('lead', 'By', 'ms', 0, 1000, 50), dial('spark', 'Spark on before', 'ms', 0, 1000, 50)], run: (n, k) => { n.first = String(k.first); n.lead = Number(k.lead); n.spark = Number(k.spark); return 'Sequence loaded.'; }, tip: 'hot copper and extra oxygen do not mix. And light the spark before there is anything to light.' },
     { id: 'purge', name: 'Purge and chill', group: 'Set', hand: 'watch', job: (_n, _k, l) => new Chill('chill', l(12)), blocked: joined, knobs: [pick('gas', 'Purge with', 'Nothing', 'Shop air', 'Dry nitrogen')], run: (n, k, h) => { n.purge = String(k.gas); n.chilled = !h.got || h.got.cold === true; return yes(n, 'chilled') ? 'Frost all over. Clear liquid at the bleed.' : 'Frost on the pumps. The bleed spits gas and liquid.'; }, tip: 'watch the bleed. A pump that swallows a gas bubble runs away.' },
-    { id: 'fire', name: 'Hot fire', group: 'Fire', blocked: joined, knobs: [dial('secs', 'Burn', 's', 1, 180, 1)], run: (n, k, _h, c) => {
+    { id: 'fire', name: 'Hot fire', group: 'Fire', blocked: joined, knobs: [dial('secs', 'Burn', 's', 1, 320, 1)], run: (n, k, _h, c) => {
       const secs = Number(k.secs), first = [...engineFaults(n), ...c.inherited].filter((x) => x.when !== 'staging' && x.when !== 'jettison' && !['Hot fire', 'Line up the thrust'].includes(x.step) && (x.step !== 'Seal it up' || x.part !== 's2Engine' || yes(n, 'oil'))).sort((a, b) => (a.after ?? 1) - (b.after ?? 1))[0];
       if (first && (first.after ?? 1) <= secs) return { saw: `At ${(first.after ?? 1).toFixed(1)} seconds: ${first.head.toLowerCase()}. ${first.step}: ${first.why}`, scrap: `${first.head}. ${first.why}`, destroys: true };
       const end = c.inherited.find((x) => x.when === 'staging' && x.part === 'valves'); n.burned = Math.max(num(n, 'burned'), secs); n.soot = n.open = true; return `${end ? `At shutdown: ${end.why} ` : ''}${secs} seconds, steady. ${first && (first.after ?? 1) < secs * 2 ? 'Near the end the exhaust had a green flicker in it.' : 'The exhaust stayed clear.'} Mixture ratio ${mixture(n).toFixed(2)}.`;

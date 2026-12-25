@@ -3,8 +3,8 @@ import { Countdown, RATES, WIND_LIMIT, type Bottles, type Rate } from '../sim/co
 import { failsCold, fly, type Flight, type Sample } from '../sim/flight';
 import { CHANNELS, type Trace } from '../sim/plant';
 import { GROUPS, strip } from './inquiry-station';
-import type { Go } from '../sim/countdown';
-import { ABORT, CONTRACT, PAD_REPAIR, SCRUB, dollars } from '../sim/money';
+import type { Go, PadFault } from '../sim/countdown';
+import { ABORT, CONTRACT, MEND, PAD_REPAIR, REHEARSAL, SCRUB, dollars } from '../sim/money';
 import { mission } from '../sim/space/missions';
 import { PAD_BOOK } from '../sim/shop/library';
 import { INK, Panel } from '../vr/panel';
@@ -31,6 +31,7 @@ export class Launch {
   private book = false;
   private page = 0;
   private frost = 0;
+  /** What the last rehearsal showed. */ private dress: { wrong: PadFault[]; damage: PadFault[] } | null = null;
   /** The payload has farther to go than the first orbit. */
   onFollow: () => void = () => {};
   /** It was lost, and nobody knows why yet. */
@@ -62,15 +63,18 @@ export class Launch {
   /** The button. The range can still say no. */
   go(): void {
     if (!this.site.standing || this.flight || !this.count) return;
+    const { office, dev } = this.shop.program.state; if (office.mode === 'train' && !dev.wet) { this.shop.news('This rocket has never been loaded. Rehearse the count first, and stop before the engines light.', true); this.shop.sound.beep(180, 0.3); return; }
     const go = this.count.launch(); if (typeof go === 'string') { this.shop.news(go, true); this.shop.sound.beep(180, 0.3); return; }
     this.begin(go, -5 - go.hold, go.hold);
   }
+  /** Count it down to ten seconds, stop, and drain it. */
+  rehearse(): void { if (!this.site.standing || this.flight || !this.count) return; const r = this.count.rehearse(); if (typeof r === 'string') { this.shop.news(r, true); this.shop.sound.beep(180, 0.3); return; } this.dress = r; this.shop.program.rehearsed(r.wrong.length, r.damage.length); this.count = null; this.shop.sound.beep(r.wrong.length ? 220 : 740, 0.25); this.shop.news(r.wrong.length ? 'Stopped at ten seconds. Read what would have happened.' : 'Stopped at ten seconds, with nothing wrong. It is drained, and ready to fly.', !!r.wrong.length); }
   private begin(go: Go, t: number, hold: number): void {
     const { state } = this.shop.program, f = fly(state, 0.1, go); this.flew = go; this.plan = fly(state, 0.1, { ...go, faults: [], prop: Math.max(go.prop, 1) }, [], f.trace.t).trace; this.flight = f; this.t = t; this.hold = hold; this.burst = 0; this.book = false; this.shop.sound.beep(700, 0.2);
   }
   /** Loading, while nothing has been lit. */
   private tick(dt: number, here: boolean): void {
-    if (!this.site.standing) { this.count = null; return; }
+    if (!this.site.standing) { this.count = null; this.dress = null; return; } if (this.dress) return;
     const c = this.count ??= new Countdown(Math.floor(Math.random() * 1e6)), said = c.heard; if (!here) return;
     c.tick(dt); if (c.heard !== said) { this.shop.news(c.heard, true); this.shop.sound.beep(130, 0.35); }
     if (c.lost) this.begin({ faults: [c.lost], prop: 1, hold: 0 }, -0.05, 0);
@@ -127,8 +131,9 @@ export class Launch {
   private draw(): void {
     const { program } = this.shop, f = this.flight, km = (m: number) => (m / 1000).toFixed(m < 1e4 ? 1 : 0);
     const c = this.count;
-    this.panel.draw(f ? `${this.t.toFixed(this.t < 20 ? 1 : 0)}${this.group}${this.t >= this.last()}` : `${program.state.onPad}${this.site.standing}${this.book}${this.page}${c && JSON.stringify([c.set, c.heard, Math.round(c.g.t * 4)])}`, (s) => {
+    this.panel.draw(f ? `${this.t.toFixed(this.t < 20 ? 1 : 0)}${this.group}${this.t >= this.last()}` : `${program.state.onPad}${this.site.standing}${this.book}${this.page}${this.dress?.wrong.length}${c && JSON.stringify([c.set, c.heard, Math.round(c.g.t * 4)])}`, (s) => {
       s.text('Mission control', 28, 44, 38, INK.text, 400, 'left', true);
+      if (!f && this.dress) { this.learned(s, this.dress); return; }
       if (!f && c && this.site.standing) { this.switches(s, c); return; }
       if (!f) {
         s.text(!program.state.onPad ? 'Nothing on the pad. Finish the rocket and roll it out.' : this.site.standing ? 'The rocket is on the pad.' : 'Rolling out. The flight manual is worth a read on the way.', 28, 110, 30, INK.dim, 1040);
@@ -156,6 +161,12 @@ export class Launch {
     GROUPS.forEach((g, i) => s.button(g, 28 + i * 176, 576, 168, 42, () => { this.group = g; }, this.group === g)); if (!this.plan) return; const t0 = Math.max(f.trace.t[0], this.t - 40), list = CHANNELS.filter((c) => c.system === this.group).slice(0, 8), cols = Math.min(4, list.length), w = Math.floor((1044 - (cols - 1) * 8) / cols), h = list.length > 4 ? 108 : 224;
     list.forEach((c, i) => strip(s, c.id, f.trace, this.plan!, 28 + (i % cols) * (w + 8), 626 + Math.floor(i / cols) * 114, w, h, t0, t0 + 44, { upTo: this.t, small: true }));
   }
+  /** After a rehearsal: what would have happened, while it still has not. */
+  private learned(s: Panel, d: { wrong: PadFault[]; damage: PadFault[] }): void {
+    s.text(d.wrong.length ? 'Held at ten seconds' : 'Held at ten seconds. A clean count.', 28, 104, 32, d.wrong.length ? INK.bad : INK.good, 1040, 'left', true); if (!d.wrong.length) s.wrap('Loaded, chilled, pressurized and counted down, and nothing on it minded. The next time, the engines light. Then the arm has to swing back, the termination system has to be armed, and the wind has to be low.', 28, 150, 27, 1040, INK.dim); else s.text(`If the engines had lit, this is what would have happened.${d.wrong.length > 5 ? ` The first five of ${d.wrong.length}.` : ''}`, 28, 146, 25, INK.dim, 1040);
+    d.wrong.slice(0, 5).forEach((w, i) => { const y = 172 + i * 106; s.box(20, y, 1060, 100, INK.card); s.text(`${w.step}: ${w.head[0].toLowerCase()}${w.head.slice(1)}`, 38, y + 24, 25, INK.text, 1020, 'left', true); s.wrap(w.why, 38, y + 56, 21, 1020, INK.dim); });
+    s.text(d.damage.length ? `${d.damage.length === 1 ? 'One of these had' : `${d.damage.length} of these had`} already hurt the rocket. It is put right, for ${dollars(MEND * d.damage.length)}.` : 'Both tanks are drained. The rocket is unhurt.', 28, 724, 25, d.damage.length ? INK.on : INK.dim, 1040); s.button(d.wrong.length ? 'Go through it again' : 'Back to the switches', 20, 750, 420, 92, () => { this.dress = null; }, true); s.button('Back to the hangar', 740, 750, 340, 92, () => { this.dress = null; this.revert(); });
+  }
   private manual(s: Panel, y: number): void {
     const p = PAD_BOOK[this.page], dark = '#1d2a33'; s.box(20, y, 1060, 610, '#f3efe4'); s.text(p.title, 52, y + 48, 38, dark, 990, 'left', true); s.text(p.source, 52, y + 92, 23, /NASA/.test(p.source) ? '#0b4f8a' : '#a14a12', 990);
     let at = y + 148; for (const line of p.says) at = s.wrap(line, 52, at, 27, 980, dark) + 14;
@@ -179,6 +190,6 @@ export class Launch {
     flip(set.armed ? 'Termination armed' : 'Termination safe', 'armed', 4); flip(set.water ? 'Water on' : 'Water off', 'water', 5); flip(set.arms ? 'Service arm across' : 'Service arm back', 'arms', 6, !set.arms);
     s.box(821, 566, 259, 58, INK.card); s.button('−', 827, 571, 54, 48, set.hold > 0 ? () => { set.hold--; } : null); s.text(`Hold ${set.hold} s`, 950, 596, 24, INK.text, 125, 'center', true); s.button('+', 1020, 571, 54, 48, set.hold < 10 ? () => { set.hold++; } : null);
     s.text(`Wind ${g.wind.toFixed(0)} knots, limit ${WIND_LIMIT}`, 28, 660, 26, g.wind > WIND_LIMIT ? INK.bad : INK.dim, 420); s.text(`Batteries ${g.battery.toFixed(0)} %`, 500, 660, 26, INK.dim, 250); if (c.heard) s.text(c.heard, 28, 702, 25, INK.bad, 1040);
-    s.button('Launch', 20, 750, 420, 92, () => this.go(), true); s.button(g.lox > 1 ? `Scrub, ${dollars(SCRUB)}` : 'Back to the hangar', 740, 750, 340, 92, () => this.revert());
+    const wet = this.shop.program.state.dev.wet; s.button('Launch', wet ? 20 : 392, 750, wet ? 420 : 338, 92, () => this.go(), !!wet); s.button(`Rehearse, ${dollars(REHEARSAL)}`, wet ? 450 : 20, 750, wet ? 280 : 362, 92, () => this.rehearse(), !wet); s.button(g.lox > 1 ? `Scrub, ${dollars(SCRUB)}` : 'Back to the hangar', 740, 750, 340, 92, () => this.revert());
   }
 }

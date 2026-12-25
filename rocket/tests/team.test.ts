@@ -7,6 +7,7 @@ import { modeOf, MODES } from '../src/sim/modes';
 import { Program } from '../src/sim/program';
 import { secondLook, seat, tell } from '../src/sim/specialists';
 import { TORQUE } from '../src/sim/joint';
+import { develop } from './dev-hand';
 import { make, ORDER } from './golden';
 
 const SEATS = PEOPLE.map((p) => p.seat), start = (mine: Seat[], mode: 'train' | 'open' = 'train'): Program => { const p = new Program(5); p.state.office = openOffice(mode); p.state.office.walk = WALK.length; for (const s of SEATS) if (!mine.includes(s)) seat(p.state, s, true); return p; };
@@ -29,11 +30,11 @@ test('with specialists in every other seat, one seat is enough to reach orbit', 
 });
 test('they wait for your number, and only that part waits', () => { const p = start(['propulsion']); book(p); run(p, 300); assert.equal(p.get('downcomer').status, 'todo'); assert.ok(['ready', 'installed'].includes(p.get('fuelLine').status)); assert.match(next(p.state).text, /needs a number/); tellAll(p); run(p, 200); assert.ok(['ready', 'installed'].includes(p.get('downcomer').status)); });
 test('a wild number comes back, and a wrong one that looks right does not', () => {
-  const p = start(['propulsion']); book(p); assert.equal(tell(p, 'loxall', 5.97).ok, false); assert.ok(!('loxall' in (p.state.office.told ?? {}))); const r = tell(p, 'loxall', 50); assert.ok(r.ok); assert.doesNotMatch(r.says, /wrong/); assert.equal(secondLook(p, 'loxall').ok, false); assert.equal(answered(p.state.office).length, 1);
+  const p = start(['propulsion']); book(p); assert.equal(tell(p, 'loxall', 6.21).ok, false); assert.ok(!('loxall' in (p.state.office.told ?? {}))); const r = tell(p, 'loxall', 50); assert.ok(r.ok); assert.doesNotMatch(r.says, /wrong/); assert.equal(secondLook(p, 'loxall').ok, false); assert.equal(answered(p.state.office).length, 1);
   for (const a of waitingOnYou(p.state.office)) tell(p, a.id, a.sum.answer); run(p, 200); assert.equal(p.get('downcomer').faults![0].mode, 'starveOx'); assert.equal(builtWrong(p.state.office, 'downcomer').length, 1);
-  const cash = p.state.books.cash; assert.match(tell(p, 'loxall', 53.8).says, /made again/); assert.ok(p.state.books.cash < cash); run(p, 200); assert.deepEqual(p.get('downcomer').faults, []);
+  const cash = p.state.books.cash; assert.match(tell(p, 'loxall', 55.9).says, /made again/); assert.ok(p.state.books.cash < cash); run(p, 200); assert.deepEqual(p.get('downcomer').faults, []);
 });
-test('a part built to your wrong number is lost on their stand, and they ask again', () => { const p = start(['structures']); book(p); tellAll(p); tell(p, 'outlet', 60); run(p, 500); assert.ok(!('outlet' in p.state.office.told!)); assert.match(p.state.office.back!.outlet, /failed on the stand/); assert.equal(p.get('pump').status, 'todo'); });
+test('a part built to your wrong number is lost on their stand, and they ask again', () => { const p = start(['structures']); book(p); tellAll(p); tell(p, 'outlet', 60); run(p, 300); develop(p.state, ['loads', 'flaws']); run(p, 900); assert.ok(!('outlet' in p.state.office.told!)); assert.match(p.state.office.back!.outlet, /failed on the stand/); assert.equal(p.get('pump').status, 'todo'); });
 test('the others work from your line in the book, right or wrong', () => { const p = start(['propulsion']); for (const id of ['tw', 'burn', 'pc', 'flow', 'pump']) p.state.office.sums[id] = +SUMS.find((s) => s.id === id)!.answer.toFixed(2); p.state.office.sums.tw = 1.8; p.tick(0.1); assert.ok(p.state.office.sums.head > 59); board.size(p.state.office); assert.match(p.state.office.marked.head.says, /Tomas worked this from/); });
 test('a filled seat is theirs until you take it back', () => { const p = start(['propulsion'], 'open'); assert.match(gate(p.state, 's1Tank')!, /Tomas has this one/); assert.equal(p.claim('s1Tank'), false); seat(p.state, 'structures', false); assert.equal(gate(p.state, 's1Tank'), null); assert.ok(p.claim('s1Tank')); for (const s of SEATS) seat(p.state, s, false); assert.equal(p.state.office.team, undefined); });
 test('the critical path is every job where a lost week moves the finish', () => { const order = TASKS.map((t) => t.id), c = holdUps(order); assert.deepEqual([...c].sort(), [...plan(order).critical].sort()); assert.ok(!c.includes('nose')); assert.equal(plan(order, 'nose').weeks, plan(order).weeks); });

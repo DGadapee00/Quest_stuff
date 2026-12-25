@@ -125,6 +125,7 @@ export const LIBRARY: Record<RecipeId, Page[]> = {
 
 /** On the wall at the pad. */
 export const PAD_BOOK: Page[] = [
+  { title: 'The rehearsal', source: SHOP, says: ['A new rocket is loaded and counted down once with nobody meaning to fly it. Everything is real but the fire. NASA calls it a wet dress rehearsal.', 'It stops at ten seconds. The arm stays across and the termination system stays safe, because people have to come back to it.', 'What goes wrong then costs a day. The same thing with the engines lit costs a rocket.'] },
   { title: 'How the Saturn V was loaded', source: SATV, says: ['First the oxygen lines and tank were chilled, at about 300 gallons a minute.', 'Then a slow fill at 1500 until the level settled, and a fast fill at up to 10,000. Near 95 percent it went slow again, to stop at 100.', 'After that a trickle replaced what boiled away, until shortly before launch.', 'Vents stayed open during filling and were closed to bring the tanks up to pressure.'] },
   { title: 'Helium and power', source: SATV, says: ['The helium bottles were filled to 1400 psi before the oxygen was in, and to about 3150 once they were cold.', 'Helium was bubbled into the oxygen lines to stop geysers. It was shut off just before launch.', 'At 50 seconds to go, the rocket went to its own batteries.'] },
   { title: 'Letting go', source: SATV, says: ['The engines were lit 8.9 seconds before liftoff.', 'Arms held the rocket down until thrust was up and steady. If an engine had not come up, the count would have stopped there.'] },

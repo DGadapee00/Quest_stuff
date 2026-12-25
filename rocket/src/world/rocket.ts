@@ -41,18 +41,16 @@ function build(id: PartId): THREE.Group {
   const ring = (x: number, m: THREE.Material = metal(), t = 0.012) => add(g, new THREE.TorusGeometry(R, t, 8, 96).rotateY(Math.PI / 2), m, x);
   const dome = (x: number, face: 1 | -1) => { const m = add(g, new THREE.SphereGeometry(R * 0.985, 72, 28, 0, Math.PI * 2, 0, Math.PI / 2).rotateZ((-face * Math.PI) / 2), paint(0x7f8b95, 0.8, 0.5), x); m.scale.x = 0.45; };
   const glow = new THREE.MeshStandardMaterial({ color: 0x6d6660, metalness: 0.9, roughness: 0.3, side: THREE.DoubleSide });
-  const bell = (x: number, y: number, z: number, s: number) => {
-    const curve = new THREE.CatmullRomCurve3([[0.17, 0], [0.153, 0.05], [0.115, 0.14], [0.066, 0.225], [0.05, 0.255], [0.07, 0.29], [0.098, 0.33], [0.1, 0.42]].map(([r, h]) => new THREE.Vector3(r * s, h * s, 0)));
-    add(g, new THREE.LatheGeometry(curve.getPoints(s > 2 ? 32 : 18).map((p) => new THREE.Vector2(p.x, p.y)), s > 2 ? 64 : 32).rotateZ(-Math.PI / 2), glow, x, y, z);
-    // Hoops around the bell, and the lines that feed the chamber.
-    for (const [r, h] of [[0.171, 0.002], [0.137, 0.09], [0.1, 0.17]]) add(g, new THREE.TorusGeometry(r * s, 0.0045 * s, 6, s > 2 ? 64 : 32).rotateY(Math.PI / 2), darkMetal(), x + h * s, y, z);
-    add(g, new THREE.TorusGeometry(0.1 * s, 0.013 * s, 8, 32).rotateY(Math.PI / 2), metal(), x + 0.33 * s, y, z);
-    rod(g, 0.1 * s, 0.062 * s, 0.07 * s, x + 0.42 * s, y, z, darkMetal());
-    for (const k of [1, -1]) pipe(g, [[x + 0.33 * s, y + k * 0.1 * s, z], [x + 0.38 * s, y + k * 0.145 * s, z], [x + 0.45 * s, y + k * 0.1 * s, z], [x + 0.48 * s, y + k * 0.03 * s, z]], 0.011 * s, k > 0 ? metal() : paint(0xb06a3a, 0.9, 0.3));
+  /** One stage 1 engine at true size: 174 mm across the mouth, 52 at the throat, 110 round the chamber, with its pump beside it. */
+  const small = (y: number, z: number, turn: number) => {
+    const e = new THREE.Group(); g.add(e); e.position.set(0, y, z); e.rotation.x = turn; const curve = new THREE.CatmullRomCurve3([[0.087, 0], [0.081, 0.03], [0.069, 0.08], [0.05, 0.14], [0.029, 0.19], [0.026, 0.205], [0.034, 0.235], [0.055, 0.28], [0.055, 0.42]].map(([r, h]) => new THREE.Vector3(r, h, 0)));
+    add(e, new THREE.LatheGeometry(curve.getPoints(30).map((p) => new THREE.Vector2(p.x, p.y)), 48).rotateZ(-Math.PI / 2), glow); for (const [r, h, t] of [[0.088, 0.002, 0.004], [0.071, 0.08, 0.0025], [0.06, 0.29, 0.01], [0.063, 0.41, 0.009]]) add(e, new THREE.TorusGeometry(r, t, 8, 40).rotateY(Math.PI / 2), h > 0.2 ? metal() : darkMetal(), h);
+    rod(e, 0.064, 0.064, 0.04, 0.42, 0, 0, darkMetal()); rod(e, 0.035, 0.022, 0.1, 0.46, 0, 0, metal()); rod(e, 0.05, 0.05, 0.05, 0.27, 0.13, 0, darkMetal()); rod(e, 0.036, 0.036, 0.12, 0.32, 0.13, 0, metal()); rod(e, 0.045, 0.045, 0.025, 0.4, 0.13, 0, metal());
+    pipe(e, [[0.27, 0.15, 0.02], [0.2, 0.17, 0.03], [0.04, 0.13, 0.02]], 0.013, glow); pipe(e, [[0.42, 0.12, 0], [0.47, 0.07, 0], [0.46, 0.02, 0]], 0.012, metal()); pipe(e, [[0.34, 0.15, -0.03], [0.24, 0.1, -0.07], [0.06, 0.09, -0.03]], 0.008, paint(0xb06a3a, 0.9, 0.3)); pipe(e, [[0.425, 0.13, 0.01], [0.5, 0.13, 0.01], [0.56, 0.1, 0.01]], 0.016, metal());
   };
   if (id === 's1Tank') {
-    shell(10, 0, skin(10, '#f1efe8', 'ORBITAL')); dome(0.35, -1); dome(9.65, 1);
-    band(5.6, 0.5, COLOR.dark); band(9.55, 0.14, COLOR.orange); ring(0.01); ring(9.99);
+    shell(10.1, 0, skin(10.1, '#f1efe8', 'ORBITAL')); dome(0.32, -1); dome(9.81, 1);
+    band(5.6, 0.5, COLOR.dark); band(9.55, 0.14, COLOR.orange); ring(0.01); ring(10.09);
     // The raceway that carries wiring past the tanks.
     box(g, 9.2, 0.05, 0.09, 5, R + 0.015, 0, paint(0xdad8d0, 0, 0.4), 0.02);
   }
@@ -64,9 +62,16 @@ function build(id: PartId): THREE.Group {
   }
   if (id === 's1Engines') {
     rod(g, R * 0.985, R * 0.985, 0.03, 0.56, 0, 0, darkMetal(), false, 96); shell(0.42, 0.58, paint(COLOR.dark, 0.1, 0.4)); ring(0.58, darkMetal(), 0.018); ring(0.99);
-    bell(0, 0, 0, 1.2); for (let i = 0; i < 8; i++) bell(0, 0.41 * Math.cos((i * Math.PI) / 4), 0.41 * Math.sin((i * Math.PI) / 4), 1.2);
+    small(0, 0, 0.4); for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; small(0.42 * Math.cos(a), 0.42 * Math.sin(a), a + 2.4); }
   }
-  if (id === 's2Engine') { bell(0, 0, 0, 2.9); rod(g, 2 * INCH, 2 * INCH, 0.0127, 1.387, 0, 0, metal()); rod(g, 0.03, 0.03, 0.12, 1.27, 0, 0, metal()); }
+  if (id === 's2Engine') {
+    // The same chamber as the nine below, 110 mm across, with the long nozzle: 330 mm at the mouth. It hangs from a cone of struts.
+    const curve = new THREE.CatmullRomCurve3([[0.165, 0], [0.158, 0.07], [0.142, 0.16], [0.118, 0.26], [0.084, 0.36], [0.046, 0.44], [0.026, 0.475], [0.036, 0.51], [0.055, 0.55], [0.055, 0.7]].map(([r, h]) => new THREE.Vector3(r, h, 0))); add(g, new THREE.LatheGeometry(curve.getPoints(60).map((p) => new THREE.Vector2(p.x, p.y)), 96).rotateZ(-Math.PI / 2), glow);
+    for (const [r, h, t] of [[0.166, 0.003, 0.005], [0.145, 0.15, 0.003], [0.1, 0.32, 0.003], [0.06, 0.56, 0.012], [0.064, 0.69, 0.01]]) add(g, new THREE.TorusGeometry(r, t, 12, 72).rotateY(Math.PI / 2), h > 0.5 ? metal() : darkMetal(), h); rod(g, 0.066, 0.066, 0.05, 0.7, 0, 0, darkMetal(), false, 48); rod(g, 0.05, 0.03, 0.05, 0.75, 0, 0, metal(), false, 36);
+    // The pump beside it, the turbine's exhaust pipe, and the lines.
+    rod(g, 0.062, 0.062, 0.07, 0.56, 0.17, 0, darkMetal(), false, 40); rod(g, 0.045, 0.045, 0.16, 0.63, 0.17, 0, metal(), false, 36); rod(g, 0.055, 0.055, 0.03, 0.72, 0.17, 0, metal(), false, 40); pipe(g, [[0.56, 0.2, 0.03], [0.46, 0.24, 0.04], [0.2, 0.22, 0.03], [0.06, 0.21, 0.02]], 0.02, glow); pipe(g, [[0.73, 0.14, 0], [0.79, 0.08, 0], [0.77, 0.02, 0]], 0.016, metal()); pipe(g, [[0.66, 0.2, -0.04], [0.5, 0.13, -0.09], [0.2, 0.15, -0.05]], 0.012, paint(0xb06a3a, 0.9, 0.3));
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, b = a + (i % 2 ? 0.4 : -0.4); pipe(g, [[0.78, 0.035 * Math.cos(a), 0.035 * Math.sin(a)], [1.36, 0.42 * Math.cos(b), 0.42 * Math.sin(b)]], 0.011, metal()); } add(g, new THREE.TorusGeometry(0.42, 0.016, 12, 96).rotateY(Math.PI / 2), darkMetal(), 1.36); rod(g, 0.026, 0.026, 0.52, 0.78, 0, 0, metal()); rod(g, 2 * INCH, 2 * INCH, 0.0127, 1.387, 0, 0, metal()); rod(g, 0.03, 0.03, 0.12, 1.27, 0, 0, metal());
+  }
   if (id === 'downcomer') {
     // Foam-covered line, its bellows near the engines, and a flange at each end.
     const r = 2.25 * INCH; rod(g, r + 0.022, r + 0.022, 3.75, 0.7, 0, 0, paint(0xe2c98f, 0, 0.75)); rod(g, r, r, 0.3, 0.05, 0, 0, metal());
