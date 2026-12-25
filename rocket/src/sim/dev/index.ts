@@ -2,8 +2,8 @@ import type { ProgramState } from '../program';
 import type { PartId } from '../catalog';
 import type { Fault } from '../shop/process';
 import { check, type Sum } from '../office/sizing';
-import { boxFaults, boxOpen, boxSums, openBench, type Bench } from './box';
-import { WEAK, openShed, oddOne, proofs, remaining, tenFault, tenSums, type Shed } from './engine';
+import { FIX, TRIALS, boxFaults, boxOpen, boxSums, openBench, soft2, type Bench } from './box';
+import { NORMAL, WEAK, change, mounted, openShed, oddOne, proofs, remaining, tenFault, tenSums, type Shed } from './engine';
 import { KILLER, LOOKS, PUSHES, RISKY, STARTS, conceptSums, flawSums, lives, loadSums, misSorted, paperBreaks, pogoSums, rings, type Control, type Idea, type Look, type Reason, type Sort } from './paper';
 import { massSums, misread2, packet, review, type ReviewId } from './reviews';
 export * from './box'; export * from './engine'; export * from './paper'; export * from './reviews';
@@ -61,6 +61,28 @@ export function sign(s: ProgramState, k: Step): string | null {
 }
 /** Anything changed after signing takes the signature with it. */
 export function reopen(d: Dev, k: Step): void { delete d.closed[k]; delete d.faults[k]; if (['loads', 'flaws', 'engine', 'pogo'].includes(k)) delete d.closed.cdr; }
+/** For whoever is stuck. The paper steps are filled in, with the reasons to read. The two that are done by hand get the next move. Nothing is signed. */
+export function showMe(d: Dev, k: Step): string {
+  switch (k) {
+    case 'concept': d.idea = 'pumps'; d.why = { ...KILLER }; return 'Picked, with a reason against each of the others. Each reason has a sum behind it.';
+    case 'loads': d.sorted = Object.fromEntries(PUSHES.map((p) => [p.id, p.right])); return 'Sorted. Read why, beside each one.';
+    case 'flaws': d.control = Object.fromEntries(RISKY.map((r) => [r.id, r.right])); lookWith(d, (['eye', 'dye', 'eddy'] as Look[]).find((l) => lives(LOOKS[l].finds) >= 4 * STARTS)!); return 'Filled in, with the cheapest check that leaves enough starts.';
+    case 'pogo': d.liters = 0.3; d.place = 2; return 'A small can of gas right at the pump. Look where the line’s note went.';
+    case 'ten': d.pick = oddOne(d.seed); return 'That one. Hotter and rougher than its sisters, for the same thrust.';
+    case 'engine': return nextShot(d.shed);
+    case 'box': { const t = soft2(d.seed); if (d.bench.twin.checked === false) return `Look at which test came last before it stopped. If it was “${TRIALS.find(([q]) => q === t)![1].toLowerCase()}”, change what that test breaks: ${({ glue: 'glue the tall parts', clamp: 'pad the crystal', joint: 'make the solder joints bigger', shield: 'shield the plug' })[FIX[t]]}.`; return `${boxOpen(d.bench) ?? 'Nothing. It is done.'}${d.bench.twin.checked === null ? ' Check it after every single test, so that you know which one did it.' : ''}`; }
+    default: d.calls[k] = Object.fromEntries(packet(k, d.seed).map((l) => [l.id, l.right])); return 'Called. Read why, beside each one.';
+  }
+}
+/** The next thing worth doing at the engine stand. It sets the dials, or changes the drawing. */
+function nextShot(shed: Shed): string {
+  const last = shed.runs.at(-1); if (last?.weak && last.design === shed.design && !shed.changes.includes(WEAK[last.weak].fix)) { change(shed, WEAK[last.weak].fix); return 'The drawing is changed to cure what that run showed. Nothing you ran before counts now. Build a new engine to it.'; }
+  const e = mounted(shed); if (!e || e.dead) return 'Build an engine to this drawing.';
+  const left = proofs(shed), open = (i: number) => !left[i].ok, set = (s: Partial<typeof NORMAL>, why: string) => { shed.at = { ...NORMAL, ...s }; return `The dials are set. ${why} Fire it.`; }, good = shed.runs.filter((r) => r.ok && r.design === shed.design);
+  if (open(0)) { const [p, m] = [[90, 3.1], [90, 3.7], [110, 3.1], [110, 3.7]].find(([a, b]) => !good.some((r) => r.at.press === a && r.at.mix === b && r.ran >= 60))!; return set({ press: p, mix: m }, 'This is a corner you have not been to.'); }
+  if (open(1)) return set({ press: 110, bomb: true, secs: 10 }, 'Ring it on purpose, where it is most likely to go on ringing.'); if (open(2)) return set({ inlet: 'low' }, 'The tank will be this low at the end of the flight.'); if (open(3)) return set({ starts: 3 }, 'Stage 2 lights more than once.');
+  const own = good.filter((r) => r.engine === e.no).reduce((a, r) => a + r.ran, 0); if (own >= 500 && open(6)) return 'This one has its time in. Build another to the same drawing. One good engine may be luck.'; return left.every((p) => p.ok) ? 'Every line is shown. Sign it.' : set({ secs: 320 }, 'Now time. Things that wear only show when they are worn.');
+}
 /** Done by someone who does this for a living. */
 export function settleStep(d: Dev, k: Step): void { d.closed[k] = true; delete d.faults[k]; }
 /** A game saved before any of this was here: whoever is past a step is not sent back to it. */

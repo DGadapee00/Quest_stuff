@@ -8,7 +8,7 @@ import { detail, finishOf, mixed } from './surface';
 
 /** What every station is handed. */
 export interface Shop { scene: THREE.Scene; camera: THREE.Camera; program: Program; hands: Interaction; sound: Sound; news: (text: string, bad?: boolean) => void; travel: (place: Place) => void; /** Step back from whatever you were running. */ leave?: () => void; /** Where the player is. */ at: () => Place }
-export type Place = 'lathe' | 'bench' | 'joint' | 'process' | 'mill' | 'rig' | 'haul' | 'office' | 'stand' | 'eng' | 'inquiry' | 'hangar' | 'pad' | 'space' | 'moon' | 'floor';
+export type Place = 'lathe' | 'bench' | 'joint' | 'process' | 'mill' | 'rig' | 'haul' | 'office' | 'stand' | 'eng' | 'dev' | 'inquiry' | 'hangar' | 'pad' | 'space' | 'moon' | 'floor';
 
 export const COLOR = { white: 0xb4b5ad, dark: 0x262d34, steel: 0xc3cad0, orange: 0xd9601a, blue: 0x25597f, gold: 0xd9a441, green: 0x14653f, rubber: 0x15181b };
 const cache = new Map<string, THREE.MeshStandardMaterial>();

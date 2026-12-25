@@ -8,9 +8,11 @@ import type { Sum } from '../office/sizing';
  */
 export type Trial = 'shake' | 'shock' | 'heat' | 'radio'; export type Level = 'flight' | 'hard'; export type Who = 'twin' | 'flyer';
 export const TRIALS: [Trial, string, string, string][] = [['shake', 'Shake it, all three ways', '8.0 g rms, 1 min', '11.3 g rms, 2 min'], ['shock', 'Shock, as when the stages part', '700 g', '1,000 g'], ['heat', 'Hot and cold, in vacuum', '−10 to 55 °C, 4 times', '−20 to 65 °C, 8 times'], ['radio', 'Radio noise, both ways', 'the rocket’s own radios', 'twice that field']];
+/** What one test costs, in thousands. A new drawing means two new boxes. */
+export const BOX_FEE: Record<Level | 'mend' | 'flyer', number> = { flight: 6, hard: 14, mend: 60, flyer: 30 };
 export type Mend = 'glue' | 'clamp' | 'joint' | 'shield';
 export const MENDS: [Mend, string][] = [['glue', 'Glue the tall parts down'], ['clamp', 'Hold the crystal on a soft pad'], ['joint', 'Bigger solder joints under the processor'], ['shield', 'A shield and filters at the plug']];
-const FIX: Record<Trial, Mend> = { shake: 'glue', shock: 'clamp', heat: 'joint', radio: 'shield' };
+export const FIX: Record<Trial, Mend> = { shake: 'glue', shock: 'clamp', heat: 'joint', radio: 'shield' };
 export interface Unit2 { did: Partial<Record<Trial, Level>>; /** Tests since it was last checked. */ since: Trial[]; checked: boolean | null; }
 export interface Bench { twin: Unit2; flyer: Unit2; mends: Mend[]; log: string[] }
 const fresh = (): Unit2 => ({ did: {}, since: [], checked: null });

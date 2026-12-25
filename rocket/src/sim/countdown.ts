@@ -67,6 +67,18 @@ export class Countdown {
   launch(): string | Go {
     const { set: s, g } = this;
     if (!s.armed) return 'Range safety says no go. The flight termination system is still safe.';
+    return { faults: this.wrong(), prop: Math.min(1, g.lox / 98, g.fuel / 98), hold: s.hold };
+  }
+  /**
+   * The wet dress rehearsal: load it, count it down to ten seconds, and stop. Nothing is armed and the arm stays where it is.
+   * Because nothing was lit, everybody gets to read what would have happened. A string means the crew will not do it like this.
+   */
+  rehearse(): string | { wrong: PadFault[]; damage: PadFault[] } {
+    if (this.set.armed) return 'Nobody arms the termination system for a rehearsal, with people coming back to the pad. Make it safe.'; const NOT = ['Swing the arms back', 'Watch the wind', 'Set the hold-down']; return { wrong: this.wrong().filter((f) => !NOT.includes(f.step)), damage: [...this.hurt.values()] };
+  }
+  /** Everything that would go wrong if it were lit now. */
+  private wrong(): PadFault[] {
+    const { set: s, g } = this;
     const f: PadFault[] = [...this.hurt.values()], bad = (is: boolean, step: string, when: When, head: string, why: string, after?: number) => { if (is) f.push({ step, when, head, why, after }); };
     for (const [name, vent, psi, level, cold] of [['oxygen', s.ventLox, g.psiLox, g.lox, g.coldLox], ['methane', s.ventFuel, g.psiFuel, g.fuel, g.coldFuel]] as const) {
       bad(level < 20 || cold < 0.8, `Load the ${name}`, 'ignition', 'The engines swallowed gas', `There was hardly any ${name} in the tank.`, 0.2);
@@ -84,6 +96,6 @@ export class Countdown {
     bad(s.arms, 'Swing the arms back', 'climb', 'The rocket hit the service arm', 'It was still across the top of the rocket.', 1.2);
     bad(g.wind > WIND_LIMIT, 'Watch the wind', 'climb', 'The wind pushed it into the tower', `It was gusting to ${g.wind.toFixed(0)} knots. The limit was ${WIND_LIMIT}.`, 2.5);
     bad(s.hold > 6, 'Set the hold-down', 'climb', 'The rocket cooked itself', `It sat in its own fire for ${s.hold} seconds before it was let go.`, 5);
-    return { faults: f, prop: Math.min(1, g.lox / 98, g.fuel / 98), hold: s.hold };
+    return f;
   }
 }

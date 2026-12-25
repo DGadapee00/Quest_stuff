@@ -1,3 +1,4 @@
+import { develop } from './dev-hand';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PARTS } from '../src/sim/catalog';
@@ -44,7 +45,7 @@ test('every question and every requirement points at something real', () => {
 });
 test('nothing opens out of order in training, and nothing is locked in an open shop', () => {
   const p = trainee(); assert.match(gate(p.state, 'design')!, /Walk/); assert.equal(p.step('downcomer', 'stock', { metal: '321 stainless' }), null); p.order('ada', 'structures'); p.tick(1); assert.ok(p.state.robots.every((r) => !r.job)); p.order('ada', null);
-  study(p); assert.match(gate(p.state, 'injector')!, /engine design/); assert.match(gate(p.state, 'design')!, /signed on/); p.state.office.signed.design = true; assert.equal(gate(p.state, 'design'), null); assert.equal(make(p, 'design'), null); p.accept('design'); assert.match(gate(p.state, 'injector')!, /signed on/); assert.equal(gate(p.state, 'injector', true), null);
+  study(p); assert.match(gate(p.state, 'design')!, /which rocket/); develop(p.state, ['concept', 'srr', 'loads', 'pdr']); assert.match(gate(p.state, 'injector')!, /engine design/); assert.match(gate(p.state, 'design')!, /signed on/); p.state.office.signed.design = true; assert.equal(gate(p.state, 'design'), null); assert.equal(make(p, 'design'), null); p.accept('design'); assert.match(gate(p.state, 'injector')!, /signed on/); assert.equal(gate(p.state, 'injector', true), null);
   assert.equal(gate(new Program(1).state, 'fairing'), null);
 });
 test('someone who only follows the next line gets to the pad', () => {
@@ -54,6 +55,7 @@ test('someone who only follows the next line gets to the pad', () => {
     if (go.place === 'sign') p.state.office.signed[go.id] = true;
     else if (go.place === 'board') { if (p.get(go.id).status === 'inspect') { if (p.badFeatures(go.id).length) p.reject(go.id); else p.accept(go.id); } else p.order('ada', go.id); }
     else if (go.place === 'part') { if (go.id in RECIPES) assert.equal(make(p, go.id as keyof typeof RECIPES), null, go.id); else p.submit(go.id, go.id === 'loxFlange' ? { od: 4, hub: 1.75, thickness: 0.5, groove: 0.1, finish: 32, holes: 0.004 } : { joints: 8 }); }
+    else if (go.place === 'dev') { assert.ok(!p.rollOut()); develop(p.state, [go.step]); }
     else if (go.place === 'eng') { assert.ok(!p.rollOut()); engineer(p.state, [go.topic]); }
     else if (go.place === 'hangar') { const id = p.nextInstall(); if (id) { if (p.away(id)) p.arrive(id); assert.ok(p.install(id)); if (id === 'loxFlange') p.state.bolts.fill(100); } else if (/Roll out/.test(text)) break; }
     else if (go.place === 'stand') { const id = go.test as TestId, d = new TestDay(id, truth(p.state), flaws(p.state, article(id)), p.state.seed); lineUp(d); burn(d); assert.ok(!d.out!.wreck && !d.out!.found, `${id}: ${JSON.stringify(d.out!.wreck ?? d.out!.found)}`); p.tested(id, d.out!, article(id).fee, article(id).parts); for (const q of reduction(p.state, id)) p.state.stand.last[id]!.sums[q.id] = +q.answer.toFixed(q.digits); assert.equal(signTest(p.state, id, true), null); assert.ok(trulyMet(p.state, id), `${id} ${JSON.stringify(d.out!.data)}`); }

@@ -1,3 +1,4 @@
+import { develop } from './dev-hand';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ARTICLES, blame, guesses, known, GAUGES, LINES, TestDay, VALVES, article, fitted, reduction, review, signTest, trulyMet, truth, waits, type TestId } from '../src/sim/stand';
@@ -43,7 +44,7 @@ test('the drawing has every valve and gauge once, inside the sheet', () => {
   assert.ok(!fitted('HV-101', article('turbine').uses) && fitted('HV-402', article('turbine').uses));
 });
 test('the campaign: in order, cleared, reduced, signed, and lost if it blows up', () => {
-  const p = perfect(); p.state.office = openOffice('train'); const s = p.state; assert.match(waits(s, article('engine'))!, /^First/); assert.equal(waits(s, article('igniter')), null);
+  const p = perfect(); p.state.office = openOffice('train'); const s = p.state; assert.match(waits(s, article('engine'))!, /readiness review/); s.office.planned = true; develop(s, ['trr']); assert.match(waits(s, article('engine'))!, /^First/); assert.equal(waits(s, article('igniter')), null);
   assert.equal(review(s, 'igniter').blow.ok, false); s.stand.sums.igniter = Object.fromEntries(article('igniter').statics.sums.map((q) => [q.id, +q.answer.toFixed(q.digits)])); review(s, 'igniter'); assert.ok(s.stand.cleared.igniter);
   const d = new TestDay('igniter', truth(s), [], s.seed); lineUp(d); burn(d); p.tested('igniter', d.out!, 20, ['gasgen']); assert.match(signTest(s, 'igniter', true)!, /not settled/); for (const q of reduction(s, 'igniter')) s.stand.last.igniter!.sums[q.id] = +q.answer.toFixed(q.digits); assert.equal(signTest(s, 'igniter', true), null); assert.ok(trulyMet(s, 'igniter')); assert.match(s.office.ledger.gasgen!['stand:igniter'], /Signed: meets/);
   const cash = s.books.cash, b = new TestDay('tank', truth(s), [], 1); b.out = { secs: 3, ran: true, bill: 100, data: { avg: {}, zero: {} }, wreck: { tag: 'ZT-842', head: 'It buckled', step: 'Test', why: '' } }; p.tested('tank', b.out, 250, ['s1Tank']); assert.equal(p.get('s1Tank').status, 'todo'); assert.equal(s.books.cash, cash - 350); assert.equal(signTest(s, 'tank', false), null); assert.ok(!s.stand.signed.tank!.ok);

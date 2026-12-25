@@ -80,6 +80,7 @@ const PAPER: Record<Topic, string> = { part: 'Draw the bracket that holds the ox
 /** What a new person should do next, and why it is next. */
 export function next(s: ProgramState): { text: string; go: Go } {
   const o = s.office, st = (id: PartId) => s.parts[id].status, name = (id: PartId) => part(id).name.toLowerCase();
+  if (s.onPad && o.mode === 'train' && !s.dev.wet) return { text: 'Rehearse. Load it, count it down, and stop before the engines light. Leave the arm across and the termination system safe.', go: { place: 'pad' } };
   if (s.onPad) return { text: 'The rocket is on the pad. Load it, count it down, launch it.', go: { place: 'pad' } };
   if (o.mode === 'new') return { text: 'Read the customer’s letter in the program office.', go: { place: 'office', page: 'home' } };
   if (s.inquiry?.state === 'open') return { text: 'Find out what broke. The recordings and the pieces are in the investigation room.', go: { place: 'inquiry' } };
@@ -96,7 +97,7 @@ export function next(s: ProgramState): { text: string; go: Go } {
   if (o.mode === 'train') { const t = owed(s, false), d = dev(s, 'start'); if (d && d !== idle) return d; if (t && !staffed(o, DESK[t])) return { text: PAPER[t], go: { place: 'eng', topic: t } }; }
   const look = PARTS.find((p) => st(p.id) === 'inspect'); if (look) return { text: `Inspect the ${name(look.id)}. Nothing moves on until you sign.`, go: { place: 'board', id: look.id } };
   if (o.mode === 'train' && st('design') === 'ready') { const d = dev(s, 'metal'); if (d && d !== idle && !before(s, (d.go as { step: Step }).step)) return d; }
-  if (o.mode === 'train') { const t = nextTest(s, (id) => !staffed(o, STAND[id])); if (t && WANTS_TRR.includes(t.id)) { const d = dev(s, 'stand'); if (d) return d; } if (t) return { text: `Take it out to the test stand: ${t.name.toLowerCase()}.`, go: { place: 'stand', test: t.id } }; }
+  if (o.mode === 'train') { /* the review itself must not hide the run it is for */ const t = nextTest({ ...s, dev: { ...s.dev, closed: { ...s.dev.closed, trr: true } } }, (id) => !staffed(o, STAND[id])); if (t && WANTS_TRR.includes(t.id)) { const d = dev(s, 'stand'); if (d) return d; } if (t) return { text: `Take it out to the test stand: ${t.name.toLowerCase()}.`, go: { place: 'stand', test: t.id } }; }
   // The order the plan puts them in, with every part's own needs first.
   const parts = plan(o.planned ? o.order : TASKS.map((t) => t.id)).bars.sort((a, b) => a.from - b.from).flatMap((b) => task(b.id).parts ?? []), todo = parts.find((id) => (!o.team || (!theirs(o, id) && !gate({ ...s, office: { ...o, signed: SIGNED } }, id) && !(FIRST[id] ?? []).some((n) => st(n) !== 'ready'))) && ['todo', 'rework', 'making'].includes(st(id)) && !(st(id) === 'making' && s.parts[id].maker !== 'You') && (part(id).byHand || !s.robots.some((r) => r.job?.part === id)));
   const fit = PARTS.find((p) => !p.sub && st(p.id) === 'ready' && p.needs.every((n) => st(n) === 'installed'));

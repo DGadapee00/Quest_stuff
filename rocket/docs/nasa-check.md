@@ -1,10 +1,10 @@
 # Is this how a real team would do it?
 
-A comparison of the game's own rules (read from the code, December 2026) with NASA documents (read in full text from ntrs.nasa.gov). Page numbers are pages of the PDF, not printed page numbers.
+A comparison of the game's own rules (first read from the code in December 2026) with NASA documents (read in full text from ntrs.nasa.gov). Page numbers are pages of the PDF, not printed page numbers.
 
 ## The short answer
 
-**The shop floor is close to real. The program around it is not yet.**
+**The shop floor is close to real. The program around it was not, and has since been built.** The comparison below is what we found first. What changed is in the next section.
 
 - **Building, loading and investigating:** strong. The order of work, the reasons and many of the numbers match NASA's.
 - **The rocket's own numbers:** mostly sound, with four errors an engineer would catch. They are listed first below.
@@ -12,7 +12,34 @@ A comparison of the game's own rules (read from the code, December 2026) with NA
 
 NASA's own count of launch failures says why this matters. Too little testing, weak systems engineering, and engineering and process mistakes together made up 63% of root causes. Hardware failures were under 9% (20180007301, p. 8). Most of our failures trace back to one badly done step on one part. That is good for teaching craft, but it gives the wrong picture of why rockets fail.
 
-## 1. Errors in our rocket
+## What has been done about it
+
+**The four errors.** All fixed, in the rules, the design book, the test stand and the tests.
+
+| | Now |
+|---|---|
+| **A** | Stage 1's tanks are 10.7 m long, with room for gas. A new sum in the design book checks that it fits. |
+| **B** | Two nozzles on one chamber: 24.5 kN with the short one, 26.5 kN with the long one. Each test asks for its own. |
+| **C** | The turbine's gas is counted, with a sum for what it costs. Engine specific impulse is 312 s in vacuum for stage 1 and 336 s for stage 2, and the rocket can lift 285 kg. |
+| **D** | The stand runs the full 255 s that stage 2 burns. |
+
+**The missing steps.** Each is now a job in the game.
+
+| Missing | Where it is now |
+|---|---|
+| Test articles that never fly, and redesign in cycles | Development room, "Engine". Three hidden faults out of five. Every change to the drawing starts the count again. |
+| Qualify the design, then accept every unit | "Computer" (a twin takes the hard tests) and "Ten engines" (a short run of each) |
+| Choose between concepts | "Which rocket" |
+| A chain of reviews | "Requirements", "Preliminary", "Critical" and "Readiness", besides the flight readiness review. No flight tank or engine is started before the critical review. |
+| Pogo | "Pogo": both notes on one chart, an accumulator to size and place, and the loop's margin |
+| Flight loads, and shake and shock tests | "Loads" and "Computer" |
+| Rehearse the count with propellant | The launch pad. Training will not light a rocket that has not been rehearsed. |
+| Damage from flaws and cracks | "Cracks" |
+| The calendar | 38 weeks is now one rocket, after its design is proven. The customer allows years for the proving. The game does not count those years. |
+
+**Still simpler than the real thing.** Five engines and about thirty runs is a small program. The engine's faults are real ones, but where they show is our estimate, and so are the test levels, the loads and the prices. The reviews draw on a fixed set of lines. Slosh is only one entry in the loads, and sound is not in them.
+
+## 1. Errors in our rocket, as first found
 
 | | What the game says | What is wrong | Fix |
 |---|---|---|---|
@@ -23,11 +50,11 @@ NASA's own count of launch failures says why this matters. Too little testing, w
 
 The volume, nozzle and payload figures are our own calculations. B assumes a gas constant (γ) of 1.15 to 1.2. C assumes a turbine that is 40–50% efficient, with exhaust at 100–150 s in vacuum.
 
-## 2. Program steps we are missing
+## 2. Program steps that were missing
 
 Most important first.
 
-| Real teams | The game today | NASA source |
+| Real teams | The game then | NASA source |
 |---|---|---|
 | **Build test articles they never fly.** J-2X, an engine based on an older one, planned 223 engine tests on 9 development engines, plus 2 powerpacks. | One engine design, fired a few times. The first good one flies. | 20100021053, test plan list |
 | **Qualify the design once, then acceptance-test every unit.** Two different questions: is the design good, and was this one built right? | One test answers both. The nine stage 1 engines are only fired together. | Handbook, p. 117 |
@@ -54,10 +81,10 @@ The prices were not checked. NASA's papers do not give a fair match for a rocket
 | **Pump pressure** | Chamber, injector, cooling jacket and lines, added up | The same sum (SP-8107, p. 113) |
 | **Test order** | Igniter, turbine, pumps, powerpack, engine, then stage | Parts first, then the pump system, then the engine (SP-8107, pp. 110–111). Shuttle's engine skipped ahead, and failures cost more (20060024932, p. 4) |
 | **Flight termination** | Two receivers, two batteries, nothing shared | Dual redundant on every powered stage (Saturn V manual, pp. 8 and 16) |
-| **Performance margin** | Could lift 340 kg for a 150 kg job | At least 20% at the end of concept design (p. 173). Still true after fixing C |
+| **Performance margin** | Can lift 285 kg for a 150 kg job | At least 20% at the end of concept design (p. 173) |
 | **After a failure** | Nothing flies until the cause is settled with evidence | Every anomaly "must be thoroughly understood and convincingly explained" (20060007807, lesson 5) |
 
-## 4. What to build next
+## 4. What we said to build next
 
 1. **Fix A to D.** Small changes, and they are errors, not shortcuts.
 2. **A development engine.** Build one to break. Fire it past its limits, find a real design problem, change the design sheet, and fire again. Only then build flight engines, each with its own short acceptance firing.

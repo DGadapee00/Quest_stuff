@@ -1,6 +1,6 @@
 import { JOINTS, PARTS, SECONDS_PER_HOUR, inTolerance, part, type Department, type Feature, type PartId } from './catalog';
 import { BOLTS, TORQUE, openSeal, type Seal } from './joint';
-import { ABORT, CONTRACT, PAD_REPAIR, SCRUB, fee, isTest, openBooks, type Books, type Column } from './money';
+import { ABORT, CONTRACT, MEND, PAD_REPAIR, REHEARSAL, SCRUB, fee, isTest, openBooks, type Books, type Column } from './money';
 import { COPIES, FIRST, INTO_ENGINE, RECIPES, isRecipe, keep } from './shop';
 import { CREW_FEE, MOVED, RIDES, SET, moveFaults } from './haul';
 import { markFaults } from './rigs';
@@ -54,6 +54,8 @@ export class Program {
   nextInstall(): PartId | undefined { return PARTS.find((p) => this.canInstall(p.id))?.id; }
   /** Out of money. Nobody works for free. */
   get broke(): boolean { return this.state.books.cash < 0; }
+  /** Loaded, counted down and drained. Clean, and it is ready to fly. What was hurt is put right, for money. */
+  rehearsed(wrong: number, damage: number): void { this.pay(REHEARSAL + damage * MEND, 'test'); if (!wrong) this.state.dev.wet = true; }
   pay(k: number, column: Column): void { this.state.books.cash -= k; this.state.books[column] += k; }
   /** Break a sample in the lab. */
   tryOut(name: string, test: Test): Reading | null { if (this.broke) return null; this.pay(FEE[test], 'test'); const r = sample(name, test); this.state.lab.push(r); if (this.state.lab.length > 60) this.state.lab.shift(); return r; }
