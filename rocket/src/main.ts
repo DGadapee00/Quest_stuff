@@ -29,6 +29,7 @@ import { Guide, blinkers, doorway } from './world/guide';
 import { Floor, RUN, WALK, YARD } from './sim/walk';
 import { LESSONS } from './sim/practice';
 import { KINDS, RigStation } from './world/rig-station';
+import { Loupe } from './world/loupe';
 import { SPOTS, type Spot } from './sim/plan';
 import { CRADLE, Site } from './world/site';
 import { Space } from './world/space';
@@ -81,7 +82,7 @@ hands.onLook = (dx, dy) => { camera.rotation.y += dx * 0.0032; camera.rotation.x
 const news = (text: string, bad = false) => { board.latest = { text, bad }; $('news').textContent = text; $('news').className = bad ? 'bad' : ''; };
 const shop: Shop = { scene, camera, program, hands, sound, news, travel, at: () => here, leave: () => { if (here !== 'rig' || !feet) return; for (const z of zones()) if (z.key.startsWith('try')) left.add(z.key); here = 'floor'; settleIn('floor'); } };
 const site = new Site(scene, program, renderer), board = new CrewBoard(shop), hoist = new Hoist(shop);
-const lathe = new LatheStation(shop), mill = new MillStation(shop), bench = new BenchStation(shop), joint = new JointStation(shop), machines = new RigStation(shop), process = new ProcessStation(shop, machines), haul = new HaulStation(shop), office = new OfficeStation(shop), engineering = new EngStation(shop), inquiry = new InquiryStation(shop);
+const lathe = new LatheStation(shop, renderer), mill = new MillStation(shop, renderer), bench = new BenchStation(shop), joint = new JointStation(shop), machines = new RigStation(shop, renderer), process = new ProcessStation(shop, machines), haul = new HaulStation(shop), office = new OfficeStation(shop), engineering = new EngStation(shop), inquiry = new InquiryStation(shop);
 const specks = new Specks(scene);
 const proving = new StandStation(shop, renderer);
 const launch = new Launch(shop, site, STANDS.pad.at, STANDS.pad.yaw);
@@ -110,7 +111,7 @@ function stand(place: Place, x = STANDS[place].at.x): void {
   if (renderer.xr.isPresenting) {
     // Put the player's head, not the middle of their room, on the spot.
     const head = camera.position.clone().setY(0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); rig.position.sub(head);
-  } else { camera.position.set(0, 1.6, back); camera.rotation.set(look, 0, 0); camera.fov = fov; camera.updateProjectionMatrix(); }
+  } else { const own = place === 'rig' ? machines.pose : null; camera.position.set(0, 1.6, own?.back ?? back); camera.rotation.set(own?.look ?? look, 0, 0); camera.fov = fov; camera.updateProjectionMatrix(); }
   seat(place, x);
 }
 /** Hang the crew board where it can be seen from there. */
@@ -119,8 +120,8 @@ function seat(place: Place, x: number): void {
   board.place(reach.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).add(v(x, 0, at.z)), yaw + turn);
 }
 const HOW: Record<Place, string> = {
-  lathe: 'Pick a cut, start the spindle, then drag the two handwheels round. Clockwise on the right wheel moves the tool in.',
-  mill: 'Drag the two wheels to move the table. Drag the lever down to lower the quill. Roll the mouse wheel to look closer.',
+  lathe: 'Pick a cut, start the spindle, then drag the two handwheels round. Clockwise on the right wheel moves the tool in. Roll the mouse wheel over one for 0.001 at a time.',
+  mill: 'Drag the two wheels to move the table, or roll the mouse wheel over one for 0.001 at a time. Drag the lever down to lower the quill.',
   bench: 'Hold the mouse on a pin to heat it. When it glows, hold Space to feed solder.',
   joint: 'Drag the flange onto the pipe. Then drag the wrench handle clockwise on each bolt.',
   process: 'Pick a step, set it up, do it. Drag the part to turn it, Shift-drag to move it, roll the wheel to bring it closer.',
@@ -128,7 +129,7 @@ const HOW: Record<Place, string> = {
   eng: 'The work that happens on paper. Press the buttons, type numbers on the keyboard, drag the part to turn it.',
   inquiry: 'Find what moved first, look at the pieces, read how each was made, then convince the board. Drag a piece to turn it.',
   stand: 'Work out the loads, line up the valves, set the red lines, run it, then work out what it did. Type numbers on the keyboard.',
-  rig: 'Read the card on the right. Drag a wheel round, push a lever up, press a switch. Watch the gauges on the left.',
+  rig: 'Drag a wheel round or roll the mouse wheel over it for fine steps. Shift goes finer. Roll anywhere else to zoom the close-up.',
   haul: 'W and S drive, A and D steer, R and F raise and lower. Lift it before you roll. E steps off.',
   hangar: 'Arrow keys move the crane, R and F lift and lower. W, A, S and D walk. The two wheels turn and level the load.',
   pad: 'Load it, count it down, launch it. The flight manual is on the screen.',
@@ -265,7 +266,10 @@ const letGo = () => { for (const k of [haul.keys, hoist.keys]) for (const n of O
 for (const [type, on] of [['keydown', 1], ['keyup', 0]] as const) addEventListener(type, (e) => { if (on && (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey)) return; for (const [name, way] of KEYS[e.code] ?? []) for (const k of [haul.keys, hoist.keys]) if (name in k) k[name] = on * way; });
 for (const type of ['keydown', 'keyup'] as const) addEventListener(type, (e) => { if (type === 'keydown' && (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey)) return; if (type === 'keydown') held.add(e.code); else held.delete(e.code); if (type === 'keydown' && !e.repeat && e.code === 'KeyE') stepOff(); if (type === 'keydown' && !e.repeat && e.code === 'KeyM') showMap(); });
 addEventListener('blur', () => { held.clear(); letGo(); bench.feeding = false; hands.releaseAll(); });
-renderer.domElement.addEventListener('wheel', (e) => { if (hands.reach(e.deltaY) || (here === 'process' && process.torch.press(-e.deltaY * 0.001))) return; camera.fov = Math.max(12, Math.min(80, camera.fov + e.deltaY * 0.03)); camera.updateProjectionMatrix(); }, { passive: true });
+/** Roll the wheel over a control to turn it one mark at a time. */
+let rolled = 0;
+function notch(e: WheelEvent): boolean { const by = hands.over()?.userData.nudge as ((n: number) => void) | undefined; if (!by) return false; const far = e.deltaY || e.deltaX; rolled -= e.deltaMode ? far * 33 : far; const n = Math.trunc(rolled / 40); if (n) { rolled -= n * 40; by(Math.sign(n) * Math.min(3, Math.abs(n)) * (e.shiftKey ? 0.2 : 1)); } return true; }
+renderer.domElement.addEventListener('wheel', (e) => { if (notch(e)) return; const lens_ = here === 'rig' && machines.rig ? machines.loupe : here === 'lathe' ? lathe.loupe : here === 'mill' ? mill.loupe : null; if (lens_?.on) { lens_.zoom(Math.exp(-e.deltaY * 0.0012)); return; } if (hands.reach(e.deltaY) || (here === 'process' && process.torch.press(-e.deltaY * 0.001))) return; camera.fov = Math.max(12, Math.min(80, camera.fov + e.deltaY * 0.03)); camera.updateProjectionMatrix(); }, { passive: true });
 const lens = new Lens(renderer, scene, camera), draw = () => { if (renderer.xr.isPresenting || !lens.level) renderer.render(rig.parent as THREE.Scene, camera); else lens.render(rig.parent as THREE.Scene, camera); };
 const fit = () => { const { clientWidth: w, clientHeight: h } = $('view'); renderer.setSize(w, h); lens.size(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
 // If a graphics chip gets the glow wrong, the picture is worth more than the glow.
@@ -305,7 +309,7 @@ function watch(dt: number): void {
   if (slow < 4) return;
   plain();
 }
-function plain(): void { renderer.shadowMap.enabled = fine.on = false; for (const top of [scene, space.scene, ...proving.plain()]) top.traverse((o) => { if (o instanceof THREE.Mesh && o.material instanceof THREE.Material) o.material.needsUpdate = true; }); }
+function plain(): void { Loupe.lean(); renderer.shadowMap.enabled = fine.on = false; for (const top of [scene, space.scene, ...proving.plain()]) top.traverse((o) => { if (o instanceof THREE.Mesh && o.material instanceof THREE.Material) o.material.needsUpdate = true; }); }
 
 /** The driver goes where the machine goes. */
 let was = { x: 0, z: 0, yaw: 0 };

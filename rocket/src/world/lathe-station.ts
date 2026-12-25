@@ -6,6 +6,7 @@ import { YOU } from '../sim/program';
 import { INK, Panel } from '../vr/panel';
 import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, rod, turned, type Shop } from './kit';
 import { INCH, flangeGeometry } from './rocket';
+import { Loupe } from './loupe';
 import { detail } from './surface';
 
 const AT = new THREE.Vector3(SPOTS.lathe[0], 0, SPOTS.lathe[1]);
@@ -38,7 +39,8 @@ export class LatheStation {
   private wasBroken = false;
   private sinceDraw = 0;
 
-  constructor(private readonly shop: Shop) {
+  readonly loupe: Loupe;
+  constructor(private readonly shop: Shop, renderer: THREE.WebGLRenderer) {
     const g = this.root; g.position.copy(AT); shop.scene.add(g);
     const body = new THREE.Group(), coat = paint(0x2f5f78, 0.1, 0.36), pale = paint(0xa9aea6, 0.05, 0.4); g.add(body);
     // Two pedestals, a chip tray, and the bed with its polished ways.
@@ -72,6 +74,7 @@ export class LatheStation {
     this.flood = add(g, new THREE.CylinderGeometry(0.003, 0.0055, 0.075, 16, 1, true), new THREE.MeshStandardMaterial({ color: 0xdff2ee, transparent: true, opacity: 0.55, roughness: 0.1 }), 0.012, 1.262, -0.03); this.flood.rotation.x = -0.75;
     this.chips = new THREE.InstancedMesh(new THREE.BoxGeometry(0.004, 0.001, 0.0015), paint(0xe8dcc0, 0.5, 0.3), 60); this.chips.frustumCulled = false; g.add(this.chips);
     this.panel.mesh.position.set(-0.05, 1.735, -0.3); this.panel.mesh.rotation.x = -0.08; g.add(this.panel.mesh); shop.hands.touchable.add(this.panel.mesh);
+    this.loupe = new Loupe(shop, renderer, 0.56, [this.panel.mesh]); this.loupe.root.position.set(0.68, 1.62, 0.02); this.loupe.root.rotation.y = -0.42; g.add(this.loupe.root); this.loupe.aim({ on: g, at: [0.012, SPINDLE.y + 0.004, 0.04], from: [-0.08, 0.1, 0.2], what: 'The tool and the work' });
     this.begin(0); this.lathe.running = false;
   }
 
@@ -87,6 +90,7 @@ export class LatheStation {
       if (axis === 'turn') { if (!this.lathe.running) { this.lathe.spin -= rad / 2; this.chuck.rotation.x -= rad / 2; } } else if (axis === 'X') this.move(turns * 0.1, 0, dt); // clockwise goes in, like a screw
       else this.move(0, -turns * (this.lathe.tool === 'groove' ? 0.04 : 0.2), dt); // clockwise goes right
     } };
+    pivot.userData.nudge = (n: number) => pivot.userData.target.turn((-n * 2 * Math.PI) / 100, 0.1);
     this.shop.hands.touchable.add(pivot);
     return face;
   }
@@ -122,6 +126,7 @@ export class LatheStation {
   }
 
   update(dt: number, here: boolean): void {
+    if (here) this.loupe.update(dt);
     const l = this.lathe, { sound, news } = this.shop;
     if (this.power && l.running) {
       const stop = l.tool === 'groove' ? 0.06 : this.step === 1 ? 0.55 : -0.06, dir = l.tool === 'groove' ? 1 : -1; // it stops by what the readout says
