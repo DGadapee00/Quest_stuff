@@ -25,7 +25,7 @@ You go everywhere on foot. Walls, benches and machines are solid. A machine wake
 - **Screen:** W, A, S and D walk, Shift runs, drag to look. E steps off a cart. The arrow keys, R and F work the crane.
 - **Headset:** left stick walks, hold X to run, right stick turns, Y steps off a cart. Trigger or grip grabs, presses and turns. The edges of the view darken while you move, which helps with motion sickness.
 
-**Map** (or M) lists every place, for skipping a long walk. "Always jump" there turns walking off.
+**Map** (or M) lists every place, for skipping a long walk. "Always jump" there turns walking off. If part of a computer screen goes black, press **Glow on** to turn the glow off.
 
 The part on the workshop bench, and the loose pieces of the valve, pump and engine, can be picked up and turned any way, with one hand or two. With a mouse: drag, Shift-drag, and the wheel to bring it nearer.
 

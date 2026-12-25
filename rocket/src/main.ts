@@ -268,6 +268,9 @@ addEventListener('blur', () => { held.clear(); letGo(); bench.feeding = false; h
 renderer.domElement.addEventListener('wheel', (e) => { if (hands.reach(e.deltaY) || (here === 'process' && process.torch.press(-e.deltaY * 0.001))) return; camera.fov = Math.max(12, Math.min(80, camera.fov + e.deltaY * 0.03)); camera.updateProjectionMatrix(); }, { passive: true });
 const lens = new Lens(renderer, scene, camera), draw = () => { if (renderer.xr.isPresenting || !lens.level) renderer.render(rig.parent as THREE.Scene, camera); else lens.render(rig.parent as THREE.Scene, camera); };
 const fit = () => { const { clientWidth: w, clientHeight: h } = $('view'); renderer.setSize(w, h); lens.size(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+// If a graphics chip gets the glow wrong, the picture is worth more than the glow.
+const glow = $('glow'), glowLabel = () => { glow.textContent = lens.level ? 'Glow on' : 'Glow off'; }; try { if (store?.getItem('glow') === 'no') lens.level = 0; } catch { /* leave it on */ } glowLabel();
+glow.addEventListener('click', () => { lens.level = lens.level ? 0 : 2; glowLabel(); try { store?.setItem('glow', lens.level ? 'yes' : 'no'); } catch { /* not saved */ } });
 new ResizeObserver(() => { if (!renderer.xr.isPresenting) fit(); }).observe($('view')); fit();
 $('view').append(VRButton.createButton(renderer, { optionalFeatures: ['local-floor', 'hand-tracking'] }));
 let settle = 0;
@@ -295,7 +298,7 @@ function watch(dt: number): void {
   if (!renderer.xr.isPresenting) {
     // On a screen: below 28 frames a second for three seconds, give up one thing. One long wait counts as a second at most.
     if (document.hidden || !fine.on) return; slow = Math.max(0, slow + (dt > 1 / 28 ? Math.min(1, dt) : -dt)); if (slow < 3) return; slow = 0;
-    if (lens.level) { lens.level--; renderer.setPixelRatio(1); fit(); } else plain(); return;
+    if (lens.level) { lens.level--; renderer.setPixelRatio(1); fit(); glowLabel(); } else plain(); return;
   }
   if (!renderer.shadowMap.enabled) return;
   slow = Math.max(0, slow + (dt > 1 / 60 ? dt : -dt));

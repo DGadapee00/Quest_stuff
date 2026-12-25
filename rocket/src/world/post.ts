@@ -13,7 +13,9 @@ THREE.ShaderChunk.opaque_fragment += '\n{ bvec3 oddBits = equal(floatBitsToUint(
 export class Lens {
   private readonly composer: EffectComposer; private readonly pass: RenderPass; private readonly last: ShaderPass; private readonly bloom: UnrealBloomPass; /** 2 is everything, 1 leaves out the mirror in the floor, 0 draws straight to the screen. */ level = 2; private readonly glass = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); private readonly under = new THREE.PerspectiveCamera();
   constructor(private readonly renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
-    this.composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })); this.pass = new RenderPass(scene, camera); this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.42, 0.7, 1.15);
+    this.composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })); this.pass = new RenderPass(scene, camera); this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.42 * 4, 0.7, 1.15);
+    // What the glow is made from is kept in plain bytes, a quarter as bright. A byte cannot hold "not a number", whatever the chip does.
+    this.bloom.renderTargetBright.texture.type = THREE.UnsignedByteType; const pick = this.bloom.materialHighPassFilter; pick.fragmentShader = pick.fragmentShader.replace(/}\s*$/, 'gl_FragColor = vec4(clamp(gl_FragColor.rgb * .25, 0., 1.), 1.); }'); pick.blending = THREE.NoBlending;
     this.last = new ShaderPass({ uniforms: { tDiffuse: { value: null }, time: { value: 0 }, open: { value: 1 } }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: `varying vec2 u; uniform sampler2D tDiffuse; uniform float time, open;
       vec3 film(vec3 x) { x *= open * .82; vec3 a = x * (2.51 * x + .03), b = x * (2.43 * x + .59) + .14; return clamp(a / b, 0., 1.); }
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + time) * 43758.5453); }
