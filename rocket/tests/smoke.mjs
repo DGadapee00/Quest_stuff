@@ -1,4 +1,4 @@
-/** Plays the built game in a browser. `mouse`, `stack`, `hands`, `mission`, `office`, `dev`, `eng`, `stand`, `inquiry` and `walk` use a flat screen, `headset` an emulated Quest 3 with two controllers. */
+/** Plays the built game in a browser. `mouse`, `stack`, `hands`, `mission`, `office`, `dev`, `eng`, `stand`, `inquiry` and `walk` use a flat screen, `picture` checks the full picture for strong graphics cards, on a screen and in a headset, `headset` an emulated Quest 3 with two controllers. */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { preview } from 'vite';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const which = process.argv[2]; if (!['mouse', 'jobs', 'hands', 'mission', 'office', 'dev', 'eng', 'stand', 'stack', 'inquiry', 'walk', 'headset'].includes(which)) throw new Error('Say mouse, jobs, hands, mission, office, dev, eng, stand, stack, inquiry, walk or headset');
+const which = process.argv[2]; if (!['mouse', 'jobs', 'hands', 'mission', 'office', 'dev', 'eng', 'stand', 'stack', 'inquiry', 'walk', 'headset', 'picture'].includes(which)) throw new Error('Say mouse, jobs, hands, mission, office, dev, eng, stand, stack, inquiry, walk, headset or picture');
 // The office questions and the careful operators, straight from the source, so the answers here cannot drift from it.
 const scratch = `node_modules/.smoke-${process.pid}`; process.env.OFFICE = `${process.cwd()}/${scratch}/office.mjs`; process.env.OPERATORS = `${scratch}/operators.js`;
 if (which === 'dev') await build({ entryPoints: ['src/sim/dev/index.ts'], bundle: true, format: 'esm', outfile: process.env.OFFICE, logLevel: 'error' });
@@ -435,6 +435,25 @@ try {
   // The bracket in the engineering office is a real thing to pick up.
   const vrPart = await page.evaluate(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), E = shop.engineering, { right } = device.controllers; shop.travel('eng'); for (let i = 0; i < 100 && (E.busy || !E.view); i++) await wait(50); await wait(200); const b = E.body, g = b.geometry; let k = 0; const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i) - 30, p.getY(i)) < Math.hypot(p.getX(k) - 30, p.getY(k))) k = i; const at = world(b, p.getX(k), p.getY(k), p.getZ(k)); hand('right', at); await wait(250); right.updateButtonValue('trigger', 1); await wait(250); const from = world(E.model); at.y += 0.15; hand('right', at); await wait(250); const up = world(E.model).y - from.y, held = shop.hands.hands.some((h) => h.held?.object === E.model); right.updateButtonValue('trigger', 0); await wait(100); return { up, held, shown: b.layers.isEnabled(0) }; });
   assert.ok(vrPart.held && vrPart.shown && Math.abs(vrPart.up - 0.15) < 0.02, JSON.stringify(vrPart));
+  }
+  if (which === 'picture') {
+  // Every place, drawn the full way. Nothing may come out black, blank or blown out. In a headset both eyes must see the same room.
+  const look = async (vr) => {
+    const context = await browser.newContext({ viewport: { width: 480, height: 270 } }), page = await context.newPage(); page.setDefaultTimeout(180000); page.on('pageerror', (e) => problems.push(e.stack)); page.on('console', (m) => { if (m.type() === 'error' || /WebGL: INVALID|not valid/.test(m.text())) problems.push(m.text().slice(0, 1500)); });
+    if (vr) { await page.addInitScript({ path: 'node_modules/iwer/build/iwer.min.js' }); await page.addInitScript(() => { const d = new IWER.XRDevice(IWER.metaQuest3); d.installRuntime({ forceInstall: true }); d.stereoEnabled = true; window.device = d; }); }
+    await page.goto(`${url}?picture=ultra`, { waitUntil: 'commit' }); await page.waitForFunction(() => window.shop); assert.match(await page.textContent('#glow'), /Picture: Ultra/);
+    await page.evaluate(() => { document.querySelector('#map').click(); shop.walk(false); shop.program.state.office.mode = 'open'; const v = document.querySelector('#view'); v.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:99'; });
+    if (vr) { await page.evaluate(() => document.querySelector('#VRButton').click()); await page.waitForFunction(() => shop.renderer.xr.isPresenting); await page.waitForTimeout(1500); }
+    for (const place of vr ? ['hangar', 'pad'] : ['office', 'hangar', 'lathe', 'bench', 'pad', 'stand', 'space', 'moon']) {
+      const got = await page.evaluate(([place, vr]) => new Promise((done) => { shop.travel(place); shop.full.fixed = 1; let n = 0; shop.renderer.setAnimationLoop(() => {
+        if (n < 0) return; shop.frame(0.02); shop.draw(0.02); if (++n < 3) return; n = -1; const gl = shop.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, d = new Uint8Array(4 * w * h); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d);
+        const part = (x0, x1) => { let sum = 0, dark = 0, white = 0, all = 0; for (let y = 0; y < h; y += 3) for (let x = x0; x < x1; x += 3) { const i = (y * w + x) * 4, l = d[i] * 0.3 + d[i + 1] * 0.6 + d[i + 2] * 0.1; sum += l; dark += l < 2; white += l > 250; all++; } return { mean: sum / all, dark: dark / all, white: white / all }; }; done(vr ? [part(0, w >> 1), part(w >> 1, w)] : [part(0, w)]);
+      }); }), [place, vr]); await snap(page, `picture-${vr ? 'vr-' : ''}${place}`);
+      const far = place === 'space' || place === 'moon'; for (const e of got) assert.ok(e.mean > (far ? 6 : 25) && e.mean < 190 && e.dark < (far ? 0.85 : 0.25) && e.white < 0.12, `${place}: ${JSON.stringify(got)}`); if (vr) assert.ok(Math.abs(got[0].mean - got[1].mean) < 14, `the eyes disagree at the ${place}: ${JSON.stringify(got)}`);
+    }
+    await context.close();
+  };
+  await look(false); await look(true);
   }
   assert.deepEqual(problems, []);
   console.log(`${which} play-through passed.`);

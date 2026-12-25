@@ -13,6 +13,7 @@ import { INK, Panel } from '../vr/panel';
 import { COLOR, add, bake, canvasTexture, darkMetal, metal, paint, type Shop } from './kit';
 import { Moonscape } from './moonscape';
 import { drawKnob } from './process-station';
+import * as Round from './round';
 
 type View = 'trip' | 'earth' | 'moon' | 'ship';
 const VIEWS: [View, string][] = [['trip', 'Whole trip'], ['earth', 'Earth'], ['moon', 'Moon'], ['ship', 'Ship']];
@@ -65,14 +66,14 @@ export class Space {
     const dots = new THREE.BufferGeometry(); dots.setAttribute('position', new THREE.BufferAttribute(stars, 3)); dots.setAttribute('color', new THREE.BufferAttribute(tint, 3)); const sky = new THREE.Points(dots, new THREE.PointsMaterial({ size: 1.7, sizeAttenuation: false, vertexColors: true, toneMapped: false })); sky.frustumCulled = false; scene.add(sky);
 
     // A dark round floor with a lit edge, and the ring the model floats over.
-    const floor = new THREE.Group(); add(floor, new THREE.CylinderGeometry(3, 3.1, 0.12, 128), paint(0x141b22, 0.6, 0.32), 0, -0.06, -0.8); add(floor, new THREE.TorusGeometry(3.02, 0.014, 12, 160).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff8a3d, toneMapped: false }), 0, 0, -0.8);
-    add(floor, new THREE.CylinderGeometry(0.62, 0.74, 0.5, 96), paint(0x1b242d, 0.7, 0.3), 0, 0.25, MIDDLE.z); add(floor, new THREE.TorusGeometry(0.6, 0.016, 14, 128).rotateX(Math.PI / 2), metal(), 0, 0.5, MIDDLE.z); add(floor, new THREE.TorusGeometry(0.5, 0.006, 10, 128).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x79c0ff, toneMapped: false }), 0, 0.505, MIDDLE.z); add(floor, new THREE.CylinderGeometry(0.49, 0.49, 0.01, 96), darkMetal(), 0, 0.5, MIDDLE.z); bake(floor); room.add(floor);
+    const floor = new THREE.Group(); add(floor, new Round.CylinderGeometry(3, 3.1, 0.12, 128), paint(0x141b22, 0.6, 0.32), 0, -0.06, -0.8); add(floor, new Round.TorusGeometry(3.02, 0.014, 12, 160).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff8a3d, toneMapped: false }), 0, 0, -0.8);
+    add(floor, new Round.CylinderGeometry(0.62, 0.74, 0.5, 96), paint(0x1b242d, 0.7, 0.3), 0, 0.25, MIDDLE.z); add(floor, new Round.TorusGeometry(0.6, 0.016, 14, 128).rotateX(Math.PI / 2), metal(), 0, 0.5, MIDDLE.z); add(floor, new Round.TorusGeometry(0.5, 0.006, 10, 128).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x79c0ff, toneMapped: false }), 0, 0.505, MIDDLE.z); add(floor, new Round.CylinderGeometry(0.49, 0.49, 0.01, 96), darkMetal(), 0, 0.5, MIDDLE.z); bake(floor); room.add(floor);
     const light = new THREE.DirectionalLight(0xfff6e6, 3.4); light.position.set(-4, 1.8, 2.5); room.add(light, new THREE.HemisphereLight(0x8fb4dd, 0x20262c, 0.35));
 
-    room.add(model); const ball = (r: number, m: THREE.Material) => { const b = new THREE.Mesh(new THREE.SphereGeometry(r, 96, 64), m); model.add(b); return b; };
+    room.add(model); const ball = (r: number, m: THREE.Material) => { const b = new THREE.Mesh(new Round.SphereGeometry(r, 96, 64), m); model.add(b); return b; };
     this.earth = ball(RE / MM, new THREE.MeshStandardMaterial({ map: earthMap, roughness: 0.65 })); this.clouds = ball((RE / MM) * 1.008, new THREE.MeshStandardMaterial({ color: 0xffffff, alphaMap: tex('clouds', false), transparent: true, depthWrite: false, roughness: 1 })); this.earth.add(this.clouds);
     // A thin blue edge where the air is.
-    const air = new THREE.Mesh(new THREE.SphereGeometry((RE / MM) * 1.025, 96, 64), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, vertexShader: 'varying vec3 n; varying vec3 e; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.); n = normalize(normalMatrix * normal); e = normalize(-p.xyz); gl_Position = projectionMatrix * p; }', fragmentShader: 'varying vec3 n; varying vec3 e; void main(){ float k = pow(clamp(1. + dot(n, e) * 3.4, 0., 1.), 2.) ; gl_FragColor = vec4(.35, .62, 1., (1. - k) * .55 * smoothstep(0., .25, -dot(n, e))); }' })); this.earth.add(air);
+    const air = new THREE.Mesh(new Round.SphereGeometry((RE / MM) * 1.025, 96, 64), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, vertexShader: 'varying vec3 n; varying vec3 e; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.); n = normalize(normalMatrix * normal); e = normalize(-p.xyz); gl_Position = projectionMatrix * p; }', fragmentShader: 'varying vec3 n; varying vec3 e; void main(){ float k = pow(clamp(1. + dot(n, e) * 3.4, 0., 1.), 2.) ; gl_FragColor = vec4(.35, .62, 1., (1. - k) * .55 * smoothstep(0., .25, -dot(n, e))); }' })); this.earth.add(air);
     this.moon = ball(RM / MM, new THREE.MeshStandardMaterial({ map: moonMap, bumpMap: tex('moon-height', false), bumpScale: 6, roughness: 1 }));
     this.ship = new THREE.Mesh(new THREE.OctahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })); model.add(this.ship);
     const tag = (words: string) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTexture(256, 64, (c) => { c.font = '600 40px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#dbe7f2'; c.fillText(words, 128, 34); }), transparent: true, depthTest: false, toneMapped: false })); model.add(s); return s; }; this.tags = { earth: tag('Earth'), moon: tag('Moon'), ship: tag('Ship') };
@@ -81,7 +82,7 @@ export class Space {
     const orbit = line(0x9aa7b3, 1.2, 0.35); orbit.geometry.setPositions(Array.from({ length: 257 }, (_, i) => { const a = (i / 256) * Math.PI * 2; return [(MOON / MM) * Math.cos(a), 0, (MOON / MM) * Math.sin(a)]; }).flat());
 
     // Take hold of space and turn it.
-    const grip = new THREE.Mesh(new THREE.SphereGeometry(0.85, 32, 20), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })); grip.position.copy(MIDDLE); let was: [number, number] = [0, 0];
+    const grip = new THREE.Mesh(new Round.SphereGeometry(0.85, 32, 20), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })); grip.position.copy(MIDDLE); let was: [number, number] = [0, 0];
     grip.userData.target = { kind: 'slide', grab: () => { was = [this.yaw, this.tilt]; }, move: (d: THREE.Vector3) => { this.yaw = was[0] + d.x * 2.4; this.tilt = Math.max(-1.5, Math.min(1.5, was[1] + d.y * -2.4)); }, drop: () => {} }; room.add(grip); shop.hands.touchable.add(grip);
     this.paper.mesh.position.set(-1.08, 1.5, -1.05); this.paper.mesh.rotation.y = 0.72; this.console.mesh.position.set(1.1, 1.5, -1.05); this.console.mesh.rotation.y = -0.72; room.add(this.paper.mesh, this.console.mesh); for (const p of [this.paper, this.console, this.dash]) shop.hands.touchable.add(p.mesh);
 

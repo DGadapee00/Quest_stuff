@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { finer, ultra } from './grade';
 
 /**
  * Fine detail for every painted and metal surface: brush marks, orange peel, scratches and handling wear, down to about a
@@ -21,7 +22,7 @@ function tile(kind: Finish): THREE.DataTexture {
   for (let i = 0; i < (kind === 'rubber' ? 10 : 46); i++) { let [x, y] = [next() * N, next() * N]; const a = next() * 6.283, long = 20 + next() * 130, deep = 0.35 + next() * 0.6, bow = (next() - 0.5) * 0.01; for (let k = 0; k < long; k++) { x += Math.cos(a + bow * k); y += Math.sin(a + bow * k); const c = at(Math.round(x), Math.round(y)); h[c] -= deep * Math.sin((k / long) * Math.PI); rough[c] += 0.35; } }
   const data = new Uint8Array(N * N * 4), k = kind === 'peel' ? 60 : 46, byte = (v: number) => Math.max(0, Math.min(255, Math.round(128 + v)));
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 4; data[i] = byte((h[at(x - 1, y)] - h[at(x + 1, y)]) * k); data[i + 1] = byte((h[at(x, y - 1)] - h[at(x, y + 1)]) * k); data[i + 2] = byte(rough[y * N + x] * 150); data[i + 3] = 255; }
-  const t = new THREE.DataTexture(data, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; tiles.set(kind, t); return t;
+  const t = new THREE.DataTexture(data, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = ultra ? 8 : 1; t.needsUpdate = true; tiles.set(kind, t); return t;
 }
 
 export const finishOf = (metalness: number, roughness: number): Finish => metalness > 0.55 ? 'brushed' : roughness > 0.6 ? 'rubber' : 'peel';
@@ -38,7 +39,7 @@ export const mirror = { gGlass: { value: null as THREE.Texture | null }, gView: 
 let ground: THREE.CanvasTexture | undefined;
 export function worn(color: number, rough: number, joints = 1): THREE.MeshStandardMaterial {
   if (!ground) {
-    const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d')!; let seed = 5; const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647, soft = (n: number, r0: number, r1: number, ink: (a: number) => string, a: number) => { for (let i = 0; i < n; i++) { const [x, y, r] = [next() * 1024, next() * 1024, r0 + next() * (r1 - r0)]; for (const dx of [-1024, 0, 1024]) for (const dy of [-1024, 0, 1024]) { if (x + dx < -r || x + dx > 1024 + r || y + dy < -r || y + dy > 1024 + r) continue; const f = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r); f.addColorStop(0, ink(a)); f.addColorStop(1, ink(0)); g.fillStyle = f; g.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r); } } };
+    const c = document.createElement('canvas'); c.width = c.height = 1024 * finer; const g = c.getContext('2d')!; g.scale(finer, finer); let seed = 5; const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647, soft = (n: number, r0: number, r1: number, ink: (a: number) => string, a: number) => { for (let i = 0; i < n; i++) { const [x, y, r] = [next() * 1024, next() * 1024, r0 + next() * (r1 - r0)]; for (const dx of [-1024, 0, 1024]) for (const dy of [-1024, 0, 1024]) { if (x + dx < -r || x + dx > 1024 + r || y + dy < -r || y + dy > 1024 + r) continue; const f = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r); f.addColorStop(0, ink(a)); f.addColorStop(1, ink(0)); g.fillStyle = f; g.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r); } } };
     // Red: light and dark. Green: how dull. Blue: the joints.
     g.fillStyle = 'rgb(128,128,0)'; g.fillRect(0, 0, 1024, 1024); soft(70, 60, 260, (a) => `rgba(100,170,0,${a})`, 0.3); soft(60, 40, 200, (a) => `rgba(155,85,0,${a})`, 0.3); soft(26, 5, 26, (a) => `rgba(70,60,0,${a})`, 0.5);
     for (let i = 0; i < 9000; i++) { const v = Math.floor(80 + next() * 100); g.fillStyle = `rgba(${v},${120 + Math.floor(next() * 60)},0,.28)`; g.fillRect(next() * 1024, next() * 1024, 1 + next() * 2, 1 + next() * 2); }
@@ -47,7 +48,7 @@ export function worn(color: number, rough: number, joints = 1): THREE.MeshStanda
     // A crack or two, and the saw cuts.
     for (let i = 0; i < 3; i++) { let [x, y, a] = [next() * 900 + 60, next() * 900 + 60, next() * 6.283]; g.strokeStyle = 'rgba(62,210,0,.6)'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 22; k++) { a += (next() - 0.5) * 1.1; x += Math.cos(a) * 9; y += Math.sin(a) * 9; g.lineTo(x, y); } g.stroke(); }
     g.globalCompositeOperation = 'lighter'; g.strokeStyle = 'rgb(0,0,255)'; g.lineWidth = 5; g.strokeRect(0, 0, 1024, 1024); g.globalCompositeOperation = 'source-over';
-    ground = new THREE.CanvasTexture(c); ground.wrapS = ground.wrapT = THREE.RepeatWrapping; ground.anisotropy = 4;
+    ground = new THREE.CanvasTexture(c); ground.wrapS = ground.wrapT = THREE.RepeatWrapping; ground.anisotropy = ultra ? 16 : 4;
   }
   const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.02 }), tile = ground;
   m.onBeforeCompile = (s) => {
@@ -58,6 +59,9 @@ export function worn(color: number, rough: number, joints = 1): THREE.MeshStanda
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 gA = texture2D(gTile, gPos / 6.).rgb, gB = texture2D(gTile, (gPos.yx + 3.7) / 19.3).rgb; float gCut = gA.b * gJoint; diffuseColor.rgb *= (1. + (gA.r - .5) * .75 + (gB.r - .5) * .55) * (1. - .55 * gCut);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nfloat gWet = smoothstep(.56, .43, texture2D(gTile, (gPos + 11.) / 31.).g) * gJoint; roughnessFactor = mix(clamp(roughnessFactor + (gA.g - .5) * .5 + (gB.g - .5) * .45 + gCut * .4, .06, 1.), .07, gWet * .85); diffuseColor.rgb *= 1. - .45 * gWet;');
+    // Up close, concrete has grit and little pits, and the trowel left it not quite flat.
+    if (ultra) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { float gE = .0022, gH = texture2D(gTile, gPos * 1.7).g; vec2 gL = vec2(gH - texture2D(gTile, (gPos + vec2(gE, 0.)) * 1.7).g, gH - texture2D(gTile, (gPos + vec2(0., gE)) * 1.7).g); vec2 gW = vec2(sin(gPos.x * 1.3 + sin(gPos.y * .8)), sin(gPos.y * 1.1 + sin(gPos.x * .9))) * .0022; normal = normalize(normal + (viewMatrix * vec4((gL.x * .5 + gW.x) * (1. - gWet), 0., (gL.y * .5 + gW.y) * (1. - gWet), 0.)).xyz * smoothstep(14., 2., length(vViewPosition))); }`);
   };
   m.customProgramCacheKey = () => `worn${fine.on}`; return m;
 }

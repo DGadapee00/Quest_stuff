@@ -4,7 +4,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Program } from '../sim/program';
 import type { Interaction } from '../vr/interaction';
 import type { Sound } from './sound';
+import { finer } from './grade';
 import { detail, finishOf, mixed } from './surface';
+import * as Round from './round';
 
 /** What every station is handed. */
 export interface Shop { scene: THREE.Scene; camera: THREE.Camera; program: Program; hands: Interaction; sound: Sound; news: (text: string, bad?: boolean) => void; travel: (place: Place) => void; /** Step back from whatever you were running. */ leave?: () => void; /** Where the player is. */ at: () => Place }
@@ -28,18 +30,18 @@ export function add(parent: THREE.Object3D, geometry: THREE.BufferGeometry, mate
 /** A box with broken edges, as a machinist would leave them. `edge` is the radius in meters, 14 mm at most. */
 export function box(p: THREE.Object3D, w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, edge?: number): THREE.Mesh {
   const least = Math.min(w, h, d), most = Math.max(w, h, d);
-  return add(p, new RoundedBoxGeometry(w, h, d, most < 0.06 ? 1 : 2, Math.min(edge ?? 0.012, 0.014, least * 0.3)), m, x, y, z);
+  return add(p, new RoundedBoxGeometry(w, h, d, (most < 0.06 ? 1 : 2) * finer, Math.min(edge ?? 0.012, 0.014, least * 0.3)), m, x, y, z);
 }
 /** A cylinder lying along x, starting at x. */
 export const rod = (p: THREE.Object3D, r0: number, r1: number, length: number, x: number, y: number, z: number, m: THREE.Material, open = false, sides = 48) =>
-  add(p, new THREE.CylinderGeometry(r1, r0, length, sides, 1, open).rotateZ(-Math.PI / 2).translate(length / 2, 0, 0), m, x, y, z);
+  add(p, new Round.CylinderGeometry(r1, r0, length, sides, 1, open).rotateZ(-Math.PI / 2).translate(length / 2, 0, 0), m, x, y, z);
 /** A solid of revolution standing up. The outline is [radius, height] and is rounded off between points. */
 export function turned(p: THREE.Object3D, outline: [number, number][], m: THREE.Material, x = 0, y = 0, z = 0, smooth = 40): THREE.Mesh {
   const points = new THREE.CatmullRomCurve3(outline.map(([r, h]) => new THREE.Vector3(r, h, 0)), false, 'centripetal').getPoints(smooth).map((q) => new THREE.Vector2(Math.max(0.0001, q.x), q.y));
-  return add(p, new THREE.LatheGeometry(points, 48), m, x, y, z);
+  return add(p, new Round.LatheGeometry(points, 48), m, x, y, z);
 }
 export function pipe(p: THREE.Object3D, points: [number, number, number][], radius: number, m: THREE.Material): THREE.Mesh {
-  return add(p, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((q) => new THREE.Vector3(...q)), false, 'catmullrom', 0.25), points.length * 14, radius, 14), m);
+  return add(p, new Round.TubeGeometry(new THREE.CatmullRomCurve3(points.map((q) => new THREE.Vector3(...q)), false, 'catmullrom', 0.25), points.length * 14, radius, 14), m);
 }
 
 const isPlain = (m: THREE.MeshStandardMaterial): boolean => !!(m.userData.paint || m.userData.mixed) && m.side === THREE.FrontSide;
@@ -73,7 +75,7 @@ export function bake(group: THREE.Object3D, shadows = true): void {
 // ---- painted surfaces ----
 export function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, repeat?: [number, number]): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')!);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8 * finer;
   if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); }
   return t;
 }

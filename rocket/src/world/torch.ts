@@ -3,6 +3,7 @@ import { CELLS, RODS, TACKS, Tig, type Rod } from '../sim/tig';
 import type { Hand } from '../sim/shop/process';
 import { INK, type Panel } from '../vr/panel';
 import { add, bake, canvasTexture, metal, paint, type Shop } from './kit';
+import * as Round from './round';
 
 /** Inches of arc for each meter you lift your hand: a tenth of an inch is an inch of hand. */
 const REACH = 4, START = 0.0175, NO_TURN = new THREE.Quaternion();
@@ -13,10 +14,10 @@ export class Torch {
   tig: Tig | null = null; /** How far the tip is off the metal, in meters of hand. */ lift = START; /** The mouse wheel is the pedal. */ foot = 1; /** Space bar. */ dipping = false;
   private readonly beads: THREE.InstancedMesh; private readonly arc: THREE.Mesh; private readonly wire = new THREE.Group(); private readonly fill: THREE.MeshStandardMaterial; private last = 0; private readonly rest = new THREE.Vector3(0.36, 0.99, 0.2); private inHand = false; private dip = 0; private readonly spot = new THREE.Vector3();
   constructor(private readonly shop: Shop, private readonly bench: THREE.Group, private readonly tool: THREE.Object3D) {
-    this.beads = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 18, 12), new THREE.MeshStandardMaterial({ metalness: 0.9, roughness: 0.28 }), CELLS); this.beads.frustumCulled = false; for (let i = 0; i < CELLS; i++) this.beads.setColorAt(i, new THREE.Color(1, 1, 1)); bench.add(this.beads);
+    this.beads = new THREE.InstancedMesh(new Round.SphereGeometry(1, 18, 12), new THREE.MeshStandardMaterial({ metalness: 0.9, roughness: 0.28 }), CELLS); this.beads.frustumCulled = false; for (let i = 0; i < CELLS; i++) this.beads.setColorAt(i, new THREE.Color(1, 1, 1)); bench.add(this.beads);
     const glow = canvasTexture(128, 128, (g) => { const f = g.createRadialGradient(64, 64, 2, 64, 64, 64); f.addColorStop(0, 'rgba(255,255,255,1)'); f.addColorStop(0.12, 'rgba(210,232,255,.95)'); f.addColorStop(0.4, 'rgba(110,160,255,.28)'); f.addColorStop(1, 'rgba(60,110,255,0)'); g.fillStyle = f; g.fillRect(0, 0, 128, 128); });
     this.arc = add(bench, new THREE.PlaneGeometry(0.11, 0.11), new THREE.MeshBasicMaterial({ map: glow, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); this.arc.castShadow = false;
-    const { wire } = this; this.fill = metal().clone() as THREE.MeshStandardMaterial; add(wire, new THREE.CylinderGeometry(0.0016, 0.0016, 0.3, 12).rotateX(Math.PI / 2).translate(0, 0, -0.12), this.fill); const grip = new THREE.Group(); add(grip, new THREE.CylinderGeometry(0.007, 0.007, 0.07, 16).rotateX(Math.PI / 2), paint(0x2f5f78, 0, 0.5), 0, 0, 0.02); add(grip, new THREE.SphereGeometry(0.045, 10, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })); bake(grip); wire.add(grip);
+    const { wire } = this; this.fill = metal().clone() as THREE.MeshStandardMaterial; add(wire, new Round.CylinderGeometry(0.0016, 0.0016, 0.3, 12).rotateX(Math.PI / 2).translate(0, 0, -0.12), this.fill); const grip = new THREE.Group(); add(grip, new Round.CylinderGeometry(0.007, 0.007, 0.07, 16).rotateX(Math.PI / 2), paint(0x2f5f78, 0, 0.5), 0, 0, 0.02); add(grip, new Round.SphereGeometry(0.045, 10, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })); bake(grip); wire.add(grip);
     wire.userData.target = { kind: 'tool', grab: () => { this.inHand = true; }, drop: () => { this.inHand = false; bench.add(wire); } }; shop.hands.touchable.add(wire); bench.add(wire); this.show(false);
   }
   begin(amps: number, limits: [number, number]): void { this.tig = new Tig(amps, ...limits); this.last = 0; this.lift = START; this.foot = 1; }
