@@ -154,7 +154,7 @@ class Roll extends Rig {
 class Printer extends Rig {
   readonly name = 'Metal printer';
   readonly card = ['Argon in until oxygen is under 0.1 percent. Metal powder burns.', 'Heat into the metal: watts divided by speed. Aim for 60 to 90 J per cubic mm.', 'Powder dose: 1.2 to 1.6 layers. Too little starves the far edge. Too much spills over and trips the machine.', 'If it stops, the plate cools and shrinks. Bring the level back to zero before you start again.', 'Then, in this order: shake the powder out until the scale stops falling, heat to relieve stress, cut it off the plate.'];
-  readonly controls = [lever('argon', 'Argon'), wheel('watts', 'Laser', 0, 500, 100), wheel('speed', 'Scan speed', 300, 2000, 200), lever('dose', 'Powder dose', 0, 2.5), wheel('level', 'Plate level', -150, 150, 30, 0), flip('go', 'Print'), flip('shake', 'Shake'), flip('relief', 'Stress relief'), flip('cut', 'Cut off the plate')];
+  readonly controls = [lever('argon', 'Argon'), wheel('watts', 'Laser', 0, 400, 80), wheel('speed', 'Scan speed', 300, 2000, 200), lever('dose', 'Powder dose', 0, 2.5), wheel('level', 'Plate level', -150, 150, 30, 0), flip('go', 'Print'), flip('shake', 'Shake'), flip('relief', 'Stress relief'), flip('cut', 'Cut off the plate')];
   layers = 0; private o2 = 21; private slip = 0; private stops = 0; private readonly trip = 35 + 25 * this.luck(930); private powder = 1; private relaxed = 0; private wait = 0; private hot = 70;
   get heat(): number { return this.at('watts') / (this.at('speed') * 0.1 * 0.04); }
   protected run(dt: number): void {

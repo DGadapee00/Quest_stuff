@@ -8,7 +8,7 @@ Build an orbital rocket in a hangar, by hand and with a robot crew, then fly it 
 npm ci
 npm run dev      # http://localhost:5173
 npm test         # the rules, the machines and the flight
-npm run smoke    # plays the built game thirteen ways, some in an emulated Quest 3 (needs Playwright)
+npm run smoke    # plays the built game fifteen ways, some in an emulated Quest 3 (needs Playwright)
 npm run build
 ```
 
@@ -40,9 +40,17 @@ You go everywhere on foot. Walls, benches and machines are solid. A machine wake
 - **Screen:** W, A, S and D walk, Shift runs, drag to look. E steps off a cart. The arrow keys, R and F work the crane.
 - **Headset:** left stick walks, hold X to run, right stick turns, Y steps off a cart. Trigger or grip grabs, presses and turns. The edges of the view darken while you move, which helps with motion sickness.
 
+**What do I do now?** The orange button at the top of the screen always says your next step, and pressing it takes you there. **Path** shows every step from the letter to launch, in nine chapters. In the headset it is the first page of the board, and “Next step” is on your left wrist.
+
+**The guide** follows you about and opens at the page for whatever you are standing at: how to run each machine, the order of steps for each part, how to read the P&ID, what each line under Interfaces means, and a word list you can search. Press H, or **Guide**. In the headset, click the left stick or press the button on your left wrist.
+
 **Map** (or M) lists every place, for skipping a long walk. "Always jump" there turns walking off. **Picture**, beside it, changes how much the graphics card draws. If a computer screen goes black or runs slowly, press it for a lighter one.
 
 The part on the workshop bench, and the loose pieces of the valve, pump and engine, can be picked up and turned any way, with one hand or two. With a mouse: drag, Shift-drag, and the wheel to bring it nearer.
+
+## Real machines
+
+Every machine in the shop is based on a real one. [docs/machines.md](docs/machines.md) lists them, what each can do, where ours differs, and the source.
 
 ## The loop
 
@@ -142,6 +150,9 @@ The engineering office calculates for real:
 | `src/sim/inquiry.ts`, `clues.ts` | The investigation: what the lab can find, and how the board checks a story. |
 | `src/sim/walk.ts` | The floor map: what is solid, and the way round it. |
 | `src/sim/shop/` | Step-by-step work. One file per part lists its steps, settings and hidden faults. `library.ts` holds the reference pages. |
+| `src/sim/path.ts` | The one path through everything, and what comes next. |
+| `src/sim/manual/` | The pages of the guide and its word list. |
+| `src/sim/reference.ts` | The real machine behind each of ours. |
 | `src/sim/office/` | The design book, test plan, build plan, sign-ons and readiness review. |
 | `src/sim/eng/` | The engineering office: `fem.ts` is the stress solver, `bracket.ts` the part, `icd.ts` the interfaces, `code.ts` the flight code and the rocket it flies, `range.ts` the path and who is under it. |
 | `src/sim/formulas.ts` | The formula for every sum, in LaTeX. `npm run formulas` typesets them with MathJax (Apache 2.0) into `src/world/formulas.json`, so the game carries only the outlines. |

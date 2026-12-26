@@ -39,6 +39,9 @@ import { Sound } from './world/sound';
 import { Full } from './world/full';
 import { NAMES as PICTURES, chip, pace, picture, ultra } from './world/grade';
 import { Rays } from './world/rays';
+import { Manual, Wrist } from './world/manual';
+import { sheetFor } from './sim/manual';
+import { path } from './sim/path';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 let store: Storage | undefined; try { store = localStorage; } catch { /* play on unsaved */ }
@@ -103,7 +106,7 @@ function work(id: PartId): void {
   const no = program.held(id); if (no && /signed on/.test(no) && office.page !== 'sign') { news(no, true); office.open('sign', id); return; } if (no && !/signed on/.test(no)) { news(no, true); go(next(program.state).go); return; }
   if (id === 'computer') travel('bench'); else if (id === 'loxFlange') travel(program.state.turned ? 'mill' : 'lathe'); else { process.open(id as RecipeId); travel('process'); }
 }
-office.onGo = go; board.onNext = () => go(next(program.state).go); process.onHeld = (id) => { office.page = 'home'; work(id); };
+office.onGo = go; board.onGo = go; board.onNext = () => go(next(program.state).go); process.onHeld = (id) => { office.page = 'home'; work(id); };
 hoist.onDrive = (id) => haul.fetch(id);
 launch.onFollow = () => { travel('space'); space.follow(); };
 launch.onInquiry = () => inquiry.open();
@@ -235,6 +238,27 @@ function travel(place: Place, jump = false): void {
   heading = null; hands.releaseAll(); here = place; stand(place);
   settleIn(place);
 }
+// ---- the guide, and the path on a flat screen ----
+const manual = new Manual(shop), wrist = new Wrist(shop, manual, () => manual.show('now')); shop.help = (id) => manual.show(id);
+/** The page for what is in front of you. */
+manual.here = () => {
+  if (here === 'process') return process.torch.tig ? 'torch' : `part ${process.current}`; if (here === 'rig') return machines.rig ? `rig ${machines.kind}` : 'now'; if (here === 'joint') return 'wrench'; if (here === 'lathe' || here === 'mill' || here === 'bench' || here === 'inquiry' || here === 'pad') return here; if (here === 'space' || here === 'moon') return 'space';
+  if (here === 'hangar' || here === 'haul') return 'fit'; if (here === 'eng') return `eng ${engineering.topic}`; if (here === 'dev') return `dev ${developing.step}`; if (here === 'stand') return proving.page === 'pid' || proving.outside ? 'pid' : 'stand';
+  if (here === 'office') return office.page === 'sign' ? sheetFor({ place: 'part', id: office.job }, program.state) : sheetFor({ place: 'office', page: office.page }, program.state); return 'now';
+};
+board.onHow = (to) => manual.show(sheetFor(to, program.state));
+/** On a flat screen the guide and the path sit at the side of the window: the same screens, only not in the world. */
+let docked: 'guide' | 'way' | null = null;
+function dock(what: typeof docked): void { docked = what; const box = $('dock'); box.replaceChildren(); box.hidden = !what; box.classList.toggle('wide', what === 'way'); if (what) box.append((what === 'guide' ? manual : board).panel.canvas); for (const id of ['guide', 'way']) $(id).setAttribute('aria-pressed', String(id === what)); }
+manual.onShow = (open) => { if (renderer.xr.isPresenting) return; if (open) dock('guide'); else if (docked === 'guide') dock(null); };
+$('guide').addEventListener('click', () => manual.toggle()); $('way').addEventListener('click', () => { if (docked === 'way') { dock(null); return; } if (manual.open) manual.hide(); board.view = 'path'; dock('way'); });
+$('step').addEventListener('click', () => { if (docked === 'way') dock(null); board.onNext(); });
+$('dock').addEventListener('click', (e) => { const c = e.target; if (!(c instanceof HTMLCanvasElement)) return; const r = c.getBoundingClientRect(), was = here, going = heading, by = docked === 'guide' ? manual.panel : board.panel; by.press(new THREE.Vector2((e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height)); if (docked === 'way' && (here !== was || heading !== going)) dock(null); });
+$('dock').addEventListener('wheel', (e) => { if (docked === 'guide') manual.leaf(Math.sign(e.deltaY)); e.stopPropagation(); }, { passive: true });
+// Before anyone else hears the key: while you type a word to look up, nothing else moves.
+addEventListener('keydown', (e) => { if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey) return; if (manual.key(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); return; } if (e.key === 'Escape' && docked) { if (docked === 'guide') manual.hide(); else dock(null); } else if (e.code === 'KeyH' && !e.repeat) manual.toggle(); }, { capture: true });
+let told = '';
+function todo(): void { const p = path(program.state), m = p.chapters[p.chapter].marks[p.mark], say = `${m.name}|${p.text}`; if (say === told) return; told = say; $('step-name').textContent = `Next: ${m.name}`; $('step-text').textContent = p.text; $('step').title = p.text; }
 board.onMake = (id) => work(id);
 board.onRollOut = () => { const no = program.held('flight'); if (no) { news(no, true); office.open('ready'); } else if (program.grounded) news(program.grounded, true); else if (program.rollOut()) { site.rollOut(); travel('pad'); news('Rolling out.'); } };
 board.onNewRocket = () => { if (sure !== 'new') { sure = 'new'; news('Press it again to scrap this rocket and start over. What the crew has learned, they keep.', true); setTimeout(() => { sure = ''; }, 4000); return; } sure = ''; program.restart(seed()); machines.forget(); haul.forget(); proving.forget(); engineering.forget(); developing.forget(); lathe.lathe.reset(); mill.fresh(); bench.board.reset(); save(store, program.state); news('A clean hangar. What first?'); };
@@ -304,14 +328,14 @@ glow.addEventListener('click', () => { const to = !lens.level ? 'ultra' : pictur
 new ResizeObserver(() => { if (!renderer.xr.isPresenting) fit(); }).observe($('view')); fit();
 $('view').append(VRButton.createButton(renderer, { optionalFeatures: ['local-floor', 'hand-tracking'] }));
 let settle = 0;
-renderer.xr.addEventListener('sessionstart', () => { settle = 3; }); // head tracking needs a few frames before it can be trusted
-renderer.xr.addEventListener('sessionend', () => { fit(); stand(here); });
-let snapped = false;
+renderer.xr.addEventListener('sessionstart', () => { settle = 3; dock(null); manual.hide(); }); // head tracking needs a few frames before it can be trusted
+renderer.xr.addEventListener('sessionend', () => { manual.hide(); fit(); stand(here); });
+let snapped = false, clicked = false;
 function sticks(dt: number): void {
   if (here === 'haul') letGo(); push.set(0, 0, 0);
   for (const s of hands.sources()) {
     const [, , x = 0, y = 0] = s.gamepad?.axes ?? [];
-    if (s.handedness === 'left' && s.gamepad?.buttons[5]?.pressed) stepOff();
+    if (s.handedness === 'left' && s.gamepad?.buttons[5]?.pressed) stepOff(); if (s.handedness === 'left') { const down = !!s.gamepad?.buttons[3]?.pressed; if (down && !clicked) manual.toggle(); clicked = down; }
     // Behind a machine the sticks drive it: left to roll and steer, right to raise.
     if (here === 'haul') { if (s.handedness === 'left') Object.assign(haul.keys, { go: Math.abs(y) > 0.15 ? -y : 0, steer: Math.abs(x) > 0.15 ? x : 0 }); else haul.keys.raise = Math.abs(y) > 0.3 ? -y : 0; continue; }
     if (s.handedness === 'left') push.set(Math.hypot(x, y) > 0.2 ? x : 0, Math.hypot(x, y) > 0.2 ? y : 0, s.gamepad?.buttons[4]?.pressed ? 1 : 0);
@@ -346,16 +370,16 @@ function ride(): void {
   was = s; site.light('haul', s.x, s.z); board.place(v(-1.25, 1.5, -0.1).applyAxisAngle(v(0, 1, 0), s.yaw).add(v(s.x, 0, s.z)), s.yaw + 1.2);
 }
 
-const clock = new THREE.Clock(); let sinceSave = 0;
+const clock = new THREE.Clock(); let sinceSave = 0, sinceTodo = 1;
 function frame(dt: number): void {
-  if (settle && --settle === 0) { if (here === 'floor') put(eye().x, eye().z, rig.rotation.y); else stand(here); if (feet) news('Left stick walks, and hold X to run. Right stick turns. The line on the floor leads to your next job.'); }
+  if (settle && --settle === 0) { if (here === 'floor') put(eye().x, eye().z, rig.rotation.y); else stand(here); if (feet) news('Left stick walks, and hold X to run. Right stick turns. Click the left stick for the guide. The line on the floor leads to your next step.'); }
   if (renderer.xr.isPresenting) sticks(dt);
   stroll(dt);
   hands.update(dt); program.tick(dt);
   site.update(dt, launch.flying); site.facility.tick(dt, eye()); hoist.update(dt, here === 'hangar' && !program.state.onPad); machines.update(dt, here === 'rig'); haul.update(dt, here === 'haul'); office.update(here === 'office'); engineering.update(dt, here === 'eng'); developing.update(dt, here === 'dev'); inquiry.update(here === 'inquiry'); proving.update(dt, here === 'stand'); if (here !== 'stand' && here !== 'space' && here !== 'moon') specks.update(dt, camera); sound.update(); ride();
   // Stand in front of whatever is on the hook.
   if (here === 'hangar' && !program.state.onPad && Math.abs(hoist.standAt - shownX) > 0.01) { if (feet && Math.abs(hoist.standAt - shownX) > 1) aim('hangar'); else stand('hangar', hoist.standAt); }
-  lathe.update(dt, here === 'lathe'); mill.update(dt, here === 'mill'); bench.update(dt, here === 'bench'); joint.update(here === 'joint'); process.update(dt, here === 'process'); space.update(dt, here === 'space' || here === 'moon' ? here : null); launch.update(dt, here === 'pad'); board.update(here);
+  lathe.update(dt, here === 'lathe'); mill.update(dt, here === 'mill'); bench.update(dt, here === 'bench'); joint.update(here === 'joint'); process.update(dt, here === 'process'); space.update(dt, here === 'space' || here === 'moon' ? here : null); launch.update(dt, here === 'pad'); board.update(here); manual.follow(dt, camera, rig, renderer.xr.isPresenting); manual.update(); wrist.update(renderer.xr.isPresenting ? hands.side('left') : null); if ((sinceTodo += dt) > 0.4) { sinceTodo = 0; todo(); }
   if ((sinceSave += dt) > 2) { sinceSave = 0; save(store, program.state); }
 }
 addEventListener('pagehide', () => save(store, program.state));
@@ -363,4 +387,4 @@ $('wait').remove(); travel(program.state.onPad ? 'pad' : program.state.office.mo
 renderer.setAnimationLoop(() => { const dt = clock.getDelta(); watch(dt); frame(Math.min(0.05, dt)); draw(dt); });
 
 // For the browser test, and for poking at things from the console.
-Object.assign(window, { shop: { at: shop.at, program, lathe, mill, bench, joint, process, machines, haul, office, engineering, developing, inquiry, proving, specks, hoist, site, launch, hands, board, space, camera, rig, renderer, ground, guide, zones, walk: (on: boolean) => { feet = on; }, travel, command, frame, plain, draw, lens, full, rays } });
+Object.assign(window, { shop: { manual, wrist, dock, at: shop.at, program, lathe, mill, bench, joint, process, machines, haul, office, engineering, developing, inquiry, proving, specks, hoist, site, launch, hands, board, space, camera, rig, renderer, ground, guide, zones, walk: (on: boolean) => { feet = on; }, travel, command, frame, plain, draw, lens, full, rays } });

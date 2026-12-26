@@ -69,6 +69,8 @@ export class Interaction {
   enter(scene: THREE.Scene): void { for (const h of this.hands) scene.add(h.dot); }
   /** The controllers, for sticks and buttons. */
   sources(): XRInputSource[] { return this.hands.flatMap((h) => h.source ? [h.source] : []); }
+  /** The hand itself, to hang something on. */
+  side(which: 'left' | 'right'): THREE.Object3D | null { return this.hands.find((h) => !h.mouse && h.source?.handedness === which)?.object ?? null; }
   get inHeadset(): boolean { return this.renderer.xr.isPresenting; }
   /** How far the trigger is pulled on the hand holding this, 0 to 1. Null for a mouse, or if nobody holds it. */
   squeeze(object: THREE.Object3D): number | null { const h = this.hands.find((q) => !q.mouse && q.held?.object === object); return h ? h.source?.gamepad?.buttons[0]?.value ?? 1 : null; }

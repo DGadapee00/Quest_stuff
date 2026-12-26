@@ -1,4 +1,4 @@
-/** Plays the built game in a browser. `mouse`, `stack`, `hands`, `mission`, `office`, `dev`, `eng`, `stand`, `inquiry` and `walk` use a flat screen, `picture` checks the full picture for strong graphics cards, on a screen and in a headset, `headset` an emulated Quest 3 with two controllers. */
+/** Plays the built game in a browser. `mouse`, `stack`, `hands`, `mission`, `office`, `dev`, `eng`, `stand`, `inquiry` and `walk` use a flat screen, `picture` checks the full picture for strong graphics cards, on a screen and in a headset, `guide` the path and the guide on a screen, `headset` and `hand` (the guide again) an emulated Quest 3 with two controllers. */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { preview } from 'vite';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const which = process.argv[2]; if (!['mouse', 'jobs', 'hands', 'mission', 'office', 'dev', 'eng', 'stand', 'stack', 'inquiry', 'walk', 'headset', 'picture'].includes(which)) throw new Error('Say mouse, jobs, hands, mission, office, dev, eng, stand, stack, inquiry, walk, headset or picture');
+const which = process.argv[2]; if (!['mouse', 'jobs', 'hands', 'mission', 'office', 'dev', 'eng', 'stand', 'stack', 'inquiry', 'walk', 'headset', 'picture', 'guide', 'hand'].includes(which)) throw new Error('Say mouse, jobs, hands, mission, office, dev, eng, stand, stack, inquiry, walk, headset, picture, guide or hand');
 // The office questions and the careful operators, straight from the source, so the answers here cannot drift from it.
 const scratch = `node_modules/.smoke-${process.pid}`; process.env.OFFICE = `${process.cwd()}/${scratch}/office.mjs`; process.env.OPERATORS = `${scratch}/operators.js`;
 if (which === 'dev') await build({ entryPoints: ['src/sim/dev/index.ts'], bundle: true, format: 'esm', outfile: process.env.OFFICE, logLevel: 'error' });
@@ -361,7 +361,7 @@ try {
   await page.waitForTimeout(200); await tap('console', 255, 808); assert.equal(await page.evaluate(() => shop.space.phase), 'fly', 'the button carries on'); await skip(page, 180);
   assert.ok(await page.evaluate(() => shop.space.result?.ok), JSON.stringify(await page.evaluate(() => shop.space.result))); await page.evaluate(() => shop.space.settle());
   const after = await page.evaluate(() => { const { state } = shop.program; return [state.books.cash, state.done, state.deal, state.onPad]; }); assert.ok(after[0] > cash + 30000, `${cash} to ${after[0]}`); assert.deepEqual(after.slice(1), [['peregrine'], null, false]);
-  } else {
+  } else if (which === 'headset') {
   page = await open(true);
   await page.waitForFunction(() => document.querySelector('#VRButton')?.textContent.includes('ENTER VR'));
   await page.click('#VRButton'); await page.waitForTimeout(800);
@@ -454,6 +454,32 @@ try {
     await context.close();
   };
   await look(false); await look(true);
+  }
+  if (which === 'guide') {
+  // The path and the guide, at the side of a flat screen.
+  page = await open(false); await page.evaluate(() => { shop.program.state.office.mode = 'new'; shop.travel('office'); }); await page.waitForTimeout(700); assert.match(await page.textContent('#step'), /Read the letter/, 'one next step is always on the screen');
+  const tap = async (panel, label) => { await page.waitForTimeout(120); const at = await page.evaluate(([src, label]) => { const p = new Function('shop', `return ${src}`)(window.shop), f = p.find(label), r = p.canvas.getBoundingClientRect(); return f && r.width ? [r.x + (f[0] / p.w) * r.width, r.y + (f[1] / p.h) * r.height] : null; }, [panel, label]); assert.ok(at, `no button says "${label}"`); await page.mouse.click(...at); await page.waitForTimeout(150); }, way = (l) => tap('shop.board.panel', l), book = (l) => tap('shop.manual.panel', l), at = () => page.evaluate(() => [shop.manual.open, shop.manual.id, shop.manual.view]);
+  await page.click('#way'); await way('Chapter: Build'); await snap(page, 'g1-path'); await way('Step: Turbopump'); await way('How'); assert.deepEqual(await at(), [true, 'part pump', 'sheet']); await snap(page, 'g2-part'); await page.keyboard.press('h'); assert.ok(!(await page.evaluate(() => shop.manual.open)));
+  await page.keyboard.press('h'); await book('Look up'); const x = await page.evaluate(() => shop.rig.position.toArray()); await page.keyboard.type('kbaud'); await page.waitForTimeout(300); assert.equal(await page.evaluate(() => shop.manual.words), 'kbaud'); assert.deepEqual(await page.evaluate(() => shop.rig.position.toArray()), x, 'typing does not walk you about'); assert.ok(await page.evaluate(() => shop.manual.open), 'an h in a word does not shut it'); await snap(page, 'g3-lookup'); await book('Where I am');
+  // It keeps up with where you are, until you turn to a page yourself.
+  for (const [place, id] of [['joint', 'wrench'], ['hangar', 'fit'], ['eng', 'eng part'], ['stand', 'stand']]) { await page.evaluate((p) => { shop.program.state.office.mode = 'open'; shop.travel(p); }, place); await page.waitForTimeout(200); assert.deepEqual(await at(), [true, id, 'sheet'], place); } await page.evaluate(() => { shop.machines.practice('press'); }); await page.waitForTimeout(200); assert.equal((await at())[1], 'rig press'); await book('Next step'); await page.evaluate(() => shop.travel('hangar')); await page.waitForTimeout(150); assert.equal((await at())[1], 'now');
+  await page.keyboard.press('h'); await page.evaluate(() => { shop.program.state.office.mode = 'open'; shop.travel('stand'); shop.proving.page = 'pid'; }); await page.waitForTimeout(200); await click(page, 'shop.proving.panel', 'What do these mean?'); assert.equal((await at())[1], 'pid'); await snap(page, 'g4-pid'); await page.keyboard.press('Escape'); assert.ok(!(await at())[0]);
+  await page.evaluate(() => { shop.engineering.open('joints'); }); await page.waitForTimeout(400); const ask = () => page.evaluate(() => { const p = shop.engineering.panel; p.press({ x: 0.08, y: 1 - (196 + 4 * 142 + 94) / p.h }); }); await ask(); await page.waitForTimeout(200); assert.equal(await page.evaluate(() => shop.engineering.row), 'bits'); await snap(page, 'g5-kbaud');
+  await page.click('#step'); assert.ok(await page.evaluate(() => shop.at() !== 'eng'), 'the orange button goes to the next step');
+  }
+  if (which === 'hand') {
+  // The same guide in a headset: beside you, facing you, worked with a pointed hand and from the wrist.
+  page = await open(true); await page.waitForFunction(() => document.querySelector('#VRButton')?.textContent.includes('ENTER VR')); await page.click('#VRButton'); await page.waitForTimeout(900);
+  const vr = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), { left, right } = device.controllers, m = shop.manual, mesh = m.panel.mesh, V = shop.camera.position.constructor; shop.travel('joint'); await wait(300);
+    const stick = async () => { left.updateButtonValue('thumbstick', 1); await wait(150); left.updateButtonValue('thumbstick', 0); await wait(150); }; await stick(); const opened = m.open && mesh.visible, page = m.id; await wait(300);
+    const gap = () => { const a = mesh.getWorldPosition(new V()), b = shop.camera.getWorldPosition(new V()), d = a.clone().sub(b), f = shop.camera.getWorldDirection(new V()); return [d.length(), Math.acos(d.normalize().dot(f)) * 57.3, new V(0, 0, 1).applyQuaternion(mesh.getWorldQuaternion(shop.camera.quaternion.clone())).dot(d.negate())]; }, near = gap();
+    /** Point the right hand at a button and pull the trigger. */
+    const press = async (panel, label) => { const f = panel.find(label); if (!f) return false; const { width, height } = panel.mesh.geometry.parameters; panel.mesh.updateWorldMatrix(true, false); const to = panel.mesh.localToWorld(new V((f[0] / panel.w - 0.5) * width, (0.5 - f[1] / panel.h) * height, 0)), n = new V(0, 0, 1).applyQuaternion(panel.mesh.getWorldQuaternion(shop.camera.quaternion.clone())), from = to.clone().addScaledVector(n, 0.25); const o = shop.camera.clone(); o.position.copy(from); o.lookAt(to); shop.rig.updateWorldMatrix(true, false); const q = shop.rig.getWorldQuaternion(o.quaternion.clone()).invert().multiply(o.quaternion); shop.rig.worldToLocal(from); right.position.set(from.x, from.y, from.z); right.quaternion.set(q.x, q.y, q.z, q.w); await wait(200); right.updateButtonValue('trigger', 1); await wait(150); right.updateButtonValue('trigger', 0); await wait(200); return true; };
+    const was = m.at; await press(m.panel, 'More'); const turned = m.at - was; device.quaternion.set(0, 1, 0, 0); let nearest = 9; for (let i = 0; i < 200 && (i < 10 || gap()[1] > 45); i++) { await wait(60); nearest = Math.min(nearest, gap()[0]); } const after = gap(); device.quaternion.set(0, 0, 0, 1); await wait(1500); await stick(); const shut = !m.open && !mesh.visible; await press(shop.wrist.panel, 'Next step'); const next = m.open && m.id; await press(shop.wrist.panel, 'Close the guide'); return { opened, page, near, turned, nearest, after, shut, next, closed: !m.open };
+  });
+  assert.ok(vr.opened, 'a click of the left stick opens it'); assert.equal(vr.page, 'wrench'); for (const g of [vr.near, vr.after]) assert.ok(g[0] > 0.4 && g[0] < 1.1 && g[1] < 60 && g[2] > 0.85, `beside you, and facing you: ${JSON.stringify(vr)}`); assert.ok(vr.nearest > 0.4, `it swings round you, not through you: ${vr.nearest}`); assert.equal(vr.turned, 1, 'the page turns under a finger'); assert.ok(vr.shut && vr.next === 'now' && vr.closed, JSON.stringify(vr));
+  await page.evaluate(() => shop.manual.show('pid')); await page.waitForTimeout(500); await snap(page, 'g6-vr');
   }
   assert.deepEqual(problems, []);
   console.log(`${which} play-through passed.`);

@@ -65,10 +65,10 @@ export class Pocket extends Rig {
 /** Four holes drilled in plate, then threaded. */
 export const HOLES = { count: 4, thick: 20, through: 22, thread: 18, pitch: 1.25, clear: -8 };
 export class Tapper extends Rig {
-  readonly name = 'Drill and tap center';
-  readonly card = ['Coolant on. Drill at about 2,000 rpm.', 'Push the quill down. Chips pack in the hole behind the drill. Before they reach 70 percent, let go and it comes up to clear them.', 'It moves to the next hole by itself once one is through.', 'With all four drilled, put the tap in and slow down to about 240 rpm.', 'A tap must go down exactly one thread for each turn. Hold the quill where the match reads 100 percent.'];
-  readonly controls = [flip('tap', 'Tap in'), wheel('rpm', 'Spindle', 0, 3000, 600), flip('wet', 'Coolant'), spring('down', 'Quill')];
-  readonly holes = Array.from({ length: HOLES.count }, () => ({ deep: 0, thread: 0 })); /** Which one the tool is over. */ hole = 0; /** The tip, below the face of the plate. */ tip = HOLES.clear; pack = 0; match = 100; private off = 0; private lean = 0; cutting = false;
+  readonly name = 'Column drill';
+  readonly card = ['Coolant on. Drill at about 1,400 rpm.', 'Push the quill down. Chips pack in the hole behind the drill. Before they reach 70 percent, let go and it comes up to clear them.', 'It moves to the next hole by itself once one is through.', 'With all four drilled, put the tap in and slow down to about 240 rpm.', 'A tap must go down exactly one thread for each turn. Hold the quill where the match reads 100 percent.'];
+  readonly controls = [flip('tap', 'Tap in'), wheel('rpm', 'Spindle', 0, 1500, 300), flip('wet', 'Coolant'), spring('down', 'Quill')];
+  readonly holes = Array.from({ length: HOLES.count }, () => ({ deep: 0, thread: 0 })); /** Which one the tool is over. */ hole = 0; /** The tip, below the face of the plate. */ tip = HOLES.clear; pack = 0; match = 100; private off = 0; private lean = 0; private hot = 0; cutting = false;
   protected run(dt: number): void {
     const tap = this.on('tap'), h = this.holes[this.hole], rpm = this.at('rpm'), push = this.at('down'), done = tap ? h.thread : h.deep, end = tap ? HOLES.thread : HOLES.through; this.cutting = false;
     if (push < 0.02) {
@@ -82,7 +82,7 @@ export class Tapper extends Rig {
     if (tap) {
       const v = push * 10; this.match = mean(this.match, (v / ((rpm / 60) * HOLES.pitch)) * 100, dt, 0.3); this.tip = h.thread = Math.min(end, this.tip + v * dt); this.off = soon(this.off, Math.abs(this.match - 100) > 14, dt); if (this.off > 0.5) this.marks.add('stripped'); if (this.off > 0.5 && (this.match > 190 || !this.on('wet') && this.match > 130)) this.break('It squealed and stopped. The tap is broken off in the hole.', 'The tap was driven far faster than its thread.');
     } else {
-      const v = push * 4 * Math.min(1.3, rpm / 2000); this.tip = h.deep = Math.min(end, this.tip + v * dt); this.pack += v * dt * (0.03 + 0.005 * h.deep) * (this.on('wet') ? 1 : 2); if (this.pack > 0.8) this.marks.add('scored'); if (this.pack > 1.2) this.break('The drill locked in its own chips and broke.', 'The drill was never lifted to clear its chips.'); if (rpm > 2700) this.marks.add('burntlip');
+      const v = push * 4 * Math.min(1.3, rpm / 1400); this.tip = h.deep = Math.min(end, this.tip + v * dt); this.pack += v * dt * (0.03 + 0.005 * h.deep) * (this.on('wet') ? 1 : 2); if (this.pack > 0.8) this.marks.add('scored'); if (this.pack > 1.2) this.break('The drill locked in its own chips and broke.', 'The drill was never lifted to clear its chips.'); if (!this.on('wet')) { this.hot += dt; if (this.hot > 6) this.marks.add('burntlip'); }
     }
   }
   get drilled(): number { return this.holes.filter((h) => h.deep >= HOLES.through - 0.01).length; } get threaded(): number { return this.holes.filter((h) => h.thread >= HOLES.thread - 0.01).length; }
@@ -157,7 +157,7 @@ export class Gauger extends Rig {
 }
 export const TOLD_WALL: Record<string, [head: string, why: string]> = {
   chattered: ['The face is covered in waves', 'The load was over 100 percent for too long. Take less depth, or feed slower.'], welded: ['Metal has welded itself to the cutter', 'Aluminum was cut without coolant. It tears the wall after that.'], thinfloor: ['The floor is too thin', 'It went well past the depth on the card. That wall holds pressure.'],
-  scored: ['The holes are scored', 'Chips packed over 80 percent. Lift the drill sooner to clear them.'], burntlip: ['The drill has lost its edge', 'Over 2,700 rpm is too fast for this drill.'], stripped: ['A thread is torn', 'The quill did not keep to one thread for each turn. Hold the match near 100 percent.'],
+  scored: ['The holes are scored', 'Chips packed over 80 percent. Lift the drill sooner to clear them.'], burntlip: ['The drill has lost its edge', 'It was drilled dry. Aluminum stuck to the lip and tore it.'], stripped: ['A thread is torn', 'The quill did not keep to one thread for each turn. Hold the match near 100 percent.'],
   underthick: ['The plate is too thin', 'More than 0.25 mm under. It cannot be put back.'], overthick: ['The plate is still too thick', 'More than 0.25 mm over what the card asks. Take one more light pass.'], sprangback: ['It sprang back bowed', 'The clamps pulled it flat while it was cut. Let go, and the bow came back into the top face.'], stepped: ['There are steps in the face', 'The last pass did not go over the whole plate.'], ridged: ['The face is ridged', 'The last pass was fed at over 50 percent. Slow down for the finish.'],
   unchecked: ['The numbers are wrong by the size of the tip', 'The probe was never set on the check ball before you measured.'], struck: ['The probe was driven in too hard', 'Over 6 mm a second. The stylus bends before it trips, so the bore reads big.'], bunched: ['The touches are all on one side', 'A circle cannot be found from one piece of its edge. Leave no stretch over 130 degrees.'], wrongcall: ['You made the wrong call', `The limit is ${BORE.dia} mm, give or take ${BORE.tol}. Compare the bore with that before you tag it, or let it through.`],
 };

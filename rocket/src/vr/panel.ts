@@ -8,7 +8,7 @@ interface Hit { label?: string; x: number; y: number; w: number; h: number; pres
 /** A screen in the world: one canvas, one draw call, any number of buttons. Repainted only when `key` changes. */
 export class Panel {
   readonly mesh: THREE.Mesh;
-  private readonly canvas = document.createElement('canvas');
+  readonly canvas = document.createElement('canvas');
   private readonly c: CanvasRenderingContext2D;
   private readonly texture: THREE.CanvasTexture;
   private hits: Hit[] = [];
@@ -47,7 +47,7 @@ export class Panel {
   }
   measure(s: string, size: number): number { this.c.font = `450 ${size}px system-ui, sans-serif`; return this.c.measureText(s).width; }
   /** Lay something out without drawing it, to see how far it comes. */
-  ghost<T>(lay: () => T): T { const n = this.hits.length; this.c.globalAlpha = 0; try { return lay(); } finally { this.c.globalAlpha = 1; this.hits.length = n; } }
+  ghost<T>(lay: () => T): T { const n = this.hits.length, was = this.c.globalAlpha; this.c.globalAlpha = 0; try { return lay(); } finally { this.c.globalAlpha = was; this.hits.length = n; } }
   /** One outline, moved and scaled. */
   fill(path: Path2D, m: [number, number, number, number, number, number], color: string): void { this.c.save(); this.c.transform(...m); this.c.fillStyle = color; this.c.fill(path); this.c.restore(); }
   /** Somewhere to press that something else has drawn. */

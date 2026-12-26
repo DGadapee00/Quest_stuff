@@ -13,6 +13,8 @@ import { NOZZLES, whole } from '../src/sim/shop/engine-math';
 import { engineer } from './eng-hand';
 import { burn, lineUp } from './stand-hand';
 import { GOLDEN, make } from './golden';
+import { chapters, markOf, path } from '../src/sim/path';
+import { along, way } from '../src/sim/shop/way';
 import { perfect } from './helpers';
 
 const trainee = () => { const p = new Program(3); p.state.office = openOffice('train'); return p; };
@@ -49,9 +51,10 @@ test('nothing opens out of order in training, and nothing is locked in an open s
   assert.equal(gate(new Program(1).state, 'fairing'), null);
 });
 test('someone who only follows the next line gets to the pad', () => {
-  const p = trainee(); p.state.books.cash = 1e6; study(p); const seen: string[] = [];
+  const p = trainee(); p.state.books.cash = 1e6; study(p); const seen: string[] = []; let furthest = 0;
   for (let i = 0; i < 400; i++) {
-    const { text, go } = next(p.state); if (seen.at(-1) !== text) seen.push(text);
+    const { text, go } = next(p.state), way = path(p.state), on = way.chapters[way.chapter].marks[way.mark]; if (seen.at(-1) !== text) seen.push(text);
+    assert.equal(way.text, text); assert.ok(!on.done, `the path points at ${on.id}, which is done: ${text}`); if (!(go.place === 'office' && go.page === 'team')) assert.equal(on.id, markOf(go, p.state)); assert.ok(way.chapter >= furthest, `the path goes back from ${furthest} to ${way.chapters[way.chapter].name}: ${text}`); furthest = way.chapter;
     if (go.place === 'sign') p.state.office.signed[go.id] = true;
     else if (go.place === 'board') { if (p.get(go.id).status === 'inspect') { if (p.badFeatures(go.id).length) p.reject(go.id); else p.accept(go.id); } else p.order('ada', go.id); }
     else if (go.place === 'part') { if (go.id in RECIPES) assert.equal(make(p, go.id as keyof typeof RECIPES), null, go.id); else p.submit(go.id, go.id === 'loxFlange' ? { od: 4, hub: 1.75, thickness: 0.5, groove: 0.1, finish: 32, holes: 0.004 } : { joints: 8 }); }
@@ -67,4 +70,14 @@ test('someone who only follows the next line gets to the pad', () => {
 });
 test('evidence is only what was really done, and goes with the part', () => {
   const p = trainee(); study(p); assert.ok(!board.sign(p.state, 'hold', 'proven')); assert.ok(board.sign(p.state, 'hold', 'risk')); assert.match(gate(p.state, 'flight')!, /21 requirements/); assert.equal(next(freshState(1)).go.place, 'part');
+});
+
+test('the path starts with the letter, names every part and test once, and asks for nothing twice', () => {
+  const p = trainee(); p.state.office.mode = 'new'; let w = path(p.state); assert.equal(w.chapters[0].marks[0].id, 'letter'); assert.deepEqual([w.chapter, w.mark, w.done], [0, 0, 0]); p.state.office.mode = 'train'; w = path(p.state); assert.equal(w.chapters[w.chapter].marks[w.mark].id, 'walk'); assert.equal(w.done, 1);
+  const ids = w.chapters.flatMap((c) => c.marks.map((m) => m.id)); assert.equal(new Set(ids).size, ids.length); for (const q of PARTS) { assert.ok(ids.includes(`make ${q.id}`), q.id); assert.equal(ids.includes(`fit ${q.id}`), !q.sub); } for (const a of ARTICLES) assert.ok(ids.includes(`test ${a.id}`), a.id); for (const c of w.chapters) for (const m of c.marks) assert.ok(m.name.length <= 26 && m.why.length <= 110, `${m.id}: ${m.name.length} ${m.why.length}`);
+  p.state.office.mode = 'open'; assert.ok(!chapters(p.state).some((c) => c.marks.some((m) => m.go.place === 'dev' || m.go.place === 'eng'))); assert.equal(path(p.state).chapters[0].id, 'build');
+});
+test('the way through each part is the way a careful build goes', () => {
+  for (const [id, list] of Object.entries(GOLDEN)) { assert.deepEqual(way(id as keyof typeof GOLDEN), list.map(([op]) => op), id); assert.ok(way(id as keyof typeof GOLDEN).every((op) => RECIPES[id as keyof typeof RECIPES].ops.some((q) => q.id === op))); }
+  const log = (...ops: string[]) => ops.map((op) => ({ op })), at = (l: { op: string }[]) => along('gasgen', l).findIndex((q) => !q.done); assert.equal(at([]), 0); assert.equal(at(log('body', 'mr')), 2); assert.equal(at(log('mr', 'body', 'jet')), 3); assert.ok(along('gasgen', log('burn')).filter((q) => q.op === 'burn').map((q) => q.done).join() === 'true,false');
 });
