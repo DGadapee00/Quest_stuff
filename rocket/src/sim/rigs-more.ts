@@ -114,16 +114,16 @@ export class Plater extends Rig {
   readonly name = 'Nickel bath';
   readonly card = ['Warm the bath to 120 °F and start the stirrer and the filter before you turn on the current.', 'Amps times hours is thickness. The gauge is what a weighed sample says.', 'The acid is used up as it plates. Add a little when the pH passes 4.2. Under 3.4 the current makes bubbles instead of nickel.', 'Never let the current drop out. Nickel does not stick to nickel that has stood in air.', 'Slow is ductile. Fast is brittle.'];
   readonly controls = [wheel('heat', 'Bath heat', 70, 180, 20), lever('stir', 'Stirrer'), flip('filter', 'Filter pump'), wheel('amps', 'Current', 0, 100, 20), spring('acid', 'Acid')];
-  hours = 0; private warm = 72; ph = 3.9; mils = 0; private charge = 0; private bad = 0; private poor = 0; private gone = 0; private top = 0;
+  hours = 0; private warm = 72; ph = 3.9; mils = 0; private charge = 0; private heavy = 0; private bad = 0; private poor = 0; private gone = 0; private top = 0;
   protected run(dt: number): void {
     const h = 3 * dt, a = this.at('amps'); this.warm += (this.at('heat') - this.warm) * dt * 0.22; this.ph = clamp(this.ph - this.at('acid') * 0.35 * dt + a * 0.0009 * dt, 2.8, 5.6);
-    if (a < 1) { if (this.charge > 60) { this.gone += h; if (this.gone > 1.5) this.cut = true; } return; } this.gone = 0; const eff = this.ph < 3.4 ? 0.8 : 1; this.hours += h; this.charge += a * h; this.mils += (a * h * eff) / PLATE; if (h > 0) this.top = Math.max(this.top, a);
+    if (a < 1) { if (this.charge > 60) { this.gone += h; if (this.gone > 1.5) this.cut = true; } return; } this.gone = 0; const eff = this.ph < 3.4 ? 0.8 : 1; this.hours += h; this.charge += a * h; this.heavy += a * a * h * eff; this.mils += (a * h * eff) / PLATE; if (h > 0) this.top = Math.max(this.top, a);
     if (this.at('stir') < 0.35 || !this.on('filter') || this.ph < 3.4) { this.bad += h; if (this.bad > 6) this.marks.add('pitted'); } if (this.warm < 105 || this.warm > 145 || this.ph > 4.6) { this.poor += h; if (this.poor > 9) this.marks.add('stressed'); }
   }
   private cut = false;
   gauges(): Gauge[] { return [{ label: 'Bath', value: this.warm, unit: '°F', max: 180, digits: 0 }, { label: 'pH', value: this.ph, unit: '', max: 6, digits: 2 }, { label: 'Current', value: this.at('amps'), unit: 'A per ft²', max: 100, digits: 0 }, { label: 'Hours with current', value: this.hours, unit: 'h', max: 200, digits: 0 }, { label: 'Nickel', value: this.mils, unit: 'thousandths', max: 250, digits: 0 }]; }
   stuck(): string | false { return this.at('amps') >= 1 ? 'The current is still on.' : !this.charge ? 'Nothing has been plated.' : false; }
-  protected did(): Settings { const h = Math.max(1, this.hours); return { density: round(this.top > 50 ? this.top : (this.mils * PLATE) / h, 2), hours: round(this.top > 50 ? (this.mils * PLATE) / this.top : h, 1), ...(this.cut ? { nights: 'Switch off and go home' } : {}) }; }
+  protected did(): Settings { /* What the nickel saw, so that easing the current on and off counts for little. */ const a = this.top > 50 ? this.top : this.heavy / Math.max(1, this.charge); return { density: round(a, 2), hours: round((this.mils * PLATE) / Math.max(1, a), 1), ...(this.cut ? { nights: 'Switch off and go home' } : {}) }; }
 }
 
 /** The bottle turns, the carriage rides along it, and the thread goes on wherever the two of them say. */
