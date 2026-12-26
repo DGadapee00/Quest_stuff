@@ -43,7 +43,7 @@ export const SPOTS = {
 } satisfies Record<string, [x: number, z: number]>;
 export type Spot = keyof typeof SPOTS;
 /** Where the crew's own machines are. */
-export const CELLS = { structures: [-50.3, -4.2], engines: [-39, -21.3], avionics: [-10.5, 20.6] } as const;
+export const CELLS = { structures: [-50.3, -4.2], engines: [-39, -20.1], avionics: [-10.5, 20.6] } as const;
 
 /** Where a finished part waits for a ride. */
 const HOME: Partial<Record<PartId, BayId>> = { s1Tank: 'tanks', s2Tank: 'tanks', interstage: 'tanks', downcomer: 'tanks', fuelLine: 'tanks', loxFlange: 'machining', press: 'composites', fairing: 'composites', s1Engines: 'engines', s2Engine: 'engines', tvc: 'engines', harness: 'avionics', computer: 'avionics', gnc: 'avionics', payload: 'avionics' };
