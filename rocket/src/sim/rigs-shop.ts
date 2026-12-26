@@ -146,6 +146,7 @@ export class Puller extends Rig {
     if (!this.proof && past) { this.proof = this.on('clip') ? this.at_(this.of[1] / (this.of[0] * 1000) + 0.002) * (1 + Math.min(0.12, this.lift)) : -1; if (this.proof < 0) this.marks.add('unclipped'); if (this.lift > 0.012) this.marks.add('hurried'); }
     if (this.strain >= this.of[3] || this.stress >= Number(this.there.snaps ?? Infinity)) { this.broke = true; this.stress = 0; this.curve.push([this.strain, 0]); if (this.on('clip')) this.marks.add('clipbroke'); }
   }
+  /** How far along the waist is to parting, from 0 to 1. */ get waist(): number { return clamp((this.strain - this.of[3] * 0.72) / (this.of[3] * 0.28), 0, 1); }
   /** Whether the numbers would let this plate into a rocket. */
   get passes(): boolean { const [, y, t] = COUPON[String(this.plan.metal)]; return this.proof > y * 0.9 && this.top > t * 0.9; }
   gauges(): Gauge[] { return [{ label: 'Stress', value: this.stress, unit: 'MPa', max: this.of[2] * 1.1, digits: 0 }, { label: 'Stretch', value: this.on('clip') || this.broke ? this.strain * 100 : 0, unit: '%', max: this.of[3] * 110, digits: 2 }, { label: 'Pulling at', value: this.broke ? 0 : this.rate * 100, unit: '% a minute', max: 25, digits: 2 }, { label: 'Yield', value: Math.max(0, this.proof), unit: 'MPa', max: this.of[2] * 1.1, digits: 0 }, { label: 'Highest', value: this.top, unit: 'MPa', max: this.of[2] * 1.1, digits: 0 }]; }

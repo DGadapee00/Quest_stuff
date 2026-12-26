@@ -154,7 +154,7 @@ export class LatheStation {
     this.saddle.position.x = l.z * INCH; this.slide.position.z = (l.tool === 'turn' ? l.x : 1) * INCH; this.slide.visible = l.tool === 'turn';
     this.turnTool.position.set(l.z * INCH, SPINDLE.y, l.x * INCH); this.grooveTool.position.set(l.z * INCH, SPINDLE.y, l.x * INCH);
     this.sinceDraw += dt;
-    if (l.version !== this.drawn && this.sinceDraw > 0.03) {
+    if (l.version !== this.drawn && this.sinceDraw > 0.012) {
       this.sinceDraw = 0; this.drawn = l.version;
       const outline: [number, number][] = [];
       // Only slices where the size changes are needed to draw the shape.

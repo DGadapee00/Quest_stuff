@@ -17,6 +17,7 @@ export class Grinder extends Rig {
   readonly card = ['Coolant on, table moving, then turn the wheel in until it sparks. The blank is half a millimeter over size.', 'The part bends away from the wheel. It is on size when the sparks have died, not when the dial says so.', 'A loaded wheel rubs and burns. Dress it with the diamond before it passes 60 percent. Back it off first: a dressed wheel is smaller.', 'Warm metal is bigger. Let it cool to 24 °C before you believe the gauge.', 'You cannot put metal back.'];
   readonly controls = [flip('coolant', 'Coolant'), lever('table', 'Table'), wheel('in', 'Wheel in', 0, 1.4, 0.1), spring('dress', 'Diamond')];
   private size = this.plans('dia') + 0.5 + 0.04 * this.luck(970); private readonly start = this.size; private load = 0.25; private worn = 0; private hot = 20; private cut = 0; private left = 0; private last = 9;
+  /** What has come off the diameter so far, in millimeters. */ get gone(): number { return this.start - this.size; }
   /** How far the wheel is into the metal, on the diameter. Below zero it is clear. */
   get bite(): number { return this.size - (this.start + 0.1 - this.at('in') + this.worn); }
   protected run(dt: number): void {

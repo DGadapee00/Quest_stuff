@@ -47,6 +47,7 @@ const saved = load(store), program = new Program(saved ?? seed()); if (!saved) p
 
 const renderer = new THREE.WebGLRenderer({ antialias: !ultra, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.xr.enabled = true; renderer.xr.setFoveation(ultra ? 0 : 0.6); if (ultra) renderer.xr.setFramebufferScaleFactor(1.2);
+renderer.localClippingEnabled = true; // the printed part grows and the sawn bar parts, both by hiding what is not there yet
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
 $('view').append(renderer.domElement);
