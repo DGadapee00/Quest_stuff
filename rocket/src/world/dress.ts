@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Extra, RigKind } from '../sim/rigs';
+import type { Extra, Wall, RigKind } from '../sim/rigs';
 import type { More } from './rig-models';
 import { COLOR, add, box, darkMetal, metal, paint, pipe } from './kit';
 import { bolts, feed, gauge, ring, stick, stop } from './sticker';
@@ -16,7 +16,7 @@ function valve(p: THREE.Object3D, x: number, y: number, z: number, color: number
 /** Three-light tower. */
 export function tower(p: THREE.Object3D, x: number, y: number, z: number): void { add(p, new Round.CylinderGeometry(0.01, 0.01, 0.16, 12), metal(), x, y + 0.08, z); [0x2f9d57, 0xe3a22c, 0xc9281e].forEach((c, i) => add(p, new Round.CylinderGeometry(0.026, 0.026, 0.048, 24), paint(c, 0, 0.2), x, y + 0.19 + i * 0.052, z)); add(p, new Round.CylinderGeometry(0.028, 0.028, 0.012, 24), black(), x, y + 0.33, z); }
 
-type First = Exclude<RigKind, More | Extra>;
+type First = Exclude<RigKind, More | Extra | Wall>;
 const DRESS: Record<First, (g: THREE.Group) => void> = {
   press: (g) => {
     bolts(g, [-1, 1].flatMap((s) => [1.94, 2.02, 2.1].map((y): [number, number, number] => [0.35 + s * 0.42, y, 0.171])), 0.014); bolts(g, [-1, 1].flatMap((s) => [0.95, 1.01].map((y): [number, number, number] => [0.35 + s * 0.46, y, 0.211])), 0.012); for (const s of [-1, 1]) for (let y = 0.45; y < 1.9; y += 0.12) if (y < 0.88 || y > 1.1) add(g, new Round.CylinderGeometry(0.017, 0.017, 0.004, 24).rotateX(Math.PI / 2), black(), 0.35 + s * 0.42, y, 0.151);

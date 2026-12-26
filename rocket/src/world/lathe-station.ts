@@ -38,7 +38,8 @@ export class LatheStation {
   private power = false;
   private drawn = -1;
   private wasBroken = false;
-  private sinceDraw = 0;
+  private sinceDraw = 0; private hinted = -9; private clock = 0;
+  /** What rides along the bed with the tool, and what rides on that toward the work. */ private readonly saddle = new THREE.Group(); private readonly slide = new THREE.Group();
 
   readonly loupe: Loupe;
   constructor(private readonly shop: Shop, renderer: THREE.WebGLRenderer) {
@@ -54,7 +55,7 @@ export class LatheStation {
     for (const x of [0.41, 0.51]) { add(body, new Round.CylinderGeometry(0.02, 0.022, 0.03, 32).rotateX(Math.PI / 2), metal(), x, 1.23, 0.22); add(body, new THREE.CapsuleGeometry(0.006, 0.05, 6, 16), metal(), x, 1.26, 0.235); add(body, new Round.SphereGeometry(0.012, 20, 14), paint(COLOR.rubber), x, 1.297, 0.235); }
     add(body, new Round.CylinderGeometry(0.022, 0.024, 0.025, 32).rotateX(Math.PI / 2), paint(0xc8322b, 0, 0.3), 0.6, 1.23, 0.222);
     // Tailstock pushed back out of the way, the apron the wheels are on, and a coolant hose.
-    box(body, 0.16, 0.2, 0.17, -0.52, 1.02, -0.02, coat, 0.03); rod(body, 0.022, 0.022, 0.12, -0.46, 1.1, -0.02, metal()); box(body, 0.46, 0.17, 0.09, -0.18, 0.93, 0.235, pale, 0.025);
+    box(body, 0.16, 0.2, 0.17, -0.52, 1.02, -0.02, coat, 0.03); rod(body, 0.022, 0.022, 0.12, -0.46, 1.1, -0.02, metal()); box(body, 0.46, 0.17, 0.09, -0.18, 0.93, 0.235, pale, 0.025); this.carriage(g);
     pipe(body, [[0.24, 1.28, -0.12], [0.18, 1.42, -0.12], [0.06, 1.4, -0.1], [0.012, 1.3, -0.07]], 0.007, paint(COLOR.orange)); bake(body);
     this.chuck.position.set(0.05, SPINDLE.y, 0); g.add(this.chuck);
     turned(this.chuck, [[0.0001, 0], [0.06, 0], [0.074, 0.004], [0.075, 0.03], [0.072, 0.034], [0.075, 0.038], [0.075, 0.095], [0.05, 0.1]], metal(), 0.085, 0, 0, 60).rotation.z = -Math.PI / 2; rod(this.chuck, 0.0188, 0.0188, 0.17, -0.07, 0, 0, darkMetal());
@@ -79,6 +80,12 @@ export class LatheStation {
     this.begin(0); this.lathe.running = false;
   }
 
+  /** The slides under the tool. They go where the wheels send them, so a turn of a wheel can be seen as well as read. */
+  private carriage(g: THREE.Object3D): void {
+    const { saddle, slide } = this, scale = canvasTexture(512, 32, (c) => { c.fillStyle = '#d9dcd8'; c.fillRect(0, 0, 512, 32); c.fillStyle = '#14181b'; for (let i = 0; i <= 80; i++) c.fillRect(i * 6.3 + 2, 0, 1.6, i % 10 ? (i % 5 ? 10 : 16) : 26); }), rule = new THREE.MeshStandardMaterial({ map: scale, roughness: 0.4, metalness: 0.3 });
+    g.add(saddle); saddle.add(slide); box(saddle, 0.2, 0.03, 0.36, -0.03, 0.945, 0.05, paint(0x8d9596, 0.6, 0.35), 0.006); for (const x of [-0.075, 0.015]) box(saddle, 0.022, 0.022, 0.34, x, 0.968, 0.06, metal(), 0.004); rod(saddle, 0.007, 0.007, 0.3, -0.03, 0.968, 0.06, metal()).rotation.set(Math.PI / 2, 0, 0); add(saddle, new THREE.PlaneGeometry(0.19, 0.012), rule, -0.03, 0.945, 0.2305);
+    box(slide, 0.13, 0.03, 0.13, -0.02, 0.994, 0.14, paint(0xa9aea6, 0.05, 0.4), 0.006); box(slide, 0.075, 0.125, 0.075, 0.01, 1.07, 0.14, darkMetal(), 0.006); for (const x of [-0.014, 0.034]) add(slide, new Round.CylinderGeometry(0.006, 0.006, 0.02, 6), metal(), x, 1.142, 0.14); add(slide, new THREE.PlaneGeometry(0.12, 0.01).rotateX(-Math.PI / 2).rotateY(Math.PI / 2), rule, 0.047, 1.0095, 0.14); bake(slide); slide.userData.live = true; bake(saddle);
+  }
   private wheel(x: number, axis: 'X' | 'Z' | 'turn'): THREE.Group {
     const pivot = new THREE.Group(), face = new THREE.Group(); pivot.position.set(x, 0.94, 0.3); this.root.add(pivot); pivot.add(face);
     add(face, new Round.TorusGeometry(0.075, 0.0085, 18, 72), metal()); for (let i = 0; i < 3; i++) { const a = (i * 2 * Math.PI) / 3; add(face, new THREE.CapsuleGeometry(0.0055, 0.06, 6, 16).rotateZ(a - Math.PI / 2), metal(), 0.038 * Math.cos(a), 0.038 * Math.sin(a), 0); } add(face, new Round.CylinderGeometry(0.017, 0.02, 0.03, 36).rotateX(Math.PI / 2), darkMetal());
@@ -97,14 +104,18 @@ export class LatheStation {
   }
 
   private move(dx: number, dz: number, dt: number): void {
-    if (!this.canCut()) return;
-    if (this.lathe.move(dx, dz, dt)) {
+    if (!this.canCut()) { this.hint(this.shop.program.state.turned ? 'This flange is on the mill now. Nothing is in the lathe.' : 'Nothing of yours is in the lathe. Look at the screen above it.'); return; }
+    if (this.lathe.state === 'broken') this.hint('The insert is broken. You can wind the tool away, but press "Fit a new insert" to cut.');
+    const cut = this.lathe.move(dx, dz, dt); if (this.lathe.state === 'jammed') { this.shop.hands.buzz(null, 0.7, 40); this.hint('The tool is against the metal and the spindle is stopped. Start the spindle.'); }
+    if (cut) {
       this.shop.program.claim('loxFlange');
       const load = this.lathe.load / LOAD.chatter;
       for (const w of [this.wheels.x, this.wheels.z]) this.shop.hands.buzz(w.parent, Math.min(1, 0.1 + load * 0.45), 30);
       this.spray();
     }
   }
+  /** Say why nothing happened, but not over and over. */
+  private hint(s: string): void { if (this.clock - this.hinted < 4) return; this.hinted = this.clock; this.shop.news(s, true); }
   private canCut(): boolean {
     const p = this.shop.program.get('loxFlange');
     if (this.shop.program.state.turned) return false;
@@ -127,7 +138,7 @@ export class LatheStation {
   }
 
   update(dt: number, here: boolean): void {
-    if (here) this.loupe.update(dt);
+    this.clock += dt; if (here) this.loupe.update(dt);
     const l = this.lathe, { sound, news } = this.shop;
     if (this.power && l.running) {
       const stop = l.tool === 'groove' ? 0.06 : this.step === 1 ? 0.55 : -0.06, dir = l.tool === 'groove' ? 1 : -1; // it stops by what the readout says
@@ -140,9 +151,10 @@ export class LatheStation {
     sound.lathe(here && l.running, l.load / LOAD.chatter);
     if (l.running) this.chuck.rotation.x += dt * l.rpm * 0.04; this.gauge.visible = !l.touched && !l.running && this.canCut(); this.hand.rotation.z = -Math.max(-2.9, Math.min(2.9, l.needle * 270)); this.flood.visible = l.coolant && l.running;
     this.turnTool.visible = l.tool === 'turn'; this.grooveTool.visible = l.tool === 'groove';
+    this.saddle.position.x = l.z * INCH; this.slide.position.z = (l.tool === 'turn' ? l.x : 1) * INCH; this.slide.visible = l.tool === 'turn';
     this.turnTool.position.set(l.z * INCH, SPINDLE.y, l.x * INCH); this.grooveTool.position.set(l.z * INCH, SPINDLE.y, l.x * INCH);
     this.sinceDraw += dt;
-    if (l.version !== this.drawn && this.sinceDraw > 0.07) {
+    if (l.version !== this.drawn && this.sinceDraw > 0.03) {
       this.sinceDraw = 0; this.drawn = l.version;
       const outline: [number, number][] = [];
       // Only slices where the size changes are needed to draw the shape.
@@ -160,23 +172,31 @@ export class LatheStation {
     if (here || !this.panel.painted) this.draw();
   }
 
+  /** One line on what the tool is doing and what to turn next. */
+  private now(load: number): [string, string] {
+    const l = this.lathe, first = this.step === 0 || this.step === 1 ? 'Turn X clockwise, then Z counterclockwise' : this.step === 2 ? 'Turn Z counterclockwise, then X clockwise' : 'Turn Z clockwise, slowly';
+    switch (l.state) {
+      case 'broken': return ['The insert is broken. Press the orange button to fit a new one.', INK.bad]; case 'jammed': return ['The tool is against still metal. Start the spindle.', INK.bad]; case 'still': return [l.touched ? 'The spindle is stopped.' : 'Center the blank, then start the spindle.', INK.on];
+      case 'cutting': return load > 1 ? ['Too heavy. It is leaving marks.', INK.bad] : ['Cutting. Keep it left of the line.', INK.good]; case 'touching': return ['Resting on the metal, at the last cut.', INK.text]; default: return [`In the air. ${first}.`, INK.on];
+    }
+  }
   private draw(): void {
     const l = this.lathe, free = this.canCut(), now = l.calipers() as Record<string, number>, spec = part('loxFlange'), p = this.shop.program.get('loxFlange');
     const load = l.load / LOAD.chatter, bar = Math.round(Math.min(2.5, load) * 40);
     const at = l.dial, rest = l.rests(), warm = Math.round(l.temp), needle = (l.needle * 1000).toFixed(1);
-    this.panel.draw([at.x.toFixed(3), at.z.toFixed(3), rest.x, rest.z, warm, needle, l.rpm, l.coolant, l.touched, l.wear.toFixed(1), l.version, l.running, l.broken, this.step, this.power, bar, !!this.shop.program.state.turned, p.status, p.maker].join(), (s) => {
+    this.panel.draw([at.x.toFixed(3), at.z.toFixed(3), rest.x, rest.z, warm, needle, l.rpm, l.coolant, l.touched, l.wear.toFixed(1), l.version, l.running, l.state, this.step, this.power, bar, !!this.shop.program.state.turned, p.status, p.maker].join(), (s) => {
       s.text('Oxygen line flange', 30, 42, 36, INK.text, 440, 'left', true);
       if (!free) { s.text(this.shop.program.state.turned ? 'It is on the mill, waiting for its holes.' : p.status === 'making' ? `${p.maker} is making this one.` : 'The flange is made. Follow it on the board.', 30, 100, 28, INK.dim); return; }
       s.button(l.running ? 'Stop spindle' : 'Start spindle', 510, 16, 220, 60, () => { l.running = !l.running; this.power = false; }, l.running);
       s.button(this.power ? 'Stop feed' : 'Power feed', 745, 16, 225, 60, l.running && this.step !== 2 ? () => { this.power = !this.power; } : null, this.power);
       s.box(30, 95, 455, 120, '#0b1218');
       s.text('X', 50, 156, 40, INK.dim); s.text(at.x.toFixed(3), 100, 156, 58, '#7dffb0', 170); s.text('Z', 280, 156, 40, INK.dim); s.text(at.z.toFixed(3), 325, 156, 58, '#7dffb0', 155);
-      s.text('Cutting load', 510, 112, 24, INK.dim); s.box(510, 132, 460, 34, INK.card); s.box(510, 132, Math.min(460, bar * 4.6), 34, load > 1 ? INK.bad : INK.good); s.box(694, 126, 3, 46, INK.text);
-      s.text(l.broken ? 'Insert broken. Pick a cut to fit another.' : load > 1 ? 'Too heavy. It is leaving marks.' : 'Keep it left of the line.', 510, 196, 24, l.broken || load > 1 ? INK.bad : INK.dim, 460);
+      s.text('Load', 510, 110, 24, INK.dim); s.box(580, 97, 390, 26, INK.card); s.box(580, 97, Math.min(390, bar * 3.9), 26, load > 1 ? INK.bad : INK.good); s.box(736, 92, 3, 36, INK.text);
+      const [says, tone] = this.now(load); s.wrap(says, 510, 158, 30, 465, tone);
       SPEEDS.forEach((n, i) => s.button(`${n}`, 30 + i * 96, 232, 90, 54, () => { l.rpm = n; }, l.rpm === n)); s.text('rpm', 420, 260, 22, INK.dim); s.text(`${Math.round(l.speed)} ft/min at the tool`, 475, 260, 25, INK.text, 270);
       s.button('Coolant', 745, 232, 225, 54, () => { l.coolant = !l.coolant; }, l.coolant);
-      if (!l.touched && !l.running) { s.text(`Indicator ${needle} thousandths`, 30, 324, 26, INK.text, 330); s.button('Tap lightly', 380, 298, 175, 54, () => this.tap(false)); s.button('Hit it', 565, 298, 130, 54, () => this.tap(true)); s.wrap('Third wheel: find the high spot. Tap it down.', 712, 312, 21, 258, INK.dim); }
-      else { s.text(`Part ${warm} °F`, 30, 324, 26, warm > 95 ? INK.on : INK.text, 200); s.button('New insert', 230, 298, 170, 54, () => l.fit()); s.button('Measure and set', 410, 298, 285, 54, rest.x || rest.z ? () => this.tell() : null); s.wrap(rest.x || rest.z ? `The tool rests on the metal. This sets ${rest.x && rest.z ? 'X and Z' : rest.x ? 'X' : 'Z'}.` : 'Leave the tool on a surface it has cut.', 712, 312, 21, 258, INK.dim); }
+      if (!l.touched && !l.running && !l.broken) { s.text(`Indicator ${needle} thousandths`, 30, 324, 26, INK.text, 330); s.button('Tap lightly', 380, 298, 175, 54, () => this.tap(false)); s.button('Hit it', 565, 298, 130, 54, () => this.tap(true)); s.wrap('Third wheel: find the high spot. Tap it down.', 712, 312, 21, 258, INK.dim); }
+      else { s.text(`Part ${warm} °F`, 30, 324, 26, warm > 95 ? INK.on : INK.text, 200); s.button(l.broken ? 'Fit a new insert' : 'New insert', 230, 298, 170, 54, () => l.fit(), l.broken); s.button('Measure and set', 410, 298, 285, 54, rest.x || rest.z ? () => this.tell() : null); s.wrap(rest.x || rest.z ? `The tool rests on the metal. This sets ${rest.x && rest.z ? 'X and Z' : rest.x ? 'X' : 'Z'}.` : 'Leave the tool on a surface it has cut.', 712, 312, 21, 258, INK.dim); }
       STEPS.forEach(({ feature, how }, i) => {
         const f = spec.features.find((x) => x.id === feature)!, y = 370 + i * 82, ok = inTolerance(f, now[feature]);
         s.box(30, y, 940, 74, this.step === i ? '#2a4258' : INK.card); s.dot(58, y + 37, 11, ok ? INK.good : INK.line);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Extra, Rig, RigKind } from '../sim/rigs';
+import type { Extra, Rig, RigKind, Wall } from '../sim/rigs';
 import type { Balancer, Eroder, Grinder, Plater, Sniffer, Stirrer, Winder, Xray } from '../sim/rigs-more';
 import { door, feet, tower } from './dress';
 import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, rod, sign, turned, type Shop } from './kit';
@@ -98,7 +98,7 @@ function sniffer(): Machine {
   const wand = moving(root); add(wand, new Round.CylinderGeometry(0.004, 0.004, 0.16, 12), metal(), 0, 0.08, 0); add(wand, new Round.CylinderGeometry(0.014, 0.012, 0.13, 24), paint(COLOR.orange, 0, 0.45), 0, 0.22, 0); bake(wand); const hose = live(add(root, new Round.CylinderGeometry(0.006, 0.006, 1, 10), BLACK())), a = new THREE.Vector3(), b = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0); const ok = live(add(root, new Round.SphereGeometry(0.012, 16, 10), light(0x5fe39a), 0.3, 1.6, -0.08)); let n = 0;
   return { root, tip: wand, show: (q, dt) => { const r = q as Sniffer | null, g = r?.gauges(), x = -0.6 + 1.2 * ((r?.at('wand') ?? 0) / 100); wand.position.set(x, 1.245, -0.02); wand.rotation.set(0.35, 0, 0.12); n += ((g ? g[0].value / 100 : 0) - n) * Math.min(1, dt * 10); hand.rotation.z = Math.PI * (1 - Math.min(1, n)); a.set(x - 0.03, 1.5, 0.08); b.set(-0.05, 0.52, 0.2); hose.position.copy(a).add(b).multiplyScalar(0.5); hose.scale.y = a.distanceTo(b); hose.quaternion.setFromUnitVectors(up, b.clone().sub(a).normalize()); (ok.material as THREE.MeshBasicMaterial).color.setHex(!g ? 0x33413a : g[1].value < 2 ? 0x5fe39a : 0xf2b64b); } };
 }
-export type More = Exclude<RigKind, 'press' | 'furnace' | 'autoclave' | 'hydro' | 'pit' | 'roll' | 'printer' | 'slots' | 'booth' | 'crimper' | 'shaker' | Extra>;
+export type More = Exclude<RigKind, 'press' | 'furnace' | 'autoclave' | 'hydro' | 'pit' | 'roll' | 'printer' | 'slots' | 'booth' | 'crimper' | 'shaker' | Extra | Wall>;
 export const MORE: Record<More, () => Machine> = { grinder, balancer, stirrer, xray, plater, winder, eroder, sniffer };
 
 /** What each of them sounds like. */

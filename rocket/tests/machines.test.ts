@@ -117,3 +117,9 @@ test('what nobody saw at the bench or the joint comes back in flight, and leaves
   for (const [f, saw] of [[spark, /pinhole/], [flux, /brown film/], [greased()[0], /oil/]] as const) assert.match(clue(f, f.mode as ModeId).saw, saw);
   const p = perfect(); assert.ok(p.pull('loxFlange')); assert.deepEqual(p.state.seal, openSeal()); assert.deepEqual(p.get('loxFlange').faults ?? [], []);
 });
+test('a tool wound onto a still part stops there, a broken one can still be wound away, and a new insert cuts again', () => {
+  const l = new Lathe(); l.go('od'); l.move(-0.02, 0, 0.1); for (let i = 0; i < 40 && l.state !== 'jammed'; i++) l.move(0, -0.002, 0.02); assert.equal(l.state, 'jammed');
+  const z = l.z; l.move(0, -0.002, 0.02); assert.equal(l.z, z); assert.ok(!l.broken); l.move(0, 0.01, 0.02); assert.equal(l.state, 'still'); assert.ok(l.z > z);
+  for (let i = 0; i < 40; i++) l.move(0, -0.002, 0.02); assert.equal(l.state, 'broken'); const at_ = l.z; l.move(0, 0.05, 0.1); assert.ok(l.z > at_ + 0.04, 'the wheel still works'); l.running = true; for (let i = 0; i < 60; i++) l.move(0, -0.002, 0.02); assert.equal(l.measure().od, 4.06, 'and it cannot cut'); l.move(0, 0.05, 0.1);
+  l.fit(); for (let i = 0; i < 60; i++) l.move(0, -0.002, 0.05); assert.equal(l.state, 'cutting');
+});

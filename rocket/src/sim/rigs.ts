@@ -7,11 +7,14 @@ import { RECIPES } from './shop';
 import { Rig, clamp, flip, lever, spring, wheel, type Gauge, type Luck } from './rig-base';
 import { Balancer, Eroder, Grinder, Plater, Sniffer, Stirrer, Winder, Xray } from './rigs-more';
 import { Bender, Brake, FlowBench, Jet, Puller, Saw, Scanner, Spinner } from './rigs-shop';
+import { Bridge, Gauger, Pocket, Tapper } from './rigs-wall';
 import { luck as roll, type Fault, type Notes, type RecipeId, type Settings } from './shop/process';
 import { note } from './shop/gnc';
 
 export { Rig, type Control, type Gauge } from './rig-base';
-export type RigKind = 'press' | 'furnace' | 'autoclave' | 'hydro' | 'pit' | 'roll' | 'printer' | 'slots' | 'booth' | 'crimper' | 'shaker' | 'grinder' | 'balancer' | 'stirrer' | 'xray' | 'plater' | 'winder' | 'eroder' | 'sniffer' | Extra;
+export type RigKind = 'press' | 'furnace' | 'autoclave' | 'hydro' | 'pit' | 'roll' | 'printer' | 'slots' | 'booth' | 'crimper' | 'shaker' | 'grinder' | 'balancer' | 'stirrer' | 'xray' | 'plater' | 'winder' | 'eroder' | 'sniffer' | Extra | Wall;
+/** Along the back wall of the machine shop. */
+export type Wall = 'pocket' | 'tapper' | 'bridge' | 'gauger';
 /** The machines that feed the others and check them. */
 export type Extra = 'saw' | 'jet' | 'brake' | 'bender' | 'spinner' | 'puller' | 'flow' | 'scanner';
 /** A hot impeller goes onto a cold shaft before it cools. One second is one second. */
@@ -253,7 +256,7 @@ class Shaker extends Rig {
   protected saw(): string { return `It was loudest at ${this.heard.toFixed(2)} Hz, with the tanks full of water.`; }
 }
 
-const MAKE: Record<RigKind, new (plan: Settings, luck: Luck, there?: Notes) => Rig> = { press: Press, furnace: Furnace, autoclave: Autoclave, hydro: Hydro, pit: Pit, roll: Roll, printer: Printer, slots: Slots, booth: Booth, crimper: Crimper, shaker: Shaker, grinder: Grinder, balancer: Balancer, stirrer: Stirrer, xray: Xray, plater: Plater, winder: Winder, eroder: Eroder, sniffer: Sniffer, saw: Saw, jet: Jet, brake: Brake, bender: Bender, spinner: Spinner, puller: Puller, flow: FlowBench, scanner: Scanner };
+const MAKE: Record<RigKind, new (plan: Settings, luck: Luck, there?: Notes) => Rig> = { press: Press, furnace: Furnace, autoclave: Autoclave, hydro: Hydro, pit: Pit, roll: Roll, printer: Printer, slots: Slots, booth: Booth, crimper: Crimper, shaker: Shaker, grinder: Grinder, balancer: Balancer, stirrer: Stirrer, xray: Xray, plater: Plater, winder: Winder, eroder: Eroder, sniffer: Sniffer, saw: Saw, jet: Jet, brake: Brake, bender: Bender, spinner: Spinner, puller: Puller, flow: FlowBench, scanner: Scanner, pocket: Pocket, tapper: Tapper, bridge: Bridge, gauger: Gauger };
 /** Which steps are done on a machine. */
 export const ON: Record<string, RigKind> = { 'pump/shrink': 'press', 'injector/furnace': 'furnace', 'fairing/cure': 'autoclave', 's1Tank/proof': 'hydro', 'downcomer/proof': 'hydro', 'fuelLine/proof': 'hydro', 'press/proof': 'hydro', 'chamber/proof': 'hydro', 'pump/spin': 'pit', 'downcomer/roll': 'roll', 'gasgen/body': 'printer', 'chamber/mill': 'slots', 's1Tank/foam': 'booth', 'harness/crimp': 'crimper', 'gnc/tap': 'shaker',
   'pump/shaft': 'grinder', 'pump/balance': 'balancer', 's1Tank/weld': 'stirrer', 'downcomer/xray': 'xray', 'fuelLine/xray': 'xray', 'pump/dye': 'xray', 'chamber/plate': 'plater', 'press/wind': 'winder', 'injector/drill': 'eroder',

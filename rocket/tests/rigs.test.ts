@@ -1,18 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LEFT, startRig, type Rig, type Extra, type RigKind } from '../src/sim/rigs';
+import { LEFT, startRig, type Rig, type Extra, type Wall, type RigKind } from '../src/sim/rigs';
 import type { Sniffer } from '../src/sim/rigs-more';
 import { modeOf } from '../src/sim/modes';
 import { clue } from '../src/sim/clues';
 import type { Notes, Settings } from '../src/sim/shop/process';
 import { CAREFUL, operate } from './operators';
 
-export const PLANS: Record<Exclude<RigKind, Extra>, Settings> = {
+export const PLANS: Record<Exclude<RigKind, Extra | Wall>, Settings> = {
   press: { fit: 0.0025, heat: 340 }, furnace: { air: 'Hydrogen', dew: -80, temp: 1800, hold: 10, swap: 500 }, autoclave: { temp: 270, psi: 40, ramp: 4 }, hydro: { fluid: 'De-ionized water', psi: 180, cycles: 5, min: 2 }, pit: { rpm: 55000, state: 'All drilled first' }, roll: { dia: 4.5 },
   printer: { metal: 'Hastelloy X', mix: 7 }, slots: { count: 100, width: 0.7, deep: 3.8 }, booth: { mm: 20, humid: 30 }, crimper: { die: '12', extra: 'Nothing else' }, shaker: { how: 'Hang it, hit it, listen' },
   grinder: { metal: 'Inconel 718', dia: 26 }, balancer: { mg: 0 }, stirrer: { rpm: 300, gap: -0.004 }, xray: { views: 8 }, plater: { density: 25, hours: 130, nights: 'Keep it running' }, winder: { tension: 8, layers: 9 }, eroder: { how: 'Spark erosion, spinning electrode', guide: 'Drill bushing' }, sniffer: { gas: 'Helium', how: 'Helium mass spectrometer', psi: 100, min: 5 },
 };
-for (const kind of Object.keys(PLANS) as Exclude<RigKind, Extra>[]) test(`${kind}: run by the card it does what was planned and leaves nothing behind`, () => {
+for (const kind of Object.keys(PLANS) as Exclude<RigKind, Extra | Wall>[]) test(`${kind}: run by the card it does what was planned and leaves nothing behind`, () => {
   for (let serial = 1; serial <= 25; serial++) {
     const r = operate(startRig(kind, PLANS[kind], serial), CAREFUL[kind]), out = r.finish(); assert.equal(r.wreck, null, `${serial} ${JSON.stringify(r.wreck)}`); assert.deepEqual(out.marks, [], `${serial}`); assert.equal(r.stuck(), false, `${serial}`); assert.ok(r.time < 170, `${r.time} s`); if (serial === 1) console.log(kind, r.time.toFixed(0), JSON.stringify(out));
     for (const [k, v] of Object.entries(out.set)) if (typeof PLANS[kind][k] === 'number' && k !== 'humid' && k !== 'gap') assert.ok(Math.abs(Number(v) - Number(PLANS[kind][k])) <= Math.max(0.06 * Number(PLANS[kind][k]), k === 'min' || k === 'hold' || k === 'ramp' ? 2.5 : 0), `${serial} ${k} ${v}`);
@@ -20,8 +20,8 @@ for (const kind of Object.keys(PLANS) as Exclude<RigKind, Extra>[]) test(`${kind
 });
 
 /** Run a machine with a hand that does one thing differently. */
-const sloppy = (kind: Exclude<RigKind, Extra>, meddle: (r: Rig, t: number) => void, plan: Settings = PLANS[kind], there: Notes = {}, serial = 3) => { const r = startRig(kind, plan, serial, there); try { operate(r, (q, g, s) => { const done = CAREFUL[kind](q, g, s); meddle(q, q.time); return done; }, 250); } catch { /* it never got there, which is allowed */ } return { r, out: r.finish() }; };
-const LAZY: [Exclude<RigKind, Extra>, string, string, (r: Rig, t: number) => void][] = [
+const sloppy = (kind: Exclude<RigKind, Extra | Wall>, meddle: (r: Rig, t: number) => void, plan: Settings = PLANS[kind], there: Notes = {}, serial = 3) => { const r = startRig(kind, plan, serial, there); try { operate(r, (q, g, s) => { const done = CAREFUL[kind](q, g, s); meddle(q, q.time); return done; }, 250); } catch { /* it never got there, which is allowed */ } return { r, out: r.finish() }; };
+const LAZY: [Exclude<RigKind, Extra | Wall>, string, string, (r: Rig, t: number) => void][] = [
   ['grinder', 'burnt', 'grinds without coolant', (r) => r.put('coolant', 0)], ['stirrer', 'offseam', 'never steers', (r) => r.put('side', 0)], ['plater', 'pitted', 'forgets the filter', (r) => r.put('filter', 0)], ['plater', 'stressed', 'never adds acid', (r) => r.put('acid', 0)],
   ['winder', 'dryfiber', 'closes the resin blade', (r) => r.put('blade', 0.1)], ['winder', 'flooded', 'opens the resin blade', (r) => r.put('blade', 0.9)], ['eroder', 'recast', 'turns the current up', (r) => r.put('amps', 9)], ['eroder', 'tapered', 'never changes the rod', (r) => { r.put('rod', 0); r.put('feed', 0.33); }], ['balancer', 'gouged', 'grinds while it turns', (r, t) => { if (t > 3 && t < 4) r.put('grind', 1); }],
 ];
