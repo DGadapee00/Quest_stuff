@@ -3,7 +3,7 @@ import { did, type Step } from './dev';
 import { done as drawn, type Topic } from './eng';
 import { NEEDS } from './office/evidence';
 import { SIGN_ON, WALK } from './office/lessons';
-import { STEP_SEAT, TEST_SEAT, TOPIC_SEAT, next, type Go } from './office';
+import { STEP_SEAT, TEST_SEAT, TOPIC_SEAT, hands, next, type Go } from './office';
 import { TASKS, plan, task } from './office/schedule';
 import { person, seatOf, staffed, theirs, type Seat } from './office/team';
 import type { ProgramState } from './program';
@@ -33,7 +33,7 @@ const PAPER: Record<Topic, [string, string]> = { part: ['Draw the bracket', 'The
 
 const built = (s: ProgramState, id: PartId) => ['ready', 'installing', 'installed'].includes(s.parts[id].status);
 /** Which mark a job belongs to. */
-export const markOf = (go: Go, s: ProgramState): string => go.place === 'office' ? go.page === 'home' ? 'letter' : go.page : go.place === 'dev' ? go.step : go.place === 'eng' ? `eng ${go.topic}` : go.place === 'stand' ? `test ${go.test}` : go.place === 'part' || go.place === 'sign' || go.place === 'board' ? `make ${go.id}` : go.place === 'pad' ? s.office.mode === 'train' && !s.dev.wet ? 'rehearse' : 'launch' : go.place === 'inquiry' ? 'inquiry' : `fit ${(PARTS.find((p) => !p.sub && s.parts[p.id].status === 'ready' && p.needs.every((n) => s.parts[n].status === 'installed')) ?? PARTS.find((p) => !p.sub && s.parts[p.id].status !== 'installed'))?.id ?? 'roll'}`;
+export const markOf = (go: Go, s: ProgramState): string => go.place === 'office' ? go.page === 'home' ? 'letter' : go.page : go.place === 'dev' ? go.step : go.place === 'eng' ? `eng ${go.topic}` : go.place === 'stand' ? `test ${go.test}` : go.place === 'part' || go.place === 'sign' || go.place === 'board' ? `make ${go.id}` : go.place === 'pad' ? s.office.mode === 'train' && !s.dev.wet ? 'rehearse' : 'launch' : go.place === 'inquiry' ? 'inquiry' : go.place === 'rig' ? `first ${go.kind}` : `fit ${(PARTS.find((p) => !p.sub && s.parts[p.id].status === 'ready' && p.needs.every((n) => s.parts[n].status === 'installed')) ?? PARTS.find((p) => !p.sub && s.parts[p.id].status !== 'installed'))?.id ?? 'roll'}`;
 
 /** Every job there is, in the order it is done. In an open shop the paperwork is left out: nobody asks for it. */
 export function chapters(s: ProgramState): Chapter[] {
@@ -50,7 +50,7 @@ export function chapters(s: ProgramState): Chapter[] {
   const fit = PARTS.filter((p) => !p.sub).map((p): Mark => ({ id: `fit ${p.id}`, name: `Fit: ${p.name.toLowerCase()}`, why: p.needs.length ? `It goes on after the ${p.needs.map((n) => part(n).name.toLowerCase()).join(' and the ')}.` : 'It goes into its cradle first. The rest is hung on it.', go: { place: 'hangar' }, done: s.parts[p.id].status === 'installed', who: by('systems') }));
   const roll: Mark = { id: 'fit roll', name: 'Roll out', why: 'The rocket leaves the building on its side, and is stood up at the pad.', go: { place: 'hangar' }, done: s.onPad }, fly: Mark = { id: 'launch', name: 'Launch', why: 'Everything you did comes down to nine minutes.', go: { place: 'pad' }, done: false };
   const list: Chapter[] = taught ? [
-    { id: 'start', name: 'Start here', says: 'Meet the job and the building.', marks: [{ id: 'letter', name: 'Read the letter', why: 'It says what the customer wants. Then press “Train me”, or build with a team.', go: { place: 'office', page: 'home' }, done: o.mode !== 'new' }, page('walk', 'Walk the building', 'So you know what each corner is for before you need it.', o.walk >= WALK.length)] },
+    { id: 'start', name: 'Start here', says: 'Meet the job, the metal and the building.', marks: [{ id: 'letter', name: 'Read the letter', why: 'It says what the customer wants. Then press “Train me”, or build with a team.', go: { place: 'office', page: 'home' }, done: o.mode !== 'new' }, { id: 'first saw', name: 'Cut a bar', why: 'Your first piece of metal. It is what the tanks are made of. The machine shows you what to do.', go: { place: 'rig', kind: 'saw' }, done: hands(o) >= 1 }, { id: 'first puller', name: 'Break a sample', why: 'Real teams test the metal before they trust it with a rocket.', go: { place: 'rig', kind: 'puller' }, done: hands(o) >= 2 }, page('walk', 'Walk the building', 'So you know what each corner is for before you need it.', o.walk >= WALK.length)] },
     { id: 'idea', name: 'Decide', says: 'Which rocket, and can it do the job?', marks: [dev('concept'), dev('srr'), page('sums', 'Design book', 'Fourteen sums that show whether this rocket can reach orbit at all.', o.sized)] },
     { id: 'plan', name: 'Plan', says: 'How will you prove it, and in what order?', marks: [page('proof', 'Test plan', 'A requirement without a test is a hope.', o.matched, by('systems')), page('plan', 'Build plan', 'Some things take months to arrive. Some cannot start until others end.', o.planned, by('systems'))] },
     { id: 'paper', name: 'Design', says: 'Get it right on paper.', marks: [dev('loads'), dev('pdr'), eng('part'), eng('joints'), make('design')] },

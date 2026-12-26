@@ -18,6 +18,7 @@ export * from './drills'; export * from './evidence'; export * from './lessons';
 export type Mode = 'new' | 'train' | 'open';
 export interface Office {
   mode: Mode; /** Stops of the walk answered. */ walk: number;
+  /** The two small jobs that come before any paper: 1 when the bar is cut, 2 when the sample is broken. */ first?: number; /** What that sample gave way at, and broke at, MPa. */ own?: [yields: number, breaks: number];
   /** What you wrote in the design book, and what the review said. */ sums: Record<string, number>; marked: Record<string, Verdict>; sized: boolean;
   /** Which test will show each requirement. */ proof: Record<string, string>; matched: boolean;
   order: string[]; planned: boolean; critical: string[]; plan: string;
@@ -27,6 +28,8 @@ export interface Office {
   /** Seats filled by specialists. Absent when you do it all. */ team?: Team; /** Numbers you gave them. */ told?: Record<string, number>; /** Why they are asking again. */ back?: Record<string, string>;
 }
 export const openOffice = (mode: Mode = 'open'): Office => ({ mode, walk: 0, sums: {}, marked: {}, sized: false, proof: {}, matched: false, order: [...FIRST_DRAFT], planned: false, critical: [], plan: '', signed: {}, missed: 0, ledger: {}, ready: {} });
+/** How many of the first two jobs are behind you. Once you are on the walk nobody sends you back. */
+export const hands = (o: Office): number => o.walk ? 2 : o.first ?? 0;
 /** A new rocket: what you know stays, the evidence does not. */
 export const settle = (o: Office): Office => ({ ...o, ledger: {}, ready: {}, ...(o.team ? { team: Object.fromEntries(Object.keys(o.team).map((k) => [k, { duty: null }])) } : {}) });
 
@@ -36,6 +39,7 @@ export function gate(s: ProgramState, what: PartId | 'flight', crew = false): st
   if (o.mode === 'open') return null;
   if (what === 'flight' && s.inquiry?.state === 'open') return 'The last failure is still open. The board wants to know what happened before anything else flies.';
   if (what === 'flight') { const left = NEEDS.filter((n) => !o.ready[n.id]).length; if (left) return `The readiness review is open. ${left} ${left === 1 ? 'requirement is' : 'requirements are'} not signed.`; const t = owed(s, true), d = owes(s, 'fly'); if (d) return `Not finished in development: ${stepName(d)}.`; return t ? `Not finished in the engineering office: ${TOPICS.find(([k]) => k === t)![1].toLowerCase()}.` : null; }
+  if (hands(o) < 2) return 'Start smaller: cut a bar of the tank metal, and break a sample of it.';
   if (o.walk < WALK.length) return 'Walk the building first, so you know where this fits.';
   const idea = owes(s, 'idea'); if (idea) return idea === 'concept' ? 'Nobody has decided which rocket to build. Compare them first.' : 'The requirements have not been through their review.';
   if (!o.sized) return 'The design book is not approved. Nobody knows yet what this has to be.';
@@ -65,7 +69,7 @@ export const board = {
 /** The right answer first in the data, shuffled on the screen, and differently each time you come back. */
 export const shuffled = (q: Quiz, salt: number): { text: string; right: boolean }[] => q.a.map((text, i) => ({ text, right: i === 0, at: Math.sin((i + 1) * 97.3 + q.q.length * 13.7 + salt * 31.9) })).sort((a, b) => a.at - b.at).map(({ text, right }) => ({ text, right }));
 
-export type Go = { place: 'office'; page: 'home' | 'team' | 'walk' | 'sums' | 'proof' | 'plan' | 'ready' } | { place: 'part'; id: PartId } | { place: 'stand'; test: string } | { place: 'eng'; topic: Topic } | { place: 'dev'; step: Step } | { place: 'hangar' } | { place: 'pad' } | { place: 'inquiry' } | { place: 'board'; id: PartId } | { place: 'sign'; id: PartId };
+export type Go = { place: 'office'; page: 'home' | 'team' | 'walk' | 'sums' | 'proof' | 'plan' | 'ready' } | { place: 'part'; id: PartId } | { place: 'stand'; test: string } | { place: 'eng'; topic: Topic } | { place: 'dev'; step: Step } | { place: 'hangar' } | { place: 'pad' } | { place: 'inquiry' } | { place: 'board'; id: PartId } | { place: 'sign'; id: PartId } | { place: 'rig'; kind: 'saw' | 'puller' };
 const DESK: Record<Topic, Seat> = { part: 'structures', joints: 'systems', code: 'avionics', range: 'systems' }, SIGNED = Object.fromEntries(PARTS.map((p) => [p.id, true])) as Partial<Record<PartId, true>>;
 const STAND: Record<TestId, Seat> = { igniter: 'propulsion', turbine: 'propulsion', oxpump: 'propulsion', fuelpump: 'propulsion', powerpack: 'propulsion', engine: 'propulsion', tank: 'structures', stage: 'systems' };
 const WORKS: Record<Step, Seat> = { concept: 'systems', srr: 'systems', loads: 'structures', pdr: 'systems', flaws: 'structures', engine: 'propulsion', pogo: 'fluids', cdr: 'systems', trr: 'systems', box: 'avionics', ten: 'propulsion' };
@@ -85,6 +89,8 @@ export function next(s: ProgramState): { text: string; go: Go } {
   if (o.mode === 'new') return { text: 'Read the customer’s letter in the program office.', go: { place: 'office', page: 'home' } };
   if (s.inquiry?.state === 'open') return { text: 'Find out what broke. The recordings and the pieces are in the investigation room.', go: { place: 'inquiry' } };
   if (o.mode === 'train') {
+    if (hands(o) < 1) return { text: 'Make something first. Cut a bar of the tank metal on the band saw.', go: { place: 'rig', kind: 'saw' } };
+    if (hands(o) < 2) return { text: 'Now see how strong it is. Pull a sample of it until it breaks.', go: { place: 'rig', kind: 'puller' } };
     if (o.walk < WALK.length) return { text: `Walk the building. Next stop: ${WALK[o.walk].title.toLowerCase()}.`, go: { place: 'office', page: 'walk' } };
     const first = dev(s, 'idea'); if (first) return first;
     if (!o.sized) return { text: o.team ? 'Work your lines of the design book. The others fill in theirs.' : 'Work the design book: can this rocket do the job at all?', go: { place: 'office', page: 'sums' } };

@@ -42,6 +42,14 @@ const spot = (page, find) => page.evaluate((src) => { const o = new Function('sh
 const skip = (page, seconds) => page.evaluate((s) => { for (let i = 0; i < s * 20; i++) window.shop.frame(0.05); }, seconds);
 
 /** Click the button that says this, on any screen in the world. */
+/** The two small jobs that open the training, done the way the pointing hand says and on the real buttons. */
+async function firstJobs(page) {
+  const G = 'shop.machines.gauges', job = async (kind) => { await page.waitForFunction((k) => shop.at() === 'rig' && shop.machines.stage === k, kind); await page.waitForTimeout(150);
+    assert.ok(await page.evaluate(() => { const m = shop.machines, c = m.told, w = m.controls.widgets.find((q) => q.c.id === c.id); return !!w && m.controls.pointing.id === c.id && w.on.children.includes(m.controls.mark.root) && m.line.panel.mesh.visible; }), 'the first control is ringed');
+    assert.equal(await page.evaluate(() => { const m = shop.machines; for (let i = 0; i < 6000; i++) { const c = m.coach.cue((id) => m.wants.get(id)?.to ?? m.rig.at(id)); if (c.id === 'done') return 'done'; if (c.id) m.use(m.rig.controls.find((q) => q.id === c.id), c.to); m.chase(m.rig, 0.05); m.rig.tick(0.05); } return JSON.stringify(m.rig.gauges()); }), 'done', kind); await page.waitForTimeout(200); await click(page, G, 'Take it out'); await page.waitForTimeout(150); };
+  await job('saw'); assert.equal(await page.evaluate(() => shop.office.o.first), 1); await snap(page, 'o1b-bar'); await click(page, 'shop.machines.card', 'Pointing: on'); await page.waitForTimeout(150); assert.ok(await page.evaluate(() => localStorage.getItem('point') === 'no')); await click(page, 'shop.machines.card', 'Point it out');
+  await click(page, G, 'Break a sample of it'); await job('puller'); const own = await page.evaluate(() => shop.office.o.own); assert.ok(own[0] > 370 && own[0] < 410 && own[1] > own[0], String(own)); await snap(page, 'o1c-sample'); await click(page, G, 'Carry on'); await page.waitForTimeout(200); assert.deepEqual(await page.evaluate(() => [shop.at(), shop.office.page]), ['office', 'walk']);
+}
 const click = async (page, panel, label) => {
   const at = await page.evaluate(([src, label]) => { const p = new Function('shop', `return ${src}`)(window.shop), f = p.find(label); if (!f) return null; const m = p.mesh, { width, height } = m.geometry.parameters, o = m.position.clone().set((f[0] / p.w - 0.5) * width, (0.5 - f[1] / p.h) * height, 0); m.updateWorldMatrix(true, false); shop.camera.updateWorldMatrix(true, false); m.localToWorld(o).project(shop.camera); const r = document.querySelector('canvas').getBoundingClientRect(); return [r.x + (o.x + 1) / 2 * r.width, r.y + (1 - o.y) / 2 * r.height]; }, [panel, label]);
   assert.ok(at, `no button says "${label}"`); await page.mouse.click(...at); await page.waitForTimeout(110);
@@ -268,7 +276,7 @@ try {
   page = await open(false); const P = 'shop.office.panel', said = (label) => click(page, P, label);
   assert.equal(await page.evaluate(() => shop.at()), 'office', 'a new game starts at the letter'); await snap(page, 'o1-letter');
   await page.click('nav [data-place=lathe]'); assert.equal(await page.evaluate(() => shop.at()), 'office', 'nobody cuts metal before the walk');
-  await said('Train me'); const { WALK, SIGN_ON, SUMS, NEEDS, TASKS, plan, drill } = await import(process.env.OFFICE);
+  await said('Train me'); await firstJobs(page); const { WALK, SIGN_ON, SUMS, NEEDS, TASKS, plan, drill } = await import(process.env.OFFICE);
   await said(WALK[0].quiz.a[1]); assert.equal(await page.evaluate(() => shop.office.o.missed), 1, 'a wrong answer is remembered');
   for (const w of WALK) { await said(w.quiz.a[0]); } assert.equal(await page.evaluate(() => shop.office.o.walk), WALK.length); await snap(page, 'o2-walked');
   await said('Take me there'); assert.deepEqual(await page.evaluate(() => [shop.at(), shop.developing.step]), ['dev', 'concept']); /* the "dev" run does these by hand */ const prove = (...k) => page.evaluate((k) => { for (const q of k) shop.program.state.dev.closed[q] = true; }, k); await prove('concept', 'srr'); await page.evaluate(() => shop.office.open('sums')); await page.waitForTimeout(100); await said('Give up'); assert.deepEqual(await page.evaluate(() => [shop.office.o.sums.orbit, shop.office.o.marked.orbit.ok, shop.office.line]), [7730, true, 0], 'giving up writes it in and stays to show it'); await snap(page, 'o2-give-up');

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PARTS } from '../src/sim/catalog';
 import { BAYS } from '../src/sim/plan';
-import { NEEDS, SHORTEST, drill, SIGN_ON, SUMS, TASKS, VEHICLE, WALK, board, check, gate, next, openOffice, plan, shuffled } from '../src/sim/office';
+import { NEEDS, SHORTEST, drill, SIGN_ON, SUMS, TASKS, VEHICLE, WALK, board, check, gate, hands, next, openOffice, plan, shuffled } from '../src/sim/office';
 import { Program, freshState } from '../src/sim/program';
 import { RECIPES } from '../src/sim/shop';
 import { fly, stages } from '../src/sim/flight';
@@ -16,6 +16,9 @@ import { GOLDEN, make } from './golden';
 import { chapters, markOf, path } from '../src/sim/path';
 import { along, way } from '../src/sim/shop/way';
 import { perfect } from './helpers';
+import { follow } from './follow';
+import { firstJob, review } from '../src/sim/practice';
+import { sheetFor } from '../src/sim/manual';
 
 const trainee = () => { const p = new Program(3); p.state.office = openOffice('train'); return p; };
 const good = [...TASKS.map((t) => t.id)];
@@ -46,7 +49,7 @@ test('every question and every requirement points at something real', () => {
   const at = new Set<number>(); for (const w of WALK) at.add(shuffled(w.quiz, 0).findIndex((x) => x.right)); assert.ok(at.size > 1, 'the right answer is not always in one place');
 });
 test('nothing opens out of order in training, and nothing is locked in an open shop', () => {
-  const p = trainee(); assert.match(gate(p.state, 'design')!, /Walk/); assert.equal(p.step('downcomer', 'stock', { metal: '321 stainless' }), null); p.order('ada', 'structures'); p.tick(1); assert.ok(p.state.robots.every((r) => !r.job)); p.order('ada', null);
+  const p = trainee(); assert.match(gate(p.state, 'design')!, /break a sample/); p.state.office.first = 2; assert.match(gate(p.state, 'design')!, /Walk/); assert.equal(p.step('downcomer', 'stock', { metal: '321 stainless' }), null); p.order('ada', 'structures'); p.tick(1); assert.ok(p.state.robots.every((r) => !r.job)); p.order('ada', null);
   study(p); assert.match(gate(p.state, 'design')!, /which rocket/); develop(p.state, ['concept', 'srr', 'loads', 'pdr']); assert.match(gate(p.state, 'injector')!, /engine design/); assert.match(gate(p.state, 'design')!, /signed on/); p.state.office.signed.design = true; assert.equal(gate(p.state, 'design'), null); assert.equal(make(p, 'design'), null); p.accept('design'); assert.match(gate(p.state, 'injector')!, /signed on/); assert.equal(gate(p.state, 'injector', true), null);
   assert.equal(gate(new Program(1).state, 'fairing'), null);
 });
@@ -72,8 +75,13 @@ test('evidence is only what was really done, and goes with the part', () => {
   const p = trainee(); study(p); assert.ok(!board.sign(p.state, 'hold', 'proven')); assert.ok(board.sign(p.state, 'hold', 'risk')); assert.match(gate(p.state, 'flight')!, /21 requirements/); assert.equal(next(freshState(1)).go.place, 'part');
 });
 
+test('the first jobs are quick, and a beginner who does what the coach says gets a figure that can be trusted', () => {
+  for (let go = 1; go <= 30; go++) { const saw = firstJob('saw', go), pull = firstJob('puller', go); follow('saw', saw, go); follow('puller', pull, go); assert.ok(review(saw).good && review(pull).good, `${go}`); assert.ok(saw.time + pull.time < 90, `${saw.time} ${pull.time}`); const y = Number(pull.finish().set.yields); assert.ok(y > 370 && y < 410, `${y}`); }
+  // A program that was already past this point is not sent back.
+  const old = trainee(); delete old.state.office.first; old.state.office.walk = 3; assert.equal(hands(old.state.office), 2); assert.equal(markOf(next(old.state).go, old.state), 'walk'); for (const kind of ['saw', 'puller'] as const) assert.equal(sheetFor({ place: 'rig', kind }, old.state), `rig ${kind}`);
+});
 test('the path starts with the letter, names every part and test once, and asks for nothing twice', () => {
-  const p = trainee(); p.state.office.mode = 'new'; let w = path(p.state); assert.equal(w.chapters[0].marks[0].id, 'letter'); assert.deepEqual([w.chapter, w.mark, w.done], [0, 0, 0]); p.state.office.mode = 'train'; w = path(p.state); assert.equal(w.chapters[w.chapter].marks[w.mark].id, 'walk'); assert.equal(w.done, 1);
+  const p = trainee(); p.state.office.mode = 'new'; let w = path(p.state); assert.equal(w.chapters[0].marks[0].id, 'letter'); assert.deepEqual([w.chapter, w.mark, w.done], [0, 0, 0]); p.state.office.mode = 'train'; for (const [first, id] of [[undefined, 'first saw'], [1, 'first puller'], [2, 'walk']] as const) { p.state.office.first = first; w = path(p.state); assert.equal(w.chapters[w.chapter].marks[w.mark].id, id); assert.equal(w.done, 1 + (first ?? 0)); }
   const ids = w.chapters.flatMap((c) => c.marks.map((m) => m.id)); assert.equal(new Set(ids).size, ids.length); for (const q of PARTS) { assert.ok(ids.includes(`make ${q.id}`), q.id); assert.equal(ids.includes(`fit ${q.id}`), !q.sub); } for (const a of ARTICLES) assert.ok(ids.includes(`test ${a.id}`), a.id); for (const c of w.chapters) for (const m of c.marks) assert.ok(m.name.length <= 26 && m.why.length <= 110, `${m.id}: ${m.name.length} ${m.why.length}`);
   p.state.office.mode = 'open'; assert.ok(!chapters(p.state).some((c) => c.marks.some((m) => m.go.place === 'dev' || m.go.place === 'eng'))); assert.equal(path(p.state).chapters[0].id, 'build');
 });

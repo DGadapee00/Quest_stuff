@@ -7,6 +7,8 @@ import { INK, Panel } from '../vr/panel';
 import { COLOR, add, bake, box, darkMetal, metal, paint, pipe, rod, turned, type Shop } from './kit';
 import { INCH, flangeGeometry } from './rocket';
 import { Loupe } from './loupe';
+import { MillCoach, type Point } from '../sim/coach-hand';
+import { Line, Marker, pointing } from './point';
 import { detail } from './surface';
 import * as Round from './round';
 
@@ -31,7 +33,7 @@ export class MillStation {
   private broke = '';
   private had: unknown = null;
 
-  readonly loupe: Loupe;
+  readonly loupe: Loupe; /** What to do next, for as long as you want to be told. */ readonly coach = new MillCoach(); cue: Point<'x' | 'y' | 'z'> | null = null; private readonly mark = new Marker(0.095); private readonly line = new Line();
   constructor(private readonly shop: Shop, renderer: THREE.WebGLRenderer) {
     const g = this.root, coat = paint(0x2f5f78, 0.1, 0.36), pale = paint(0xa9aea6, 0.05, 0.4); g.position.copy(AT); shop.scene.add(g); const body = new THREE.Group(); g.add(body);
     // Base, column with its dovetail, the knee, and the head on its ram.
@@ -52,7 +54,7 @@ export class MillStation {
     };
     this.wheels = { x: this.wheel(-0.24, 0.9, 0.2, 'X', 0.075), y: this.wheel(0.06, 0.9, 0.24, 'Y', 0.075), z: this.lever() };
     this.chips = new THREE.InstancedMesh(new Round.TorusGeometry(0.0018, 0.0005, 6, 10, 4), paint(0xe8dcc0, 0.6, 0.3), 50); this.chips.frustumCulled = false; g.add(this.chips);
-    this.panel.mesh.position.set(-0.56, 1.5, 0.02); this.panel.mesh.rotation.y = 0.36; g.add(this.panel.mesh); shop.hands.touchable.add(this.panel.mesh); this.loupe = new Loupe(shop, renderer, 0.56, [this.panel.mesh]); this.loupe.root.position.set(0.6, 1.4, 0.0); this.loupe.root.rotation.y = -0.42; g.add(this.loupe.root); this.loupe.aim({ on: g, at: [0, FACE + 0.006, 0], from: [0.07, 0.09, 0.2], what: 'The bit over the flange' }); this.fresh();
+    this.panel.mesh.position.set(-0.56, 1.5, 0.02); this.panel.mesh.rotation.y = 0.36; g.add(this.panel.mesh); shop.hands.touchable.add(this.panel.mesh); this.line.panel.mesh.position.set(0, -0.37, 0.01); this.line.panel.mesh.visible = false; this.panel.mesh.add(this.line.panel.mesh); shop.hands.touchable.add(this.line.panel.mesh); this.loupe = new Loupe(shop, renderer, 0.56, [this.panel.mesh]); this.loupe.root.position.set(0.6, 1.4, 0.0); this.loupe.root.rotation.y = -0.42; g.add(this.loupe.root); this.loupe.aim({ on: g, at: [0, FACE + 0.006, 0], from: [0.07, 0.09, 0.2], what: 'The bit over the flange' }); this.fresh();
   }
   private grip(pivot: THREE.Group, face: THREE.Group, r: number, turn: (turns: number, dt: number) => void): void {
     add(pivot, new Round.CylinderGeometry(r, r, 0.03, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
@@ -70,7 +72,7 @@ export class MillStation {
   private get mine(): boolean { return !!this.shop.program.state.turned; }
   private claim(): void { if (this.mine) this.shop.program.claim('loxFlange'); }
   /** A new part in the clamps, and nobody knows quite where. */
-  fresh(): void { const serial = Math.floor(Math.random() * 1e9); this.mill = new Mill((n) => luck(serial, n)); this.drawn = -1; this.broke = ''; }
+  fresh(): void { const serial = Math.floor(Math.random() * 1e9); this.mill = new Mill((n) => luck(serial, n)); this.drawn = -1; this.broke = ''; this.coach.reset(); }
   private scrap(): void { this.shop.program.state.turned = null; this.shop.program.release('loxFlange'); this.fresh(); this.shop.news('In the bin. Turn another flange.', true); this.shop.travel('lathe'); }
   private handIn(): void {
     const { program, news, sound } = this.shop, { state } = program; if (!state.turned) return;
@@ -84,7 +86,7 @@ export class MillStation {
     const m = this.mill, { state } = this.shop.program, r = m.read;
     if (this.had !== state.turned) { this.had = state.turned; if (state.turned) this.fresh(); }
     if (m.broken && m.broken !== this.broke) { this.shop.news(m.broken, true); this.shop.sound.beep(140, 0.4); this.shop.hands.buzz(null, 1, 160); } this.broke = m.broken; m.settle(dt);
-    if (!here && this.panel.painted) return;
+    this.point(here); if (!here && this.panel.painted) return;
     this.table.position.set(-m.x * INCH, FACE, m.y * INCH); const down = FACE + (TOP - m.z) * INCH; this.quill.position.y = down; for (const [b] of BITS) this.bits[b].visible = m.bit === b && !m.broken;
     if (m.running) this.spin.rotation.y -= dt * 30; const loose = m.finder; this.bits.finder.position.x = loose === 'wobbling' ? 0.0012 : loose === 'kicked over' ? 0.0022 : 0;
     this.shop.sound.lathe(here && m.running, Math.min(1.5, m.feed / 14));
@@ -97,9 +99,14 @@ export class MillStation {
     const at = new THREE.Matrix4(); for (let i = 0; i < 50; i++) { const c = this.flying[i]; if (c) { c.life -= dt; c.v.y -= 5 * dt; c.p.addScaledVector(c.v, dt); at.makeRotationFromEuler(new THREE.Euler(c.life * 20, c.life * 13, 0)).setPosition(c.p); } else at.makeScale(0, 0, 0); this.chips.setMatrixAt(i, at); } this.chips.instanceMatrix.needsUpdate = true; for (let i = this.flying.length - 1; i >= 0; i--) if (this.flying[i].life <= 0) this.flying.splice(i, 1);
     this.draw(r);
   }
+  /** The wheel, the lever or the button to use now. */
+  private point(here: boolean): void {
+    const c = this.cue = here && this.mine ? this.coach.cue(this.mill) : null, w = pointing.on && c?.wheel ? this.wheels[c.wheel] : null, { root } = this.mark; this.line.panel.mesh.visible = !!c; if (!w) root.removeFromParent(); else { if (root.parent !== w.parent) w.parent!.add(root); root.position.z = 0.03; this.mark.way(c!.way! > 0); this.mark.pulse(); }
+    if (c) this.line.draw(c.press ? 'Press' : c.wheel ? c.wheel === 'z' ? 'Quill' : c.wheel.toUpperCase() : 'Wait', c.say, !!(c.press || c.wheel), true);
+  }
   private draw(r: { x: number; y: number }): void {
     const m = this.mill, p = this.shop.program.get('loxFlange'), depth = m.z - TOP;
-    this.panel.draw([r.x.toFixed(3), r.y.toFixed(3), m.z.toFixed(3), m.bit, m.rpm, m.running, m.version, m.broken, m.finder, m.feed.toFixed(0), m.chips.toFixed(1), this.mine, p.status].join(), (s) => {
+    this.panel.draw([r.x.toFixed(3), r.y.toFixed(3), m.z.toFixed(3), m.bit, m.rpm, m.running, m.version, m.broken, m.finder, m.feed.toFixed(0), m.chips.toFixed(1), this.mine, pointing.on && this.cue?.press, this.cue?.nth, p.status].join(), (s) => {
       s.text('Bolt holes', 30, 42, 36, INK.text, 300, 'left', true);
       if (!this.mine) { s.wrap(p.status === 'making' && p.maker !== YOU ? `${p.maker} is making this flange.` : p.status === 'todo' || p.status === 'rework' || p.status === 'making' ? 'Nothing in the clamps. Turn a flange on the lathe first.' : 'The flange is made. Follow it on the board.', 30, 110, 30, 900, INK.dim); s.button('To the lathe', 30, 190, 260, 70, () => this.shop.travel('lathe')); return; }
       s.button(m.running ? 'Stop spindle' : 'Start spindle', 400, 14, 250, 60, () => { m.running = !m.running; }, m.running); SPEEDS.forEach((n, i) => s.button(String(n), 664 + i * 104, 14, 98, 60, () => { m.rpm = n; }, m.rpm === n));
@@ -108,7 +115,7 @@ export class MillStation {
       BITS.forEach(([b, label], i) => s.button(label, 30 + i * 316, 376, 308, 60, m.z < 0.02 ? () => m.fit(b) : null, m.bit === b && !m.broken));
       s.box(30, 452, 940, 170, '#f3efe4'); s.text('OL-210 rev B, sheet 2', 50, 480, 27, '#1d2a33', 500, 'left', true); s.wrap(`${HOLES} holes, ${DIAMETER.drill.toFixed(3)} in, right through. Evenly spaced on a 3.000 in circle about the middle of the flange, each within 0.010 in. The first can point anywhere.`, 50, 518, 26, 890, '#1d2a33');
       const done = m.holes.filter((h) => h.deep > THICK + 0.05).length; s.wrap(m.broken || (m.z < 0.02 ? `${done} of ${HOLES} holes go through. Finder tip: 0.200 in across. Flange: 4.000.` : `Quill ${(THROUGH - m.z).toFixed(2)} in from the end of its travel.`), 32, 652, 24, 920, m.broken ? INK.bad : INK.dim);
-      s.button('Scrap it', 30, 684, 220, 62, () => this.scrap()); s.button('Hand it in', 720, 684, 250, 62, m.unfinished ? null : () => this.handIn(), !m.unfinished);
+      s.button('Scrap it', 30, 684, 220, 62, () => this.scrap()); s.button('Hand it in', 720, 684, 250, 62, m.unfinished ? null : () => this.handIn(), !m.unfinished); if (pointing.on && this.cue?.press) s.ring(this.cue.press, this.cue.nth);
     });
   }
 }

@@ -7,6 +7,8 @@ import { INK, Panel } from '../vr/panel';
 import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, rod, turned, type Shop } from './kit';
 import { INCH, flangeGeometry } from './rocket';
 import { Loupe } from './loupe';
+import { LatheCoach, type Point } from '../sim/coach-hand';
+import { Line, Marker, pointing } from './point';
 import { detail } from './surface';
 import * as Round from './round';
 
@@ -41,7 +43,7 @@ export class LatheStation {
   private sinceDraw = 0; private hinted = -9; private clock = 0;
   /** What rides along the bed with the tool, and what rides on that toward the work. */ private readonly saddle = new THREE.Group(); private readonly slide = new THREE.Group();
 
-  readonly loupe: Loupe;
+  readonly loupe: Loupe; /** What to do next, for as long as you want to be told. */ readonly coach = new LatheCoach(); cue: Point<'x' | 'z' | 'turn'> | null = null; private readonly mark = new Marker(0.105); private readonly line = new Line();
   constructor(private readonly shop: Shop, renderer: THREE.WebGLRenderer) {
     const g = this.root; g.position.copy(AT); shop.scene.add(g);
     const body = new THREE.Group(), coat = paint(0x2f5f78, 0.1, 0.36), pale = paint(0xa9aea6, 0.05, 0.4); g.add(body);
@@ -75,7 +77,7 @@ export class LatheStation {
     this.gauge.add(this.hand); add(this.hand, new THREE.CapsuleGeometry(0.0009, 0.022, 4, 10), paint(0xc8322b, 0, 0.4), 0, 0.011, 0.0105); add(this.hand, new Round.SphereGeometry(0.003, 16, 12), darkMetal(), 0, 0, 0.0105);
     this.flood = add(g, new Round.CylinderGeometry(0.003, 0.0055, 0.075, 16, 1, true), new THREE.MeshStandardMaterial({ color: 0xdff2ee, transparent: true, opacity: 0.55, roughness: 0.1 }), 0.012, 1.262, -0.03); this.flood.rotation.x = -0.75;
     this.chips = new THREE.InstancedMesh(new THREE.BoxGeometry(0.004, 0.001, 0.0015), paint(0xe8dcc0, 0.5, 0.3), 60); this.chips.frustumCulled = false; g.add(this.chips);
-    this.panel.mesh.position.set(-0.05, 1.735, -0.3); this.panel.mesh.rotation.x = -0.08; g.add(this.panel.mesh); shop.hands.touchable.add(this.panel.mesh);
+    this.panel.mesh.position.set(-0.05, 1.7, -0.3); this.panel.mesh.rotation.x = -0.08; g.add(this.panel.mesh); shop.hands.touchable.add(this.panel.mesh); this.line.panel.mesh.position.set(0, 0.407, 0.01); this.line.panel.mesh.visible = false; this.panel.mesh.add(this.line.panel.mesh); shop.hands.touchable.add(this.line.panel.mesh);
     this.loupe = new Loupe(shop, renderer, 0.56, [this.panel.mesh]); this.loupe.root.position.set(0.68, 1.62, 0.02); this.loupe.root.rotation.y = -0.42; g.add(this.loupe.root); this.loupe.aim({ on: g, at: [0.012, SPINDLE.y + 0.004, 0.04], from: [-0.08, 0.1, 0.2], what: 'The tool and the work' });
     this.begin(0); this.lathe.running = false;
   }
@@ -124,11 +126,11 @@ export class LatheStation {
   private tell(): void { const got = this.lathe.tell(), { news, sound } = this.shop; if (!got) return; sound.beep(1200, 0.06); news(got === 'both' ? 'Measured. X and Z now read true.' : `Measured. ${got.toUpperCase()} now reads true.`); }
   private tap(hard: boolean): void { if (this.lathe.tap(hard)) this.shop.sound.beep(hard ? 190 : 330, 0.04); }
   private begin(step: number): void { this.step = step; this.power = false; this.lathe.go(STEPS[step].preset); }
-  private fresh(): void { this.shop.program.release('loxFlange'); this.lathe.reset(); this.begin(0); }
+  private fresh(): void { this.shop.program.release('loxFlange'); this.lathe.reset(); this.coach.reset(); this.begin(0); }
   private handIn(): void {
     const { program, news, sound, travel } = this.shop;
     this.lathe.running = false; this.power = false; if (!program.claim('loxFlange')) return;
-    program.state.turned = { ...this.lathe.measure(), eccentric: this.lathe.eccentric }; sound.beep(880); news('Off the lathe. Now it needs six bolt holes.'); this.lathe.reset(); this.begin(0); travel('mill');
+    program.state.turned = { ...this.lathe.measure(), eccentric: this.lathe.eccentric }; sound.beep(880); news('Off the lathe. Now it needs six bolt holes.'); this.lathe.reset(); this.coach.reset(); this.begin(0); travel('mill');
   }
 
   private spray(): void {
@@ -169,22 +171,27 @@ export class LatheStation {
     }
     this.chips.instanceMatrix.needsUpdate = true;
     for (let i = this.bits.length - 1; i >= 0; i--) if (this.bits[i].life <= 0) this.bits.splice(i, 1);
-    if (here || !this.panel.painted) this.draw();
+    this.point(here); if (here || !this.panel.painted) this.draw();
   }
 
+  /** The wheel or the button to use now. */
+  private point(here: boolean): void {
+    const c = this.cue = here && this.canCut() ? this.coach.cue(this.lathe, this.step, this.power) : null, w = pointing.on && c?.wheel ? this.wheels[c.wheel] : null, { root } = this.mark; this.line.panel.mesh.visible = !!c; if (!w) root.removeFromParent(); else { if (root.parent !== w.parent) w.parent!.add(root); root.position.z = 0.03; this.mark.way(c!.wheel === 'x' ? c!.way! < 0 : c!.way! > 0); this.mark.pulse(); }
+    if (c) this.line.draw(c.press ? 'Press' : c.wheel ? c.wheel === 'turn' ? 'Third wheel' : c.wheel.toUpperCase() : 'Wait', c.say, !!(c.press || c.wheel), true);
+  }
   /** One line on what the tool is doing and what to turn next. */
   private now(load: number): [string, string] {
     const l = this.lathe, first = this.step === 0 || this.step === 1 ? 'Turn X clockwise, then Z counterclockwise' : this.step === 2 ? 'Turn Z counterclockwise, then X clockwise' : 'Turn Z clockwise, slowly';
     switch (l.state) {
       case 'broken': return ['The insert is broken. Press the orange button to fit a new one.', INK.bad]; case 'jammed': return ['The tool is against still metal. Start the spindle.', INK.bad]; case 'still': return [l.touched ? 'The spindle is stopped.' : 'Center the blank, then start the spindle.', INK.on];
-      case 'cutting': return load > 1 ? ['Too heavy. It is leaving marks.', INK.bad] : ['Cutting. Keep it left of the line.', INK.good]; case 'touching': return ['Resting on the metal, at the last cut.', INK.text]; default: return [`In the air. ${first}.`, INK.on];
+      case 'cutting': return load > 1 ? ['Too heavy. It is leaving marks.', INK.bad] : ['Cutting. Keep it left of the line.', INK.good]; case 'touching': return ['Resting on the metal, at the last cut.', INK.text]; default: return [pointing.on ? 'In the air.' : `In the air. ${first}.`, INK.on];
     }
   }
   private draw(): void {
     const l = this.lathe, free = this.canCut(), now = l.calipers() as Record<string, number>, spec = part('loxFlange'), p = this.shop.program.get('loxFlange');
     const load = l.load / LOAD.chatter, bar = Math.round(Math.min(2.5, load) * 40);
     const at = l.dial, rest = l.rests(), warm = Math.round(l.temp), needle = (l.needle * 1000).toFixed(1);
-    this.panel.draw([at.x.toFixed(3), at.z.toFixed(3), rest.x, rest.z, warm, needle, l.rpm, l.coolant, l.touched, l.wear.toFixed(1), l.version, l.running, l.state, this.step, this.power, bar, !!this.shop.program.state.turned, p.status, p.maker].join(), (s) => {
+    this.panel.draw([at.x.toFixed(3), at.z.toFixed(3), rest.x, rest.z, warm, needle, l.rpm, l.coolant, l.touched, l.wear.toFixed(1), l.version, l.running, l.state, this.step, this.power, bar, pointing.on && this.cue?.press, this.cue?.nth, !!this.shop.program.state.turned, p.status, p.maker].join(), (s) => {
       s.text('Oxygen line flange', 30, 42, 36, INK.text, 440, 'left', true);
       if (!free) { s.text(this.shop.program.state.turned ? 'It is on the mill, waiting for its holes.' : p.status === 'making' ? `${p.maker} is making this one.` : 'The flange is made. Follow it on the board.', 30, 100, 28, INK.dim); return; }
       s.button(l.running ? 'Stop spindle' : 'Start spindle', 510, 16, 220, 60, () => { l.running = !l.running; this.power = false; }, l.running);
@@ -207,7 +214,7 @@ export class LatheStation {
       const finish = spec.features.find((f) => f.id === 'finish')!;
       s.text(`Surface finish ${now.finish.toFixed(0)} µin (${limits(finish)})`, 30, 726, 25, inTolerance(finish, now.finish) ? INK.dim : INK.bad);
       s.text('Wheels, left to right: Z, X, and turning the work by hand.', 30, 764, 24, INK.dim, 520); s.wrap('Slow metal sticks to the tool and tears. Fast metal eats the tool. Heavy cuts push the tool away. Warm parts shrink later. Back off before you wind home.', 30, 806, 22, 940, INK.dim);
-      s.button('New blank', 560, 712, 190, 64, () => this.fresh()); s.button('To the mill', 770, 712, 200, 64, l.touched ? () => this.handIn() : null);
+      s.button('New blank', 560, 712, 190, 64, () => this.fresh()); s.button('To the mill', 770, 712, 200, 64, l.touched ? () => this.handIn() : null); if (pointing.on && this.cue?.press) s.ring(this.cue.press, this.cue.nth);
     });
   }
 }
