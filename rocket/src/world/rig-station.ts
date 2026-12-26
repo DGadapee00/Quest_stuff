@@ -4,11 +4,13 @@ import { Controls, DESK as LOW, type Layout } from './controls';
 import { Loupe, type Look } from './loupe';
 import { SPOTS, type Spot } from '../sim/plan';
 import { part } from '../sim/catalog';
-import { LESSONS, practise, review, type Review } from '../sim/practice';
+import { Coach, type Cue } from '../sim/coach';
+import { LESSONS, firstJob, practise, review, type Review } from '../sim/practice';
 import { startRig, type Control, type Extra, type Rig, type RigKind, type Wall } from '../sim/rigs';
 import type { Hand, Notes, RecipeId, Settings } from '../sim/shop/process';
 import { INK, Panel } from '../vr/panel';
 import { dress } from './dress';
+import { Line, pointing } from './point';
 import { MORE, hum, type More } from './rig-models';
 import { EXTRA, murmur } from './rig-shop-models';
 import { WALL, mutter } from './rig-wall-models';
@@ -65,6 +67,7 @@ export class RigStation {
   readonly controls: Controls;
   private readonly gauges = new Panel(760, 700, 0.62);
   private readonly card = new Panel(700, 700, 0.56);
+  /** One line over the controls: what to do now. */ private readonly line = new Line(); private coach: Coach | null = null; private cue: Cue | null = null;
   /** The close-up: large over a desk, smaller and higher where you can see past it. */ private readonly big: Loupe; private readonly small: Loupe; get loupe(): Loupe { return FRONT[this.kind] ? this.small : this.big; }
   /** What the hands have asked of the heavy things, and what they last got. */ private readonly wants = new Map<string, { to: number; had: number }>();
   rig: Rig | null = null;
@@ -79,7 +82,8 @@ export class RigStation {
     for (const k of Object.keys(make) as RigKind[]) { const m = this.machines[k] = make[k](), [x, z] = SPOTS[AT[k]]; if (!(k in MORE) && !(k in EXTRA) && !(k in WALL)) dress(k as Exclude<RigKind, More | Extra | Wall>, m.root); if (FRONT[k]) apron(m.root, FRONT[k]!); else console_(m.root, STANDS[k] ?? 0.92); bake(m.root); m.root.position.set(x, 0, z); shop.scene.add(m.root); m.show(null, 0); this.afar.add(m.root); }
     const d = this.desk; this.controls = new Controls(shop); this.controls.want = (c) => this.wants.get(c.id)?.to ?? c.value; d.add(this.controls.root); shop.scene.add(d); this.big = new Loupe(shop, renderer, 0.84, [d]); this.small = new Loupe(shop, renderer, 0.54, [d]); this.big.root.position.set(0, 1.55, -0.34); this.small.root.position.set(0, 1.65, -0.04); d.add(this.big.root, this.small.root);
     this.gauges.mesh.position.set(-0.78, 1.5, -0.28); this.gauges.mesh.rotation.set(0, 0.6, 0); this.card.mesh.position.set(0.78, 1.5, -0.28); this.card.mesh.rotation.set(0, -0.6, 0);
-    for (const p of [this.gauges, this.card]) { d.add(p.mesh); shop.hands.touchable.add(p.mesh); } d.visible = false;
+    this.line.panel.mesh.rotation.x = -0.12;
+    for (const p of [this.gauges, this.card, this.line.panel]) { d.add(p.mesh); shop.hands.touchable.add(p.mesh); } d.visible = false;
   }
   /** The bodies, for working out what shades what. */
   get still(): THREE.Object3D[] { return Object.values(this.machines).map((m) => m.root); }
@@ -93,12 +97,17 @@ export class RigStation {
   open(kind: RigKind, id: RecipeId, name: string, plan: Settings, serial: number, there: Notes, done: (hand: Hand | null) => void): void { this.start(kind, startRig(kind, plan, serial, there), { id, name, done }); }
   /** Run it on a scrap piece. Nothing you do here reaches the rocket. */
   practice(kind: RigKind = this.kind): void { const rig = practise(kind, this.go++); this.hole = !!rig.hides; this.start(kind, rig, { id: null, name: LESSONS[kind].name, done: () => {} }); }
+  /** The first two jobs in training. They count, but they cost nothing and can be done again. */ private stage: 'saw' | 'puller' | null = null; /** On to whatever is next. */ onNext: () => void = () => {};
+  first(kind: 'saw' | 'puller'): void { const rig = firstJob(kind, this.go++); this.hole = false; this.start(kind, rig, { id: null, name: kind === 'saw' ? 'Cut a bar of tank metal' : 'Break a sample of it', done: () => {} }); this.stage = kind; }
+  /** The piece is out. A saw cut only has to be through. A sample only counts if the figure can be trusted. */
+  private passed(v: Review, hand: Hand): boolean { const { stage } = this, o = this.shop.program.state.office, set = hand.rig?.set ?? {}; if (!stage || hand.rig?.scrap || (stage === 'puller' && !v.good)) return false; o.first = Math.max(o.first ?? 0, stage === 'saw' ? 1 : 2); if (stage === 'puller') o.own = [Number(set.yields), Number(set.breaks)]; return true; }
+  private skip(): void { this.shop.program.state.office.first = 2; this.leave(); this.onNext(); }
   /** The next one along, for people who jump from place to place. */
   private next(): void { this.practice(KINDS[(KINDS.indexOf(this.kind) + 1) % KINDS.length]); }
   spotOf(kind: RigKind): [number, number] { const [x, z] = SPOTS[AT[kind]]; return [x, z + reach(kind) + 0.62]; }
   get practicing(): boolean { return !!this.rig && !this.job?.id; }
   private start(kind: RigKind, rig: Rig, job: NonNullable<RigStation['job']>): void {
-    this.shop.hands.releaseAll(); this.verdict = null; this.kind = kind; this.rig = rig; this.job = job; this.touched = this.sure = false; this.wants.clear(); const front = FRONT[kind]; this.controls.root.position.y = front ? front.y + 0.075 : 0.978; this.controls.set(this.rig.controls, (c, v) => this.use(c, v), (c) => setting(kind, c, this.wants.get(c.id)?.to), front ? UP : LOW); const [x, z] = SPOTS[AT[kind]], [what, at, from, bright] = CLOSE[kind], m = this.machines[kind], look: Look = { on: m.tip ?? m.root, at, from, what, bright }; for (const [p, way] of [[this.gauges, -1], [this.card, 1]] as const) { p.mesh.position.set(way * (front ? 0.69 : 0.78), 1.5, front ? -0.06 : -0.28); p.mesh.scale.setScalar(front ? 0.9 : 1); } this.big.aim(front ? null : look); this.small.aim(front ? look : null); this.desk.position.set(x, 0, z + this.reach); this.desk.visible = true; this.desk.updateMatrixWorld(true); this.shop.travel('rig');
+    this.shop.hands.releaseAll(); this.verdict = null; this.stage = null; this.kind = kind; this.rig = rig; this.job = job; this.coach = new Coach(kind, rig); this.cue = null; this.touched = this.sure = false; this.wants.clear(); const front = FRONT[kind]; this.controls.root.position.y = front ? front.y + 0.075 : 0.978; this.controls.set(this.rig.controls, (c, v) => this.use(c, v), (c) => setting(kind, c, this.wants.get(c.id)?.to), front ? UP : LOW); const [x, z] = SPOTS[AT[kind]], [what, at, from, bright] = CLOSE[kind], m = this.machines[kind], look: Look = { on: m.tip ?? m.root, at, from, what, bright }; for (const [p, way] of [[this.gauges, -1], [this.card, 1]] as const) { p.mesh.position.set(way * (front ? 0.69 : 0.78), 1.5, front ? -0.06 : -0.28); p.mesh.scale.setScalar(front ? 0.9 : 1); } this.line.panel.mesh.position.set(0, front ? 1.385 : 1.128, front ? 0.01 : -0.27); this.line.panel.mesh.scale.setScalar(front ? 0.72 : 0.92); this.big.aim(front ? null : look); this.small.aim(front ? look : null); this.desk.position.set(x, 0, z + this.reach); this.desk.visible = true; this.desk.updateMatrixWorld(true); this.shop.travel('rig');
   }
   /** Something of yours is still on a machine. */
   get busy(): boolean { return !!this.rig && !!this.job?.id; }
@@ -113,8 +122,15 @@ export class RigStation {
     const { rig } = this; if (rig && here && !this.verdict) { this.chase(rig, dt); rig.tick(dt); this.noise(rig); } if (rig && !here && (!this.touched || this.practicing) && !this.coming) this.forget();
     this.afar.update(this.shop.camera.getWorldPosition(new THREE.Vector3()));
     for (const k of Object.keys(this.machines) as RigKind[]) { const m = this.machines[k]; if (m.root.visible) m.show(k === this.kind ? this.rig : null, dt); }
-    if (!rig || !here) return; this.controls.pose(); this.draw(rig, dt); this.loupe.update(dt);
+    if (!rig || !here) return; this.guide(rig); this.controls.pose(); this.draw(rig, dt); this.loupe.update(dt);
   }
+  /** Point at what comes next. */
+  private guide(rig: Rig): void {
+    // It goes on watching when you have sent it away, so that it knows where you are if you call it back.
+    const cue = this.verdict || rig.wreck ? null : this.coach!.cue((id) => this.wants.get(id)?.to ?? rig.at(id)); this.cue = cue; const show = pointing.on && !!cue, c = show && cue!.to !== undefined ? rig.controls.find((q) => q.id === cue!.id) : undefined;
+    this.controls.point(c ? { id: c.id, to: cue!.to!, says: `to ${setting(this.kind, c, cue!.to)}` } : null); this.line.panel.mesh.visible = show; if (show) this.line.draw(c?.label ?? (cue!.id === 'done' ? 'Finished' : 'Wait'), cue!.say, !!c || cue!.id === 'done');
+  }
+  /** What it is pointing at now. */ get told(): Cue | null { return this.cue; }
   private noise(r: Rig): void {
     hum(this.kind, r, this.shop.sound); murmur(this.kind, r, this.shop.sound); mutter(this.kind, r, this.shop.sound);
     const s = this.shop.sound, on = (id: string) => r.at(id), g = (n: string) => r.gauges().find((q) => q.label === n)!.value;
@@ -129,19 +145,31 @@ export class RigStation {
     if (this.kind === 'press') s.run('rig', { pitch: 48 + 40 * on('ram'), loud: on('ram') * 0.04, rough: 0.6 });
     if (this.kind === 'shaker') s.run('rig', { pitch: on('hz') * 8, loud: 0.02 * on('drive') + Math.min(0.09, g('Sensor') * 0.09), rough: 0.1 });
   }
-  private judge(hand: Hand | null): void { const r = this.rig!; this.shop.hands.releaseAll(); if (!hand) { this.leave(); return; } this.verdict = hand.rig?.scrap && !r.wreck ? { good: false, saw: 'You shut it off and pulled it out.', lines: [['It was never finished', 'That is fine. It is scrap. Have another go.']] } : review(r, this.hole); r.told = true; this.shop.sound.beep(this.verdict.good ? 880 : 330); }
+  private judge(hand: Hand | null): void { const r = this.rig!; this.shop.hands.releaseAll(); if (!hand) { this.leave(); return; } this.verdict = hand.rig?.scrap && !r.wreck ? { good: false, saw: 'You shut it off and pulled it out.', lines: [['It was never finished', 'That is fine. It is scrap. Have another go.']] } : review(r, this.hole); this.through = this.passed(this.verdict, hand); r.told = true; this.shop.sound.beep(this.verdict.good ? 880 : 330); }
+  /** The first job this piece was for is done. */ private through = false;
   private leave(): void { this.forget(); this.shop.leave!(); }
   /** What the trainer says once the piece is out. */
   private talk(v: Review): void {
+    if (this.stage) { this.shown(v, this.stage); return; }
     this.gauges.draw(`told${this.go}${v.saw}${v.lines.length}`, (s) => {
       s.text(v.good ? 'That one is good' : 'Here is what happened', 24, 38, 34, v.good ? INK.good : INK.text, 700, 'left', true); let y = s.wrap(v.saw || 'It came out as the card asked.', 24, 84, 25, 712, INK.dim) + 14;
       for (const [head, why] of v.lines.slice(0, 5)) { s.text(head, 24, y + 14, 27, INK.on, 712, 'left', true); y = s.wrap(why, 24, y + 46, 23, 712, INK.text) + 16; } if (v.good) s.wrap(LESSONS[this.kind].why, 24, y + 14, 26, 712, INK.text);
       s.button('Another go', 20, 622, 230, 62, () => this.practice(), true); s.button('Next machine', 265, 622, 230, 62, () => this.next()); s.button('Done', 510, 622, 230, 62, () => this.leave());
     });
   }
+  /** After one of the first two jobs. */
+  private shown(v: Review, stage: 'saw' | 'puller'): void {
+    const { through } = this, own = this.shop.program.state.office.own; this.gauges.draw(`first${this.go}${stage}${through}${v.saw}`, (s) => {
+      s.text(!through ? 'Not yet' : stage === 'saw' ? 'You cut the first piece' : 'You know your metal', 24, 38, 34, through ? INK.good : INK.on, 700, 'left', true); let y = 92; const say = (t: string, color = INK.text) => { y = s.wrap(t, 24, y, 27, 712, color) + 14; };
+      if (through && stage === 'saw') { say('That is aluminum 2219, the metal of the tanks.'); say('The shop will turn a sample out of your bar while you walk to the tester. Then you find out how strong it is.'); }
+      if (through && stage === 'puller' && own) { say(`It began to give way at ${own[0]} MPa, and broke at ${own[1]}. A strip of it as thin as a pencil lead, 1 square millimeter, would hold ${Math.round(own[0] / 9.807)} kg before it gave.`); say('In the design book you work out how hard the fuel pulls at the tank wall. Your number is waiting for you there.'); }
+      if (!through) say('It costs nothing. Have another go.'); for (const [head, why] of v.lines.slice(0, 2)) { s.text(head, 24, y + 14, 27, INK.on, 712, 'left', true); y = s.wrap(why, 24, y + 46, 23, 712, INK.dim) + 16; }
+      s.button('Another go', 20, 622, 230, 62, () => this.first(stage), !through); if (through) s.button(stage === 'saw' ? 'Break a sample of it' : 'Carry on', 265, 622, 475, 62, () => { if (stage === 'saw') this.first('puller'); else { this.leave(); this.onNext(); } }, true); else s.button('Skip this', 510, 622, 230, 62, () => this.skip());
+    });
+  }
   private last = ''; private since = 0;
   private draw(r: Rig, dt: number): void {
-    if (this.verdict) { this.talk(this.verdict); return; }
+    if (this.verdict) { this.talk(this.verdict); this.help(r); return; }
     const g = r.gauges(), stuck = r.stuck(), lamp = 'tripped' in r && r.tripped;
     // The numbers are painted 15 times a second, and anything you can press at once, so the picture of the work gets the time.
     const now = JSON.stringify([this.go, stuck, r.wreck, this.sure, this.touched, lamp]); this.since += dt; if (now === this.last && this.since < 0.066) return; this.last = now; this.since = 0;
@@ -150,10 +178,14 @@ export class RigStation {
       g.forEach((q, i) => { const y = 72 + i * 84, lo = q.min ?? 0, k = THREE.MathUtils.clamp((q.value - lo) / (q.max - lo), 0, 1); s.box(20, y, 720, 76, INK.card); s.text(q.label, 40, y + 25, 25, INK.text, 330); s.text(`${q.value.toFixed(q.digits)} ${q.unit}`, 722, y + 25, 32, INK.text, 340, 'right', true); s.box(40, y + 53, 680, 11, '#0b1218'); if (lo < 0) { const mid = 40 + (680 * -lo) / (q.max - lo), at = 40 + 680 * k; s.box(Math.min(mid, at), y + 53, Math.max(3, Math.abs(at - mid)), 11, INK.on); } else s.box(40, y + 53, Math.max(3, 680 * k), 11, INK.on); });
       s.text(r.wreck?.saw ?? (lamp ? 'It has stopped by itself.' : stuck || ''), 24, 594, 25, r.wreck || lamp ? INK.bad : INK.dim, 712);
       if (r.wreck) s.button('Clear it away', 20, 622, 350, 62, () => this.close({ cover: 1, pace: 0, steady: 1, rig: r.finish() }), true); else s.button('Take it out', 20, 622, 350, 62, stuck ? null : () => this.close({ cover: 1, pace: 0, steady: 1, rig: r.finish() }), !stuck);
-      if (!r.wreck) s.button(this.practicing ? this.touched ? 'Stop here' : 'Next machine' : !this.touched ? 'Not now' : this.sure ? 'Press again to scrap it' : 'Give up on it', 390, 622, 350, 62, () => { if (!this.touched || this.practicing) { this.practicing && !this.touched ? this.next() : this.close(this.touched ? { cover: 1, pace: 0, steady: 1, rig: { set: {}, marks: [], scrap: 'left' } } : null); return; } if (!this.sure) { this.sure = true; return; } this.close({ cover: 1, pace: 0, steady: 1, rig: { set: {}, marks: [], saw: 'You shut it all off and pulled out what was in there.', scrap: `The ${part(this.job!.id!).name.toLowerCase()} was left half done on the machine.` } }); });
+      if (!r.wreck) s.button(this.stage ? 'Skip this' : this.practicing ? this.touched ? 'Stop here' : 'Next machine' : !this.touched ? 'Not now' : this.sure ? 'Press again to scrap it' : 'Give up on it', 390, 622, 350, 62, () => { if (this.stage) { this.skip(); return; } if (!this.touched || this.practicing) { this.practicing && !this.touched ? this.next() : this.close(this.touched ? { cover: 1, pace: 0, steady: 1, rig: { set: {}, marks: [], scrap: 'left' } } : null); return; } if (!this.sure) { this.sure = true; return; } this.close({ cover: 1, pace: 0, steady: 1, rig: { set: {}, marks: [], saw: 'You shut it all off and pulled out what was in there.', scrap: `The ${part(this.job!.id!).name.toLowerCase()} was left half done on the machine.` } }); });
     });
+    this.help(r);
+  }
+  /** How to run it, and the switch for the pointing. */
+  private help(r: Rig): void {
     const plan = Object.entries(r.plan).filter(([, v]) => v !== '');
-    this.card.draw(`${this.practicing}${this.kind}${JSON.stringify(plan)}`, (s) => { s.text('How to run it', 24, 34, 32, INK.text, 500, 'left', true); let y = 64; for (const line of r.card) { const rows = wrap(line, 52); const h = 20 + rows.length * 30; s.box(20, y, 660, h, INK.card); rows.forEach((t, i) => s.text(t, 40, y + 25 + i * 30, 24, INK.text, 624)); y += h + 8; } const rows = wrap(`${this.practicing ? 'Practice, on scrap' : 'Job card'}: ${plan.map(([k, v]) => `${this.shopWords(k)} ${v}`.trim()).join('; ')}`, 56); rows.forEach((t, i) => s.text(t, 24, 680 - (rows.length - 1 - i) * 27, 23, INK.on, 652)); });
+    this.card.draw(`${this.practicing}${this.kind}${pointing.on}${JSON.stringify(plan)}`, (s) => { s.text('How to run it', 24, 34, 32, INK.text, 380, 'left', true); s.button(pointing.on ? 'Pointing: on' : 'Point it out', 440, 10, 240, 46, () => pointing.set(!pointing.on), pointing.on); let y = 64; for (const line of r.card) { const rows = wrap(line, 52); const h = 20 + rows.length * 30; s.box(20, y, 660, h, INK.card); rows.forEach((t, i) => s.text(t, 40, y + 25 + i * 30, 24, INK.text, 624)); y += h + 8; } const rows = wrap(`${this.practicing ? 'Practice, on scrap' : 'Job card'}: ${plan.map(([k, v]) => `${this.shopWords(k)} ${v}`.trim()).join('; ')}`, 56); rows.forEach((t, i) => s.text(t, 24, 680 - (rows.length - 1 - i) * 27, 23, INK.on, 652)); });
   }
   private shopWords(k: string): string { if (k === 'dia' && this.kind !== 'roll') return 'diameter, mm'; if (k === 'min' && this.kind === 'flow') return 'catch, s'; return ({ psi: 'psi', temp: '°F', hold: 'hold, min', dew: 'dew point', air: 'gas', swap: 'fan at °F', deep: 'depth, mm', width: 'cutter, mm', count: 'slots', dia: 'bore, in', mix: 'length, in', mm: 'foam, mm', humid: 'humidity %', fit: 'fit, in', heat: 'oven °F', min: 'hold, min', mg: 'take off, mg·in', rpm: 'rpm', gap: 'pin height, in', views: 'views', density: 'A per ft²', hours: 'hours', nights: 'overnight:', tension: 'pull, lbf', layers: 'layers', how: '', stock: '', blank: '', temper: '', nose: 'nose radius, mm', radius: 'bend radius, tube diameters', fill: '', wall: 'wall, in', across: 'disk, m', grid: 'rows apart, in', back: 'back pressure, psi', angle: 'bend, degrees', thick: 'thick, mm', drop: 'drop, bar', tall: 'finished height, mm', size: '', guide: 'guide', gas: '', metal: '', state: 'holes', fluid: '', ramp: '°F a minute' } as Record<string, string>)[k] ?? k; }
 }

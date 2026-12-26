@@ -7,7 +7,10 @@ import { RECIPES } from '../sim/shop';
 import { jobFor } from '../sim/rigs';
 import { LIBRARY } from '../sim/shop/library';
 import { order, say, shown } from '../sim/shop/say';
-import { isChoice, luck, mentor, ready, start, yes, type Hand, type Knob, type Op, type RecipeId, type Settings } from '../sim/shop/process';
+import { showMe } from '../sim/shop/known';
+import { pageFor } from '../sim/shop/look';
+import { along } from '../sim/shop/way';
+import { isChoice, luck, ready, start, yes, type Hand, type Knob, type Op, type RecipeId, type Settings } from '../sim/shop/process';
 import { SPOTS, type Spot } from '../sim/plan';
 import { INK, Panel } from '../vr/panel';
 import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, rod, turned, type Shop } from './kit';
@@ -278,16 +281,17 @@ export class ProcessStation {
         else if (w.op.hand === 'weld') { row('Speed', `${(w.paces.at(-1) ?? 0).toFixed(1)} in/min`, 1); row('Puddle', !w.paces.length || !this.held ? '–' : `${(0.025 * this.warmth(w) ** 0.8).toFixed(2)} in wide`, 2); }
         s.button(w.op.hand === 'turn' ? 'Lock it here' : w.op.hand === 'bend' ? 'Let go, and measure' : w.op.hand === 'plug' || w.op.hand === 'stack' ? 'Done' : 'Stop here', x + 22, 620, 260, 64, () => this.finish(w.op, this.hand(w)));
       } else {
-        op.knobs.forEach((k) => { this.knob(s, k, set, x + 22, y, right - 44); y += isChoice(k) ? 80 : 84; });
+        op.knobs.forEach((k) => { this.knob(s, k, set, x + 22, y, right - 44); y += op.knobs.length > 4 ? 73 : isChoice(k) ? 80 : 84; });
         if (!op.knobs.length) s.text(op.hand ? 'Done by hand.' : 'Nothing to set.', x + 22, y + 15, 25, INK.dim);
-        s.text(`${isTest(op.id) ? 'Test' : 'Work'}, ${dollars(fee(op.id))}`, x + right - 22, 612, 21, INK.dim, 200, 'right');
-        s.button(op.hand && jobFor(this.id, op.id, set, {}) ? 'Take it to the machine' : op.hand ? { weld: op.tig ? 'Take the torch' : 'Pick up the tool', sweep: 'Pick up the tool', turn: 'Take the wheel', bolts: 'Take the wrench', plug: 'Take the plugs', stack: 'Clear the stand', bend: 'Take the lever', press: 'Take the lever', watch: 'Connect it up', tap: 'Take the hammer', springs: 'Open the box', steer: 'Take the stick' }[op.hand] : 'Do it', x + 22, 628, right - 44, 62, ready(op, set) ? () => this.begin(op) : null, true);
+        const page = pageFor(this.id, op.id); s.button('Look it up', x + 22, 582, 170, 46, page < 0 ? null : () => { this.view = 'library'; this.page = page; }); s.button('Stuck? Show me', x + 200, 582, 220, 46, () => { const got = showMe(this.id, op.id, a); Object.assign(set, got.set); this.says = `Ada: ${got.says}${got.set && got.says.length + op.tip.length < 180 ? ` Why: ${op.tip}` : ''}`; });
+        s.text(`${isTest(op.id) ? 'Test' : 'Work'}, ${dollars(fee(op.id))}`, x + right - 22, 606, 21, INK.dim, 130, 'right');
+        s.button(op.hand && jobFor(this.id, op.id, set, {}) ? 'Take it to the machine' : op.hand ? { weld: op.tig ? 'Take the torch' : 'Pick up the tool', sweep: 'Pick up the tool', turn: 'Take the wheel', bolts: 'Take the wrench', plug: 'Take the plugs', stack: 'Clear the stand', bend: 'Take the lever', press: 'Take the lever', watch: 'Connect it up', tap: 'Take the hammer', springs: 'Open the box', steer: 'Take the stick' }[op.hand] : 'Do it', x + 22, 634, right - 44, 60, ready(op, set) ? () => this.begin(op) : null, true);
       }
       s.box(20, 716, 960, 72, '#0b1218');
-      const words = a?.scrapped ? 'The parts bin is that way.' : this.says; s.wrap(words, 38, words.length > 86 ? 738 : 752, words.length > 86 ? 21 : 24, 925, '#dfe9ef');
+      const words = a?.scrapped ? 'The parts bin is that way.' : this.says || (closed || w ? '' : `Ada: ${op.tip}`), long = words.length > 86; s.wrap(words, 38, words.length > 190 ? 730 : long ? 738 : 752, words.length > 190 ? 17 : long ? 21 : 24, 925, this.says ? '#dfe9ef' : INK.dim);
       s.button(this.sure ? 'Press again to scrap it' : a?.scrapped ? 'Start another' : 'Scrap it, start over', 20, 798, 330, 52, a && !closed && !w ? () => { if (!this.sure && !a.scrapped) { this.sure = true; return; } this.sure = false; this.says = ''; program.scrap(this.id); } : null, !!a?.scrapped);
-      if (this.id === 'design' && a && !a.scrapped && !closed && !w) s.button('Stuck? Show me', 572, 798, 140, 52, () => { for (const [op, k] of Object.entries(DESIGN)) Object.assign(this.settings(recipe.ops.find((q) => q.id === op)!), k); this.says = 'Every dial now has a setting that works. Go down the list on the left and press Do it on each, then Run the numbers.'; });
-      s.button('Ask Ada', 362, 798, 200, 52, a && !a.scrapped && !closed && !w ? () => { this.says = `Ada: ${mentor(recipe, a)}`; } : null);
+      if (this.id === 'design' && a && !a.scrapped && !closed && !w) s.button('Set it all', 572, 798, 140, 52, () => { for (const [op, k] of Object.entries(DESIGN)) Object.assign(this.settings(recipe.ops.find((q) => q.id === op)!), k); this.says = 'Every dial now has a setting that works. Go down the list on the left and press Do it on each, then Run the numbers.'; });
+      s.button('What next?', 362, 798, 200, 52, !a?.scrapped && !closed && !w ? () => { const to = along(this.id, a?.log ?? []).find((q) => !q.done)?.op; if (to) this.op[this.id] = to; this.says = to ? '' : 'Ada: You have done everything I would do. Whether you did it right, the hardware will tell you.'; } : null);
       if (this.away && !w) s.button('Put it back', 572, 798, 140, 52, () => this.back());
       s.button('Hand it in', 720, 798, 260, 52, a && !a.scrapped && !closed && !w ? () => { const no = program.handIn(this.id); if (no) { this.says = no; return; } this.says = ''; this.shop.sound.beep(880); news(`${part(this.id).name} handed in. Sign for it on the board. The crew can copy it now.`); } : null);
     });

@@ -115,11 +115,11 @@ const BY = new Map(SHEETS.map((s) => [s.id, s]));
 export const page = (id: string): Sheet => BY.get(id) ?? BY.get('now')!;
 export const has = (id: string): boolean => BY.has(id);
 
-type Aim = { place: string; page?: string; id?: string; topic?: string; step?: string; test?: string };
+type Aim = { place: string; page?: string; id?: string; topic?: string; step?: string; test?: string; kind?: string };
 /** The page for a job on the path. */
 export function sheetFor(go: Aim, s: ProgramState): string {
   if (go.place === 'office') return go.page && has(go.page) ? go.page : 'now'; if (go.place === 'dev') return `dev ${go.step}`; if (go.place === 'eng') return `eng ${go.topic}`; if (go.place === 'stand') return 'stand'; if (go.place === 'hangar') return 'fit'; if (go.place === 'board') return 'crew';
-  if (go.place === 'part' || go.place === 'sign') return go.id === 'computer' ? 'bench' : go.id === 'loxFlange' ? s.turned ? 'mill' : 'lathe' : `part ${go.id}`; return has(go.place) ? go.place : 'now';
+  if (go.place === 'part' || go.place === 'sign') return go.id === 'computer' ? 'bench' : go.id === 'loxFlange' ? s.turned ? 'mill' : 'lathe' : `part ${go.id}`; if (go.place === 'rig') return go.kind ? `rig ${go.kind}` : 'now'; return has(go.place) ? go.place : 'now';
 }
 const plain = (t: string) => t.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9µ°.]+/g, ' ').trim();
 const said = (b: Block): string => b.k === 'pair' ? `${b.a} ${b.b}` : b.k === 'step' ? `${b.t} ${b.more ?? ''}` : 'art' === b.k ? '' : b.t;

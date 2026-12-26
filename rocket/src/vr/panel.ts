@@ -70,6 +70,8 @@ export class Panel {
   }
   /** Somewhere to press that wants to know how far along, 0 to 1. */
   track(label: string, x: number, y: number, w: number, h: number, press: (across: number) => void): void { this.hits.push({ label, x, y, w, h, press }); }
+  /** An outline round a button, to point it out. `nth` tells two with the same words apart. */
+  ring(label: string, nth = 0): void { const b = this.hits.filter((q) => q.label === label)[nth]; if (!b) return; this.c.strokeStyle = INK.on; this.c.lineWidth = 7; this.c.beginPath(); this.c.roundRect(b.x - 7, b.y - 7, b.w + 14, b.h + 14, 16); this.c.stroke(); }
   /** The middle of the button that says this, or undefined. */
   find(label: string): [number, number] | undefined { const b = this.hits.find((q) => q.label === label) ?? this.hits.find((q) => q.label?.startsWith(label)); return b && [b.x + b.w / 2, b.y + b.h / 2]; }
   path(points: [number, number][], color: string, width = 3): void {

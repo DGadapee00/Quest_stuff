@@ -42,6 +42,12 @@ You go everywhere on foot. Walls, benches and machines are solid. A machine wake
 
 **What do I do now?** The orange button at the top of the screen always says your next step, and pressing it takes you there. **Path** shows every step from the letter to launch, in nine chapters. In the headset it is the first page of the board, and “Next step” is on your left wrist.
 
+**Your first ten minutes.** Read the letter, press **Train me: start here**, then cut a bar of the tank metal and break a sample of it. The paperwork comes after that, and the design book uses the strength you measured. Either job can be skipped.
+
+**Every machine shows you the next control.** An orange ring marks the wheel, lever or button to use, and one line says how far and why. That goes for the lathe and the mill too. Turn it off with **Pointing: on** on the machine's card, or **Hide** on the lathe and the mill. It stays off until you ask for it again.
+
+**Stuck at a bench?** Every step shows a tip before you start. **Look it up** opens the library page for that step, **Stuck? Show me** sets the dials to something that works, and **What next?** goes to the step that comes after. Settings that depend on a measurement still need you to measure.
+
 **The guide** follows you about and opens at the page for whatever you are standing at: how to run each machine, the order of steps for each part, how to read the P&ID, what each line under Interfaces means, and a word list you can search. Press H, or **Guide**. In the headset, click the left stick or press the button on your left wrist.
 
 **Map** (or M) lists every place, for skipping a long walk. "Always jump" there turns walking off. **Picture**, beside it, changes how much the graphics card draws. If a computer screen goes black or runs slowly, press it for a lighter one.

@@ -22,6 +22,8 @@ export const LESSONS: Record<RigKind, Lesson> = {
 const METALS: Partial<Record<RigKind, string[]>> = { saw: ['Inconel 718', 'Aluminum 2219', '304L stainless'], puller: ['Aluminum 2219-T87', '304L stainless', 'Inconel 718'] };
 /** A fresh scrap piece. Now and then it hides something, and the metal is not always the same. */
 export function practise(kind: RigKind, go: number): Rig { const l = LESSONS[kind], m = METALS[kind], hole = (kind === 'sniffer' || kind === 'xray') && luck(go, 40) < 0.5; return startRig(kind, { ...l.plan, ...(m ? { metal: m[go % m.length] } : {}) }, go * 7919 + 13, { hole }); }
+/** The very first job in training: a small bar of the tank metal, and then a sample cut from it. */
+export const firstJob = (kind: 'saw' | 'puller', go: number): Rig => startRig(kind, kind === 'saw' ? { metal: 'Aluminum 2219', dia: 60 } : { metal: 'Aluminum 2219-T87' }, go * 7919 + 13);
 export interface Review { good: boolean; saw: string; lines: [head: string, why: string][] }
 /** What a trainer would say, standing next to you. */
 export function review(rig: Rig, hole = false): Review {

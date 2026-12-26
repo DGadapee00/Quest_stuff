@@ -99,14 +99,14 @@ const space = new Space(shop, scene.environment);
 program.onNews = news; const ground = new Floor(); measure([site.facility.root, ...machines.still], (x, y, z) => ground.mark(x, y, z)); ground.close(); settleAll(scene); const rays = ultra ? new Rays(renderer) : null; if (rays) { site.facility.whole(); rays.all(scene); } site.reflect(renderer);
 /** Take the player to whatever comes next. */
 function go(to: Go): void {
-  if (to.place === 'stand') proving.open(to.test as TestId); else if (to.place === 'eng') engineering.open(to.topic); else if (to.place === 'dev') developing.open(to.step); else if (to.place === 'office') office.open(to.page); else if (to.place === 'sign') office.open('sign', to.id); else if (to.place === 'part') work(to.id); else if (to.place === 'board') { board.show(to.id); travel('hangar'); camera.rotation.y = 0.75; } else travel(to.place);
+  if (to.place === 'rig') machines.first(to.kind); else if (to.place === 'stand') proving.open(to.test as TestId); else if (to.place === 'eng') engineering.open(to.topic); else if (to.place === 'dev') developing.open(to.step); else if (to.place === 'office') office.open(to.page); else if (to.place === 'sign') office.open('sign', to.id); else if (to.place === 'part') work(to.id); else if (to.place === 'board') { board.show(to.id); travel('hangar'); camera.rotation.y = 0.75; } else travel(to.place);
 }
 /** Start on a part, if you may. */
 function work(id: PartId): void {
   const no = program.held(id); if (no && /signed on/.test(no) && office.page !== 'sign') { news(no, true); office.open('sign', id); return; } if (no && !/signed on/.test(no)) { news(no, true); go(next(program.state).go); return; }
   if (id === 'computer') travel('bench'); else if (id === 'loxFlange') travel(program.state.turned ? 'mill' : 'lathe'); else { process.open(id as RecipeId); travel('process'); }
 }
-office.onGo = go; board.onGo = go; board.onNext = () => go(next(program.state).go); process.onHeld = (id) => { office.page = 'home'; work(id); };
+office.onGo = go; board.onGo = go; machines.onNext = () => go(next(program.state).go); board.onNext = () => go(next(program.state).go); process.onHeld = (id) => { office.page = 'home'; work(id); };
 hoist.onDrive = (id) => haul.fetch(id);
 launch.onFollow = () => { travel('space'); space.follow(); };
 launch.onInquiry = () => inquiry.open();
@@ -166,7 +166,7 @@ function zones(): Zone[] {
   if (office.page === 'walk') all.push(at('office', SPOTS.desk[0], SPOTS.desk[1] + 0.6, { key: 'desk', r: 1.2, enter: () => { office.page = 'home'; office.place(); return true; } }));
   for (const spot of [...new Set(Object.values(WHERE))].filter((s) => s !== 'desk') as Spot[]) all.push(at('process', SPOTS[spot][0], SPOTS[spot][1] + 0.9, { key: `process ${spot}`, name: spot === 'structures' ? 'Tank and line bench' : spot === 'engines' ? 'Engine bench' : spot === 'winder' ? 'Composites bench' : 'Avionics bench', r: 1.5, enter: () => { if (WHERE[process.current] !== spot) { const mine = (Object.keys(WHERE) as RecipeId[]).filter((id) => WHERE[id] === spot); const n = next(program.state).go; process.open(n.place === 'part' && mine.includes(n.id as RecipeId) ? n.id as RecipeId : mine.find((id) => ['todo', 'rework', 'making'].includes(program.get(id).status) && !program.held(id)) ?? mine[0]); } return true; } }));
   if (WHERE[process.current] === 'desk') all.push(at('process', SPOTS.desk[0], SPOTS.desk[1] + 0.9, { key: 'process desk', name: 'Design desk', r: heading === 'process' ? 1.5 : 0 }));
-  if (machines.rig) all.push(at('rig', machines.spot[0], machines.spot[1], { name: machines.practicing ? 'Practice machine' : NAMES.rig })); else for (const k of KINDS) { const [x, z] = machines.spotOf(k); all.push(at('rig', x, z, { key: `try ${k}`, name: LESSONS[k].name, r: 0.95, enter: () => { machines.coming = true; machines.practice(k); return true; } })); } if (haul.drive) all.push(at('haul', haul.spot.x, haul.spot.z, { step: true, r: 0.8 }));
+  if (machines.rig) all.push(at('rig', machines.spot[0], machines.spot[1], { name: LESSONS[machines.kind].name })); else for (const k of KINDS) { const [x, z] = machines.spotOf(k); all.push(at('rig', x, z, { key: `try ${k}`, name: LESSONS[k].name, r: 0.95, enter: () => { machines.coming = true; const n = next(program.state).go; if (n.place === 'rig' && n.kind === k) machines.first(n.kind); else machines.practice(k); return true; } })); } if (haul.drive) all.push(at('haul', haul.spot.x, haul.spot.z, { step: true, r: 0.8 }));
   if (!out) { all.push(at('hangar', hoist.standAt, 5.4, { r: 1.6 })); all.push(at('joint', STANDS.joint.at.x, 1.75, { step: true, r: 0.55 })); } if (out || launch.flying) all.push(at('pad', site.spot.x, site.spot.z, { r: 1.3 }));
   return all;
 }
@@ -215,7 +215,7 @@ function stroll(dt: number): void {
 }
 /** Where the next job is done. */
 let since = 1, job = '';
-function zoneFor(to: Go): string { if (to.place === 'sign') return 'office'; if (to.place === 'board') return 'hangar'; if (to.place !== 'part') return to.place; if (to.id === 'computer') return 'bench'; if (to.id === 'loxFlange') return program.state.turned ? 'mill' : 'lathe'; const spot = WHERE[to.id as RecipeId]; return !spot || spot === 'desk' ? 'office' : `process ${spot}`; }
+function zoneFor(to: Go): string { if (to.place === 'sign') return 'office'; if (to.place === 'board') return 'hangar'; if (to.place === 'rig') return machines.rig ? 'rig' : `try ${to.kind}`; if (to.place !== 'part') return to.place; if (to.id === 'computer') return 'bench'; if (to.id === 'loxFlange') return program.state.turned ? 'mill' : 'lathe'; const spot = WHERE[to.id as RecipeId]; return !spot || spot === 'desk' ? 'office' : `process ${spot}`; }
 function showMap(): void { const on = document.body.classList.toggle('map'); $('map').setAttribute('aria-expanded', String(on)); }
 $('map').addEventListener('click', showMap);
 const label = () => { $('feet').textContent = feet ? 'Always jump' : 'Go on foot'; }; label(); $('feet').addEventListener('click', () => { feet = !feet; heading = null; label(); try { localStorage.setItem('feet', feet ? 'yes' : 'no'); } catch { /* not saved */ } news(feet ? 'On foot. Walk with W, A, S and D.' : 'Every button now jumps straight there.'); });
