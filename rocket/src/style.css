@@ -9,6 +9,16 @@ footer { grid-area: foot; }
 #view { grid-area: view; position: relative; overflow: hidden; }
 #map, #glow { position: absolute; left: 12px; top: 12px; z-index: 2; }
 #glow { left: 80px; }
+#todo { position: absolute; right: 12px; top: 12px; z-index: 3; display: flex; gap: 6px; max-width: calc(100% - 330px); }
+#todo button { padding: 9px 13px; white-space: nowrap; }
+#step { display: flex; gap: 10px; align-items: baseline; min-width: 0; background: #ff8a3d; color: #1c1208; overflow: hidden; }
+#step:hover { background: #ffa564; }
+#step-text { overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+#dock { position: absolute; right: 12px; top: 62px; bottom: 62px; z-index: 3; display: flex; justify-content: flex-end; pointer-events: none; }
+#dock[hidden] { display: none; }
+#dock canvas { max-height: 100%; max-width: min(48vw, 560px); height: auto; width: auto; object-fit: contain; object-position: right top; border-radius: 10px; box-shadow: 0 8px 40px #000a; pointer-events: auto; cursor: pointer; }
+#dock.wide canvas { max-width: min(78vw, 1000px); }
+@media (max-width: 900px) { #step-text { display: none; } #todo { max-width: none; top: 58px; } #dock { top: 106px; } #dock canvas { max-width: 92vw; } }
 button, input { font: inherit; color: inherit; border: 0; border-radius: 6px; padding: 9px 13px; background: #1f303f; }
 button { cursor: pointer; }
 button:hover { background: #2d4a63; }

@@ -13,7 +13,7 @@ const bay = (id: BayId, name: string, x0: number, x1: number, z0: number, z1: nu
 const N = [-23, -11] as const, S = [11, 23] as const;
 export const BAYS: Bay[] = [
   bay('stores', 'Receiving and stores', -61, -50, ...N, 'open', 'Plate, bar and forgings come in here with their paperwork.'),
-  bay('machining', 'Machine shop', -50, -30, ...N, 'open', 'Saw, lathe, mill, grinder, slot mill and a tester that pulls samples apart.'),
+  bay('machining', 'Machine shop', -50, -30, ...N, 'open', 'Saw, lathe, mill, grinder, slot mill and a tester that pulls samples apart. Two cutting centers, the bridge mill and the measuring table stand along the back wall.'),
   bay('printing', '3D printing', -30, -19, ...N, 'glass', 'Laser powder printers and the spark drill, in one sealed room, because metal powder burns.'),
   bay('heat', 'Furnaces and presses', -19, -8, ...N, 'open', 'Vacuum furnace, bearing press and tube bender.'),
   bay('engines', 'Engine clean room', -8, 8, ...N, 'glass', 'Injector, chamber, pump, valve and engine build. Spin pit at the back.'),
@@ -36,14 +36,14 @@ export const DOOR = 4.4; // width of the way in
 export const SPOTS = {
   // The tank line runs toward the door: plate in, shape, weld, check, clean. One row each side of a clear lane.
   jet: [-57.4, -4.4], spinner: [-43.2, -4.4], stirrer: [-36.8, -4.4], brake: [-57.4, 3.4], roll: [-52.8, 3.4], scanner: [-39.6, 3.4], plater: [-28, 3.4], structures: [-22, 3.4],
-  saw: [-47.4, -13.4], puller: [-33, -13.4], lathe: [-46, -17], mill: [-42.2, -17], grinder: [-38, -17], slots: [-33.6, -17], eroder: [-27.9, -16.6], printer: [-24.5, -17], furnace: [-16.4, -17.6], press: [-11.2, -17], bender: [-13.6, -13.4],
+  saw: [-47.4, -13.4], puller: [-33, -13.4], pocket: [-47.4, -21], tapper: [-43.9, -21], bridge: [-39, -21], gauger: [-34.2, -21], lathe: [-46, -17], mill: [-42.2, -17], grinder: [-38, -17], slots: [-33.6, -17], eroder: [-27.9, -16.6], printer: [-24.5, -17], furnace: [-16.4, -17.6], press: [-11.2, -17], bender: [-13.6, -13.4],
   sniffer: [-6.6, -16.8], engines: [-3, -16.6], balancer: [0.8, -16.9], pit: [4.4, -17], flow: [-4.8, -13.4],
   winder: [-56.4, 16.4], tow: [-52.9, 16.4], autoclave: [-49.4, 17.6], hydro: [-41, 16.6], xray: [-37.9, 16.6], shaker: [-34.8, 16.6],
   desk: [-0.6, 16.6], booth: [-25.4, 17], crimper: [-17.6, 15.8], bench: [-13.6, 15.8], avionics: [-8.4, 15.8],
 } satisfies Record<string, [x: number, z: number]>;
 export type Spot = keyof typeof SPOTS;
 /** Where the crew's own machines are. */
-export const CELLS = { structures: [-50.3, -4.2], engines: [-39, -21.3], avionics: [-10.5, 20.6] } as const;
+export const CELLS = { structures: [-50.3, -4.2], engines: [-39, -20.1], avionics: [-10.5, 20.6] } as const;
 
 /** Where a finished part waits for a ride. */
 const HOME: Partial<Record<PartId, BayId>> = { s1Tank: 'tanks', s2Tank: 'tanks', interstage: 'tanks', downcomer: 'tanks', fuelLine: 'tanks', loxFlange: 'machining', press: 'composites', fairing: 'composites', s1Engines: 'engines', s2Engine: 'engines', tvc: 'engines', harness: 'avionics', computer: 'avionics', gnc: 'avionics', payload: 'avionics' };

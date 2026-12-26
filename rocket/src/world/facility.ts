@@ -4,6 +4,7 @@ import type { Department } from '../sim/catalog';
 import { ultra } from './grade';
 import { glowAt, hang, shafts } from './lamps';
 import { worn } from './surface';
+import { CREW } from './rig-wall-models';
 import { bolts, stick } from './sticker';
 import { chamber, drafting, drum, lift, meeting, plotter, power, reflow, scope, shelves, turntable, washer } from './fittings';
 import { COLOR, add, bake, box, canvasTexture, darkMetal, metal, paint, pipe, sign, turned } from './kit';
@@ -27,7 +28,7 @@ const WARM = 0xffd9a0, WHITE = 0xe9f2ff, CYAN = 0x35d6ff, AMBER = 0xff6a1f, MOON
 const hazardTall = () => new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.2, map: canvasTexture(64, 128, (c) => { c.fillStyle = '#c98a10'; c.fillRect(0, 0, 64, 128); c.fillStyle = '#14171a'; for (let y = -64; y < 192; y += 64) { c.beginPath(); c.moveTo(0, y + 48); c.lineTo(64, y); c.lineTo(64, y + 32); c.lineTo(0, y + 80); c.fill(); } }, [1, 7]) });
 /** The building: the shell, the bays, and everything in them that stays put. */
 /** What is stenciled on the floor in front of each. */
-const TITLE: Record<string, string> = { jet: 'WATER JET', spinner: 'DOME SPINNER', stirrer: 'STIR WELDER', brake: 'PRESS BRAKE', roll: 'PLATE ROLLS', scanner: 'ULTRASONIC SCANNER', plater: 'NICKEL BATH', structures: 'TANK BENCH', saw: 'BAND SAW', puller: 'TENSILE TESTER', slots: 'SLOT MILL', eroder: 'SPARK DRILL', printer: 'POWDER PRINTER', furnace: 'VACUUM FURNACE', press: 'BEARING PRESS', bender: 'TUBE BENDER', sniffer: 'LEAK DETECTOR', engines: 'ENGINE BENCH', balancer: 'BALANCING', pit: 'SPIN PIT', flow: 'FLOW BENCH', winder: 'COMPOSITES BENCH', tow: 'FILAMENT WINDER', hydro: 'PROOF STAND', xray: 'X-RAY', shaker: 'SHAKER', booth: 'FOAM BOOTH', crimper: 'CRIMPING', bench: 'ELECTRONICS', avionics: 'AVIONICS BENCH' };
+const TITLE: Record<string, string> = { jet: 'WATER JET', spinner: 'DOME SPINNER', stirrer: 'STIR WELDER', brake: 'PRESS BRAKE', roll: 'PLATE ROLLS', scanner: 'ULTRASONIC SCANNER', plater: 'NICKEL BATH', structures: 'TANK BENCH', saw: 'BAND SAW', puller: 'TENSILE TESTER', pocket: 'POCKET MILL', tapper: 'DRILL AND TAP', bridge: 'BRIDGE MILL', gauger: 'INSPECTION', slots: 'SLOT MILL', eroder: 'SPARK DRILL', printer: 'POWDER PRINTER', furnace: 'VACUUM FURNACE', press: 'BEARING PRESS', bender: 'TUBE BENDER', sniffer: 'LEAK DETECTOR', engines: 'ENGINE BENCH', balancer: 'BALANCING', pit: 'SPIN PIT', flow: 'FLOW BENCH', winder: 'COMPOSITES BENCH', tow: 'FILAMENT WINDER', hydro: 'PROOF STAND', xray: 'X-RAY', shaker: 'SHAKER', booth: 'FOAM BOOTH', crimper: 'CRIMPING', bench: 'ELECTRONICS', avionics: 'AVIONICS BENCH' };
 
 export class Facility {
   readonly root = new THREE.Group();
@@ -49,7 +50,7 @@ export class Facility {
     for (const b of BAYS) { const g = this.rooms[b.id] = new THREE.Group(); this.root.add(g); this.bay(b, g); }
     const r = this.rooms; this.stores(r.stores); this.machining(r.machining); this.printing(r.printing); this.heat(r.heat); this.engines(r.engines); this.lifts(r.lifts); this.composites(r.composites); this.proof(r.proof); this.booth(r.booth); this.avionics(r.avionics); this.design(r.design); this.control(r.control); this.tanks(r.tanks); this.high(r.high);
     this.fit(r); this.places(); for (const g of [this.cart()]) this.moving.add(g);
-    this.spinners = { structures: this.gantry(r.tanks, ...CELLS.structures, 1.7), engines: this.gantry(r.machining, ...CELLS.engines, 1), avionics: this.placer(r.avionics, ...CELLS.avionics) };
+    this.spinners = { structures: this.gantry(r.tanks, ...CELLS.structures, 1.7), engines: CREW.bridge, avionics: this.placer(r.avionics, ...CELLS.avionics) };
     // It throws no sharp shadows of its own: soft ones are painted on the floor instead.
     for (const g of Object.values(r)) bake(g, false);
   }
@@ -183,17 +184,6 @@ export class Facility {
   /** Keep them going, if anyone is near enough to see. */
   tick(dt: number, eye: THREE.Vector3): void { if (eye.x > 20 || eye.y > 20) return; this.clock += dt; for (const f of this.turns) f(this.clock, dt, eye); }
   private part<T extends THREE.Object3D>(p: THREE.Object3D, o: T): T { o.userData.live = true; p.add(o); return o; }
-  /** A closed cutting center: door, window, lamp inside, and a spindle that never stops. */
-  private center(g: THREE.Object3D, x: number, z: number): void {
-    const r = new THREE.Group(); r.position.set(x, 0, z); g.add(r); box(r, 2.6, 0.75, 1.7, 0, 0.4, 0, PALE(), 0.05); box(r, 2.6, 0.5, 1.7, 0, 2.15, 0, PALE(), 0.05); for (const s of [-1, 1]) box(r, 0.45, 1.3, 1.7, s * 1.075, 1.35, 0, s > 0 ? BLUE() : PALE(), 0.03); slab(r, 1.7, 1.2, 0.05, 0, 1.35, -0.8, darkMetal()); slab(r, 1.6, 0.06, 1.2, 0, 0.82, 0, metal()); box(r, 0.34, 0.22, 0.3, 0.05, 0.95, 0.1, darkMetal(), 0.01); box(r, 0.4, 0.1, 0.34, 0.05, 1.11, 0.1, metal(), 0.01); add(r, new THREE.PlaneGeometry(1.5, 0.08).rotateX(Math.PI / 2), lit(0xe6f1ff, 6), 0, 1.89, 0.1); const pane = slab(r, 1.68, 1.1, 0.02, 0, 1.36, 0.82, this.pane); pane.castShadow = false; for (const s of [-0.84, 0, 0.84]) slab(r, 0.05, 1.15, 0.05, s, 1.36, 0.83, darkMetal()); slab(r, 0.03, 0.4, 0.05, 0.08, 1.36, 0.87, metal()); this.screen(r, 1.07, 1.6, 0.87, 0, 0x5fb489, 0.32); add(r, new THREE.PlaneGeometry(0.2, 0.05), lit(0x5fe39a, 3), 1.07, 1.1, 0.853); stick(r, 'pinch', 0.2, -1.07, 1.6, 0.853); stick(r, 'spin', 0.2, -1.07, 1.35, 0.853); stick(r, 'plateA', 0.18, -1.07, 1.1, 0.853); stick(r, 'stripe', 1.6, 0, 0.2, 0.853); this.under(g, 2.8, 2, x, z);
-    const head = this.part(r, new THREE.Group()); tube(head, 0.1, 0.4, 0, 1.68, 0, PALE()); tube(head, 0.05, 0.1, 0, 1.43, 0, metal()); const bit = this.part(head, new THREE.Group()); bit.position.y = 1.3; tube(bit, 0.016, 0.2, 0, 0, 0, metal(), 12); slab(bit, 0.04, 0.12, 0.006, 0, -0.03, 0, darkMetal()); bake(bit); bake(head); const spray = this.part(r, add(r, new Round.ConeGeometry(0.12, 0.3, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xd8f0ea, transparent: true, opacity: 0.22, depthWrite: false }), 0, 1.28, 0)); const o = x * 1.7;
-    this.turns.push((t, dt) => { head.position.set(0.05 + 0.17 * Math.sin((t + o) * 0.9), 0.02 + 0.03 * Math.max(0, Math.sin((t + o) * 0.31)), 0.1 + 0.13 * Math.sin((t + o) * 0.47)); bit.rotation.y += dt * 40; spray.position.x = head.position.x; spray.position.z = head.position.z; });
-  }
-  /** The bridge of the measuring table, going from point to point and touching each one. */
-  private toucher(g: THREE.Object3D, x: number, z: number): void {
-    box(g, 0.5, 0.18, 0.5, x + 0.2, 0.9, z + 0.05, metal(), 0.02); tube(g, 0.12, 0.2, x - 0.4, 0.91, z + 0.1, metal(), 40); const q = this.part(g, new THREE.Group()); q.position.set(x, 0, z); slab(q, 0.2, 0.4, 0.3, 0, 2.3, 0.2, PALE()); slab(q, 0.1, 0.9, 0.1, 0, 1.75, 0.2, metal()); slab(q, 0.014, 0.16, 0.014, 0, 1.24, 0.2, darkMetal()); add(q, new Round.SphereGeometry(0.016, 14, 10), paint(0xc23b3b, 0, 0.2), 0, 1.16, 0.2); bake(q); const at = [[-0.5, 0], [-0.3, 0], [0.05, 0], [0.35, 0], [0.2, 0]];
-    this.turns.push((t) => { const n = Math.floor(t / 2.4), k = (t / 2.4) % 1, a = at[n % at.length][0], b = at[(n + 1) % at.length][0], go = Math.min(1, k * 2); q.position.x = x + a + (b - a) * (go * go * (3 - 2 * go)); q.position.y = k > 0.55 ? -0.1 * Math.sin(Math.min(1, (k - 0.55) / 0.4) * Math.PI) : 0; });
-  }
   /** A robot arm on a rail, welding brackets along a finished barrel. */
   private welder(g: THREE.Object3D, x: number, z: number): void {
     slab(g, 7.2, 0.14, 0.5, x, 0.09, z, darkMetal()); for (const k of [-0.17, 0.17]) slab(g, 7.2, 0.05, 0.05, x, 0.18, z + k, metal()); for (let i = 0; i < 9; i++) { slab(g, 0.16, 0.05, 0.08, x - 3.2 + i * 0.8, 1.02, z - 1.18, metal()); }
@@ -234,9 +224,7 @@ export class Facility {
     const r = new THREE.Group(); r.position.set(x, 0, z); r.rotation.y = turn; g.add(r); box(r, 1.0, 0.7, 1.5, 0, 0.62, 0.2, YELLOW(), 0.1); box(r, 0.98, 0.5, 0.45, 0, 1.0, 0.85, BLACK(), 0.08); for (const s of [-1, 1]) { slab(r, 0.06, 1.2, 0.06, s * 0.46, 1.5, -0.45, BLACK()); slab(r, 0.06, 1.1, 0.06, s * 0.46, 1.45, 0.75, BLACK()); slab(r, 0.08, 2.2, 0.1, s * 0.3, 1.2, -0.72, darkMetal()); slab(r, 0.12, 0.04, 1.1, s * 0.25, 0.08, -1.3, darkMetal()); } slab(r, 1, 0.05, 1.3, 0, 2.08, 0.15, BLACK()); box(r, 0.45, 0.5, 0.1, 0, 1.1, 0.5, BLACK(), 0.04); for (const [k, j, q] of [[0.46, -0.4, 0.3], [-0.46, -0.4, 0.3], [0.44, 0.75, 0.24], [-0.44, 0.75, 0.24]]) { const w = tube(r, q, 0.2, k, q, j, BLACK(), 28); w.rotation.z = Math.PI / 2; } this.under(g, 1.2, 1.9, x, z);
   }
   private machining(g: THREE.Group): void {
-    // Two closed cutting centers that run by themselves, and an inspection table that measures by touch.
-    for (const x of [-47.4, -43.9]) this.center(g, x, -21.3); this.boards(g, -45.6, 8); this.boards(g, -32.6, 4);
-    slab(g, 2.6, 0.8, 1.6, -34.2, 0.4, -20.8, paint(0x2b2e31, 0.1, 0.25)); for (const s of [-1, 1]) slab(g, 0.24, 1.5, 0.3, -34.2 + s * 1.15, 1.55, -20.8, PALE()); slab(g, 2.6, 0.26, 0.34, -34.2, 2.35, -20.8, PALE()); this.toucher(g, -34.2, -20.8); this.under(g, 2.8, 1.8, -34.2, -20.8); sign(g, 'Inspection', 1.2, -34.2, 2.75, -20.6);
+    this.boards(g, -45.6, 8); this.boards(g, -32.6, 4);
     for (const [a, b, c] of [[-49.3, -18.4, 0xb8362f]]) this.chest(g, a, b, c, Math.PI / 2); this.chest(g, -30.7, -15.6, 0x2b3a45, -Math.PI / 2); this.table(g, 2.4, -44.2, -13.1, WOOD()); this.vise(g, -44.9, -12.95);
     for (const a of [-49.3, -36.2]) { box(g, 0.9, 0.6, 0.7, a, 0.35, -13.2, paint(0x3f6f55, 0.1, 0.5), 0.03); for (let i = 0; i < 26; i++) { const c = add(g, new Round.TorusGeometry(0.03, 0.006, 5, 10, 4), i % 3 ? metal() : paint(0xb87040, 0.9, 0.35), a - 0.32 + ((i * 37) % 64) / 100, 0.66 + ((i * 13) % 7) / 100, -13.45 + ((i * 23) % 50) / 100); c.rotation.set(i, i * 2, 0); } this.under(g, 1, 0.8, a, -13.2); }
     this.bottles(g, -36.8, -22.5, 4);

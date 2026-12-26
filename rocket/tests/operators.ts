@@ -1,4 +1,5 @@
 import { bladeFor, type Scanner } from '../src/sim/rigs-shop';
+import type { Bridge, Gauger } from '../src/sim/rigs-wall';
 import type { Rig, RigKind } from '../src/sim/rigs';
 
 /** What a careful operator does, looking only at the gauges and the card. Called twenty times a second. */
@@ -100,6 +101,10 @@ export const CAREFUL: Record<RigKind, Operator> = {
     s.dir ??= 1; r.put('sweep', 0.45); s.row ??= 4; r.put('row', s.row); if (g('Early echo') > 25 && !q.marked.some(([a, b]) => Math.hypot(a - x, b - y) < 14)) { s.pk = Math.max(s.pk ?? 0, g('Early echo')); if (g('Early echo') < s.pk) { r.put('mark', 1); s.pk = 0; } }
     const end = s.dir > 0 ? x >= 99.9 : x <= 0.1; if (end) { s.dir = -s.dir; s.row += 7; if (s.row > 100) { r.put('sweep', 0); return true; } } return;
   },
+  pocket: (r, g) => { r.put('wet', 1); const done = g('Pocket depth') > plan(r, 'deep') - 0.05 && g('Floor at that depth') > 98; if (done) { r.put('feed', 0); r.put('rpm', 0); r.put('door', 0); return true; } r.put('door', 1); r.put('rpm', 9000); const all = g('Floor at that depth') > 98; if (all || !r.at('deep')) r.put('deep', Math.min(plan(r, 'deep'), r.at('deep') + 3)); r.put('feed', 0.62); return; },
+  tapper: (r, g, s) => { r.put('wet', 1); const tap = g('Drilled') >= 4; if (g('Threaded') >= 4) { r.put('down', 0); if (g('Tip, below the face') > -8) return; r.put('rpm', 0); return true; } if (tap && !r.on('tap')) { r.put('down', 0); if (g('Tip, below the face') > -8) return; r.put('tap', 1); r.put('rpm', 240); return; } if (!tap) r.put('rpm', 2000); if (g('Tip, below the face') >= (tap ? 18 : 22) || g('Chips in the hole') > 60) s.up = 1; if (s.up) { r.put('down', 0); if (g('Chips in the hole') <= 0 && (g('Tip, below the face') <= -8 || !tap && g('Tip, below the face') < 0)) s.up = 0; return; } r.put('down', tap ? 0.5 : 0.8); return; },
+  bridge: (r, g, s) => { const want = plan(r, 'tall'), q = r as Bridge; if (s.off) { r.put('feed', 0); r.put('rpm', 0); r.put('clamp', 0); return true; } r.put('clamp', 0.4); r.put('rpm', 1200); s.to ??= 42.4; r.put('down', 45 - s.to); r.put('feed', s.to <= want ? 0.4 : 0.6); s.from ??= q.gone; if (q.gone - s.from > q.lanes.long) { s.from = q.gone; if (s.to <= want) s.off = 1; s.to = Math.max(want, s.to - 0.5); } return; },
+  gauger: (r, g, s) => { const q = r as Gauger; if (!q.ready) { r.put('ball', 1); return; } r.put('ball', 0); s.n ??= 0; if (q.points.length >= 6) { r.put('x', 0); r.put('y', 0); r.put('tag', Math.abs(g('Bore') - 100) > 0.05 ? 1 : 0); return true; } if (q.points.length > s.n) { r.put('x', 0); r.put('y', 0); if ((s.t = (s.t ?? 0) + 1) > 12) { s.n = q.points.length; s.t = 0; } return; } const a = s.n * 1.047 + 0.2, fast = Math.hypot(...q.at_) < 38 ? 0.8 : 0.3; r.put('x', Math.cos(a) * fast); r.put('y', -Math.sin(a) * fast); return; },
 };
 export function operate(r: Rig, by: Operator, most = 600): Rig {
   const s: Record<string, number> = {}; const g = (label: string) => { const q = r.gauges().find((x) => x.label === label); if (!q) throw new Error(`no gauge ${label}`); return q.value; };

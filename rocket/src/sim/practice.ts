@@ -1,6 +1,7 @@
 /** Any machine, any time, on a scrap piece. Nothing here goes on the rocket, so this is the one place a machine's marks are read back to you. */
 import { LEFT, startRig, type Rig, type RigKind } from './rigs';
 import { TOLD, Scanner } from './rigs-shop';
+import { TOLD_WALL } from './rigs-wall';
 import { luck, type Notes, type Settings } from './shop/process';
 
 export interface Lesson { name: string; plan: Settings; /** What it is for, on this rocket. */ why: string }
@@ -15,6 +16,8 @@ export const LESSONS: Record<RigKind, Lesson> = {
   saw: { name: 'Cut a bar', plan: { metal: 'Inconel 718', dia: 100 }, why: 'The injector body and the oxygen line flange start as sawn blanks.' }, jet: { name: 'Cut a dome blank', plan: { metal: 'Aluminum 2219', thick: 25 }, why: 'The tank domes start as flat disks, cut here.' }, brake: { name: 'Bend a bracket', plan: { angle: 90, thick: 3 }, why: 'The stringers of the interstage are bent here.' },
   bender: { name: 'Bend a tube', plan: { angle: 90, dia: 25 }, why: 'The methane line is bent here, over a mandrel.' }, spinner: { name: 'Spin a dome', plan: { metal: 'Aluminum 2219-O' }, why: 'Each tank dome is spun from one flat disk.' }, puller: { name: 'Pull a sample', plan: { metal: 'Aluminum 2219-T87' }, why: 'It shows whether the tank plate is as strong as its papers say.' },
   flow: { name: 'Flow one injector element', plan: { drop: 8, min: 20 }, why: 'The injector is flowed with water here before it sees fire.' }, scanner: { name: 'Scan a plate', plan: { metal: 'Aluminum 2219', thick: 25 }, why: 'It finds pores inside the injector blank before any work goes into it.' },
+  pocket: { name: 'Mill a pocket', plan: { metal: 'Aluminum 2219', deep: 12 }, why: 'Pockets like this take a third of the weight out of a tank wall and leave the ribs.' }, tapper: { name: 'Drill and tap four holes', plan: { metal: 'Aluminum 2219', size: 'M8, 1.25 mm a turn' }, why: 'Every flange and bracket on the rocket hangs on threads like these.' },
+  bridge: { name: 'Skim a plate flat', plan: { metal: 'Aluminum 2219', tall: 40 }, why: 'Plate never comes flat. Nothing can be laid out on it until one face is.' }, gauger: { name: 'Measure a bore', plan: { size: '100 mm, give or take 0.05' }, why: 'A part is only as good as the last person who measured it.' },
 };
 const METALS: Partial<Record<RigKind, string[]>> = { saw: ['Inconel 718', 'Aluminum 2219', '304L stainless'], puller: ['Aluminum 2219-T87', '304L stainless', 'Inconel 718'] };
 /** A fresh scrap piece. Now and then it hides something, and the metal is not always the same. */
@@ -23,9 +26,9 @@ export interface Review { good: boolean; saw: string; lines: [head: string, why:
 /** What a trainer would say, standing next to you. */
 export function review(rig: Rig, hole = false): Review {
   const out = rig.finish(); if (out.scrap) return { good: false, saw: out.saw ?? '', lines: [['The piece is scrap', out.scrap]] };
-  const lines: [string, string][] = (out.marks ?? []).map((k) => TOLD[k] ?? [`On the rocket: ${LEFT[k].head.toLowerCase()}`, LEFT[k].why]);
+  const lines: [string, string][] = (out.marks ?? []).map((k) => TOLD[k] ?? TOLD_WALL[k] ?? [`On the rocket: ${LEFT[k].head.toLowerCase()}`, LEFT[k].why]);
   for (const [k, want] of Object.entries(rig.plan)) { const got = out.set[k]; if (typeof want !== 'number' || typeof got !== 'number' || k === 'gap' || k === 'humid' || k === 'mg') continue; const slack = Math.max(Math.abs(want) * 0.06, ['min', 'hold', 'ramp'].includes(k) ? 2.5 : 0); if (Math.abs(got - want) > slack && !lines.some(([h]) => /bent too far/.test(h))) lines.push([`${WORD[k] ?? k}: the card said ${want}, it got ${got}`, 'Watch that gauge and stop when it is there.']); }
   if (out.set.known === 'no') lines.push(['The detector was never checked', 'Open the known leak first. A dead detector also shows zero.']); if (hole && out.set.heard === 'no') lines.push(['There was a leak, and you missed it', 'Slower, and over the whole length.']);
   return { good: !lines.length, saw: `${out.saw ?? ''}${rig instanceof Scanner && !lines.length ? rig.flaws.length ? ' You found every flaw.' : ' It was clean, and you did not call out anything that was not there.' : ''}`, lines };
 }
-const WORD: Record<string, string> = { psi: 'Pressure', temp: 'Temperature', hold: 'Hold', ramp: 'Heating rate', deep: 'Depth', width: 'Width', count: 'Slots', dia: 'Size', mm: 'Thickness', min: 'Minutes', rpm: 'Speed', hours: 'Hours', layers: 'Layers', tension: 'Pull', density: 'Current', views: 'Views', angle: 'Angle', swap: 'Fan', drop: 'Drop', mix: 'Length', fit: 'Fit', heat: 'Oven', dew: 'Dew point', cycles: 'Cycles' };
+const WORD: Record<string, string> = { psi: 'Pressure', temp: 'Temperature', hold: 'Hold', ramp: 'Heating rate', deep: 'Depth', width: 'Width', count: 'Slots', dia: 'Size', mm: 'Thickness', min: 'Minutes', rpm: 'Speed', hours: 'Hours', layers: 'Layers', tension: 'Pull', density: 'Current', views: 'Views', angle: 'Angle', tall: 'Height', swap: 'Fan', drop: 'Drop', mix: 'Length', fit: 'Fit', heat: 'Oven', dew: 'Dew point', cycles: 'Cycles' };

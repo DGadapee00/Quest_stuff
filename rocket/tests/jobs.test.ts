@@ -69,4 +69,4 @@ test('the scanner finds pores in a blank only if you find them', () => {
   const at = (porous: boolean, m?: Meddle) => { const r = startRig('scanner', { grid: 0.1 }, 5, { porous }); try { operate(r, (q, g, s) => { const d = CAREFUL.scanner(q, g, s); m?.(q); return d; }, 200); } catch { /* */ } return r.finish(); };
   assert.equal(at(true).set.grid, 0.1); assert.equal(at(false).set.grid, 0.1); assert.equal(at(true, (r) => r.put('mark', 0)).set.grid, 1); assert.match(at(false).saw!, /Nothing marked/); assert.match(at(true).saw!, /The echo there/);
 });
-test('every metal on the saw has its own speed', () => { assert.deepEqual(['347 stainless bar', 'Pure copper', '4130 steel, bare', 'Aluminum 2219', 'Inconel 718'].map(bladeFor), [45, 120, 60, 300, 25]); });
+test('every metal on the saw has its own speed', () => { assert.deepEqual(['347 stainless bar', 'Pure copper', '4130 steel, bare', 'Aluminum 2219', 'Inconel 718'].map(bladeFor), [45, 90, 60, 105, 25]); });

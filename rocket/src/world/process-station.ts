@@ -258,7 +258,7 @@ export class ProcessStation {
       this.tabs(s);
       const groups = [...new Set(recipe.ops.map((o) => o.group))], wide = 960 / groups.length;
       if (groups.length > 1) groups.forEach((g, i) => s.button(g, 20 + i * wide, 116, wide - 7, 40, w ? null : () => { this.op[this.id] = recipe.ops.find((o) => o.group === g)!.id; this.says = ''; }, g === op.group));
-      recipe.ops.filter((o) => o.group === op.group).forEach((o, i) => { s.button('', 20, 166 + i * 54, 340, 48, w ? null : () => { this.op[this.id] = o.id; this.says = ''; }, o === op); s.text(o.name, 36, 191 + i * 54, 24, o === op ? '#1c1208' : INK.text, 310, 'left', true); });
+      recipe.ops.filter((o) => o.group === op.group).forEach((o, i) => { s.button('', 20, 166 + i * 54, 340, 48, w ? null : () => { this.op[this.id] = o.id; this.says = ''; }, o === op); const did = !a?.scrapped && a?.log.some((e) => e.op === o.id); s.text(o.name, 36, 191 + i * 54, 24, o === op ? '#1c1208' : did ? INK.dim : INK.text, did ? 280 : 310, 'left', true); if (did) s.text('✓', 344, 191 + i * 54, 24, o === op ? '#1c1208' : INK.good, 24, 'center', true); });
 
       const x = 380, right = 600; s.box(x, 166, right, 538, INK.card); s.text(op.name, x + 22, 196, 32, INK.text, right - 44, 'left', true);
       let y = 222;

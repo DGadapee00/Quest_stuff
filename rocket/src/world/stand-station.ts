@@ -9,6 +9,7 @@ import { INK, Panel } from '../vr/panel';
 import { box, type Shop } from './kit';
 import { Controls } from './rig-station';
 import { sketch } from './stand-sketch';
+import { bowtie } from './pid-symbol';
 import { VALVES_AT, Yard } from './stand-yard';
 import { Worksheet } from './worksheet';
 
@@ -65,7 +66,7 @@ export class StandStation {
   }
   private nut = '';
   private tagDraw(): void { const d = this.day; this.tag.draw(JSON.stringify([d?.valves, d?.open, d?.drips, this.nut]), (s) => { s.text('Hand valves', 24, 36, 32, INK.text, 500, 'left', true); if (d) this.hand.forEach((c, i) => { const v = VALVES.find((q) => q.tag === c.id)!; s.dot(40, 88 + i * 48, 9, d.valves[c.id] ? INK.good : INK.line); s.text(`${v.tag}  ${v.name}`, 64, 88 + i * 48, 26, INK.text, 440); s.text(d.drips === c.id ? 'dripping' : d.valves[c.id] ? 'open' : 'shut', 520, 88 + i * 48, 24, d.drips === c.id ? INK.on : INK.dim, 170, 'right'); s.button('Snug the nut', 534, 68 + i * 48, 146, 40, () => { this.nut = d.snug(c.id); this.shop.sound.clank(0.15, 0.09); }); }); s.wrap(this.nut, 24, 88 + this.hand.length * 48, 21, 650, INK.on); s.button('Walk back to the control room', 20, 340, 660, 62, () => this.walk(false), true); }); }
-  private foot(s: Panel, usual = ''): void { s.wrap(this.says || usual, 24, 986, 26, 1120, this.bad ? INK.bad : INK.dim); }
+  private foot(s: Panel, usual = ''): void { s.wrap(this.says || usual, 24, 986, 26, this.page === 'pid' ? 850 : 1120, this.bad ? INK.bad : INK.dim); }
 
   private list(s: Panel): void {
     const { state } = this.shop.program, c = state.stand; ARTICLES.forEach((a, i) => { const y = 128 + i * 96, no = waits(state, a), done = c.signed[a.id]; s.zone(a.name, 20, y, 620, 88, () => { if (!this.day?.running) { this.id = a.id; if (this.day && this.day.a.id !== a.id) this.day = null; this.says = ''; } }); s.box(20, y, 620, 88, a.id === this.id ? '#35556f' : INK.card); s.dot(50, y + 44, 13, done ? done.ok ? INK.good : INK.bad : INK.line); s.text(a.name, 80, y + 30, 27, INK.text, 540, 'left', true); s.text(done ? done.says : no ?? (c.cleared[a.id] ? 'Ready for the stand' : 'The load sums come first'), 80, y + 63, 21, INK.dim, 545); });
@@ -78,8 +79,7 @@ export class StandStation {
     this.foot(s, done ? 'Signed off. The stand will hold it, and you know why.' : 'A second engineer checks every line before anything is hung on the stand.'); s.button(done ? 'Go on' : 'Have it checked', 1210, 930, 370, 84, () => { if (done) { if (this.day) this.go('pid'); else this.mount(); return; } this.marks = review(state, a.id); const bad = Object.values(this.marks).filter((m) => !m.ok).length; this.tell(bad ? `${bad} ${bad === 1 ? 'line does' : 'lines do'} not agree. Open the red ones.` : null, 'Signed off.'); }, true);
   }
   private valve(s: Panel, v: Valve, open: boolean): void {
-    const { x, y } = v, c = open ? INK.good : '#dfe8ee', flat = !v.up, bow = flat ? [[x - 24, y - 15], [x + 24, y + 15], [x + 24, y - 15], [x - 24, y + 15], [x - 24, y - 15]] : [[x - 15, y - 24], [x + 15, y + 24], [x - 15, y + 24], [x + 15, y - 24], [x - 15, y - 24]]; s.box(x - 26, y - 26, 52, 52, this.pick === v.tag ? '#35556f' : INK.bg); s.path(bow as [number, number][], c, 4);
-    const [tx, ty] = flat ? [x, y - 34] : [x + 34, y]; s.path([[x, y], [tx, ty]], c, 3); if (v.kind === 'hand') s.path(flat ? [[tx - 14, ty], [tx + 14, ty]] : [[tx, ty - 14], [tx, ty + 14]], c, 4); else if (v.kind === 'relief') s.path([[tx - 4, ty - 12], [tx + 6, ty - 6], [tx - 4, ty], [tx + 6, ty + 6], [tx - 4, ty + 12]], c, 3); else if (v.kind === 'auto') s.path([[tx - 11, ty], [tx, ty - 11], [tx + 11, ty], [tx, ty + 11], [tx - 11, ty]], c, 3); else s.path(Array.from({ length: 17 }, (_, i) => [tx + 11 * Math.cos(i * 0.393), ty + 11 * Math.sin(i * 0.393)] as [number, number]), c, 3);
+    const { x, y } = v, flat = !v.up; bowtie(s, v.kind, x, y, !flat, open, this.pick === v.tag ? '#35556f' : INK.bg);
     s.text(v.tag, flat ? x : v.kind === 'relief' ? x + 50 : x - 32, flat ? y + 36 : y, 19, INK.text, 110, flat ? 'center' : v.kind === 'relief' ? 'left' : 'right', true); s.zone(v.tag, x - 44, y - 44, 92, 90, () => { this.pick = v.tag; this.says = ''; });
   }
   private pid(s: Panel): void {
@@ -94,7 +94,7 @@ export class StandStation {
     if (v && d && v.tag in d.pos && v.tag in d.valves) { const at = d.valves[v.tag] ? d.pos[v.tag] : 0, bleeds = v.tag === 'ROV-105' ? 'lox' : v.tag === 'ROV-205' ? 'fuel' : null, out = bleeds && d.bleed(bleeds); s.text(`${Math.round(at * 100)}% open`, 640, bleeds ? 896 : 912, 25, INK.text, 150); if (out) s.text({ shut: 'nothing coming out', gas: 'blowing gas', spitting: 'spitting, gas and liquid', liquid: 'clear liquid' }[out], 640, 932, 20, INK.on, 156); s.slider(800, 884, 260, 56, at, (k) => { const no = d.throttle(v.tag, k); this.tell(no); }); }
     if (d) { const left = WINDOW - d.clock; s.text(left > 0 ? `Range time left ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` : 'Range time is up', 1560, 98, 23, left > 60 ? INK.dim : INK.bad, 330, 'right'); }
     if (d && !d.out) { s.button(d.open ? 'Clear the area' : 'Let people back in', 1090, 884, 230, 56, () => this.tell(d.clear()), d.open); s.button('Walk out', 1330, 884, 120, 56, d.open ? () => this.walk(true) : null); s.button(this.fast ? '10×' : '1×', 1460, 884, 100, 56, () => { this.fast = !this.fast; }, this.fast); }
-    this.foot(s, d?.log.at(-1)?.text ?? 'Nothing is on the stand.'); s.button('Red lines and clock', 1210, 975, 370, 66, () => this.go('lines'), true);
+    this.foot(s, d?.log.at(-1)?.text ?? 'Nothing is on the stand.'); s.button('What do these mean?', 900, 975, 296, 66, () => this.shop.help?.('pid')); s.button('Red lines and clock', 1210, 975, 370, 66, () => this.go('lines'), true);
   }
   private lines(s: Panel): void {
     const a = article(this.id), d = this.day, t = truth(this.shop.program.state); s.text('Reading', 40, 142, 23, INK.dim); s.text('Should run at', 520, 142, 23, INK.dim, 160, 'right'); s.text('Lets go at', 690, 142, 23, INK.dim, 150, 'right'); s.text('Cut it at', 1560, 142, 23, INK.dim, 150, 'right');

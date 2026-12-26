@@ -10,12 +10,12 @@ const round = (v: number, digits: number) => Number(v.toFixed(digits));
 const mean = (now: number, to: number, dt: number, lag: number) => now + (to - now) * Math.min(1, dt / lag);
 
 /** Blade speed for each metal, m/min. Ordinary saw-chart figures. */
-const BLADE: [RegExp, number][] = [[/alum/i, 300], [/copper/i, 120], [/stainless/i, 45], [/inconel/i, 25], [/steel/i, 60]];
+const BLADE: [RegExp, number][] = [[/alum/i, 105], [/copper/i, 90], [/stainless/i, 45], [/inconel/i, 25], [/steel/i, 60]];
 export const bladeFor = (metal: unknown): number => BLADE.find(([r]) => r.test(String(metal)))?.[1] ?? 45;
 export class Saw extends Rig {
   readonly name = 'Band saw';
-  readonly card = ['Blade speed by metal, m/min: aluminum 300, copper 120, plain steel 60, stainless 45, Inconel 25.', 'Coolant on. Then feed until the chips are about 0.05 mm thick.', 'A round bar is widest in the middle. The same push spreads over more teeth there, so ease on more, then ease off.', 'Too light a push is bad too. The teeth rub and the metal goes hard in front of them.', 'Too hard a push bends the blade, and the cut runs off square.'];
-  readonly controls = [wheel('speed', 'Blade', 0, 400, 60), lever('feed', 'Feed'), flip('wet', 'Coolant')];
+  readonly card = ['Blade speed by metal, m/min: aluminum 105, which is as fast as this saw goes, copper 90, plain steel 60, stainless 45, Inconel 25.', 'Coolant on. Then feed until the chips are about 0.05 mm thick.', 'A round bar is widest in the middle. The same push spreads over more teeth there, so ease on more, then ease off.', 'Too light a push is bad too. The teeth rub and the metal goes hard in front of them.', 'Too hard a push bends the blade, and the cut runs off square.'];
+  readonly controls = [wheel('speed', 'Blade', 0, 107, 20), lever('feed', 'Feed'), flip('wet', 'Coolant')];
   /** How far through, 0 to 1. */ done = 0; private hot = 20; private dull = 0; private bow = 0; private rub = 0; private chip = 0;
   get width(): number { return 2 * Math.sqrt(Math.max(0.02, this.done * (1 - this.done))); }
   protected run(dt: number): void {
@@ -27,7 +27,7 @@ export class Saw extends Rig {
     this.bow = Math.max(this.bow, (this.chip - 0.07) * 22 + this.dull * 0.6); if (this.bow > 0.4) this.marks.add('skewed'); this.rub = this.chip < 0.02 ? this.rub + dt : 0; if (this.rub > 4) this.marks.add('hardened');
     if (this.chip > 0.13) this.break('A crack like a whip. The blade has come off its wheels.', 'The saw was pushed so hard that the blade snapped.');
   }
-  gauges(): Gauge[] { return [{ label: 'Blade', value: this.at('speed'), unit: 'm/min', max: 400, digits: 0 }, { label: 'Chip', value: this.chip, unit: 'mm', max: 0.13, digits: 3 }, { label: 'Teeth', value: this.hot, unit: '°C', max: 400, digits: 0 }, { label: 'Cut through', value: this.done * 100, unit: '%', max: 100, digits: 0 }]; }
+  gauges(): Gauge[] { return [{ label: 'Blade', value: this.at('speed'), unit: 'm/min', max: 107, digits: 0 }, { label: 'Chip', value: this.chip, unit: 'mm', max: 0.13, digits: 3 }, { label: 'Teeth', value: this.hot, unit: '°C', max: 400, digits: 0 }, { label: 'Cut through', value: this.done * 100, unit: '%', max: 100, digits: 0 }]; }
   stuck(): string | false { return this.done < 1 ? 'It is not cut through.' : this.at('speed') > 5 ? 'The blade is still running.' : false; }
   protected did(): Settings { return { off: round(Math.max(0, this.bow), 2) }; }
   protected saw(): string { return `The end is ${Math.max(0.05, this.bow).toFixed(2)} mm out of square.`; }
@@ -37,7 +37,7 @@ export class Saw extends Rig {
 export class Jet extends Rig {
   readonly name = 'Water jet';
   readonly card = ['Bring the pump up to 4000 bar, then turn on the garnet. Water alone does not cut metal.', 'Let it pierce right through before you move.', 'Keep the nozzle 3 mm off the plate. The plate is not flat, so follow it.', 'Slow travel cuts square. Fast travel leaves a slope and a rough bottom edge.', 'Garnet off, then pump down.'];
-  readonly controls = [lever('pump', 'Pump', 0, 4200), flip('grit', 'Garnet'), wheel('high', 'Nozzle', 0, 20, 4, 12), lever('go', 'Travel')];
+  readonly controls = [lever('pump', 'Pump', 0, 4140), flip('grit', 'Garnet'), wheel('high', 'Nozzle', 0, 20, 4, 12), lever('go', 'Travel')];
   bar = 0; /** Along the cut, 0 to 1. */ along = 0; /** How much of the plate it is through. */ depth = 0; private slope = 0; private sum = 0; private readonly wave = this.luck(981) * 6.28;
   /** How far the plate rises above the table just here, mm. */
   get bump(): number { return 1.8 * Math.sin(this.along * 7 + this.wave) - 1.8 * Math.sin(this.wave); }
@@ -146,6 +146,7 @@ export class Puller extends Rig {
     if (!this.proof && past) { this.proof = this.on('clip') ? this.at_(this.of[1] / (this.of[0] * 1000) + 0.002) * (1 + Math.min(0.12, this.lift)) : -1; if (this.proof < 0) this.marks.add('unclipped'); if (this.lift > 0.012) this.marks.add('hurried'); }
     if (this.strain >= this.of[3] || this.stress >= Number(this.there.snaps ?? Infinity)) { this.broke = true; this.stress = 0; this.curve.push([this.strain, 0]); if (this.on('clip')) this.marks.add('clipbroke'); }
   }
+  /** How far along the waist is to parting, from 0 to 1. */ get waist(): number { return clamp((this.strain - this.of[3] * 0.72) / (this.of[3] * 0.28), 0, 1); }
   /** Whether the numbers would let this plate into a rocket. */
   get passes(): boolean { const [, y, t] = COUPON[String(this.plan.metal)]; return this.proof > y * 0.9 && this.top > t * 0.9; }
   gauges(): Gauge[] { return [{ label: 'Stress', value: this.stress, unit: 'MPa', max: this.of[2] * 1.1, digits: 0 }, { label: 'Stretch', value: this.on('clip') || this.broke ? this.strain * 100 : 0, unit: '%', max: this.of[3] * 110, digits: 2 }, { label: 'Pulling at', value: this.broke ? 0 : this.rate * 100, unit: '% a minute', max: 25, digits: 2 }, { label: 'Yield', value: Math.max(0, this.proof), unit: 'MPa', max: this.of[2] * 1.1, digits: 0 }, { label: 'Highest', value: this.top, unit: 'MPa', max: this.of[2] * 1.1, digits: 0 }]; }

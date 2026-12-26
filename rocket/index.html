@@ -25,9 +25,9 @@
       <button type="button">Board</button>
       <button type="button" id="feet">Always jump</button>
     </nav>
-    <main id="view"><p id="wait">Building the shop. This takes a few seconds.</p><button type="button" id="map" aria-expanded="false">Map</button><button type="button" id="glow">Picture</button></main>
+    <main id="view"><p id="wait">Building the shop. This takes a few seconds.</p><button type="button" id="map" aria-expanded="false">Map</button><button type="button" id="glow">Picture</button><div id="todo"><button type="button" id="step" title="Go to your next step"><b id="step-name"></b><span id="step-text"></span></button><button type="button" id="way" aria-pressed="false" title="The whole path, from the letter to the launch">Path</button><button type="button" id="guide" aria-pressed="false" title="How to do what is in front of you (H)">Guide</button></div><aside id="dock" hidden></aside></main>
     <footer>
-      <p id="news" role="status">Give the crew something to do, or make a part yourself.</p>
+      <p id="news" role="status">The orange button is always your next step. Press H for the guide.</p>
       <p id="how"></p>
       <form id="say"><input id="words" aria-label="Order for the crew" placeholder="Ada, go work on the structures" autocomplete="off" /><button>Send</button><button type="button" id="talk" hidden>Talk</button></form>
     </footer>

@@ -1,6 +1,7 @@
 /** Aluminum. Surface speeds in feet a minute, from the usual carbide insert charts. The wear and heat rates are our own estimates. */
 export const SPEEDS = [500, 1000, 1600, 2200];
 const SLOW = 500, FAST = 1800, ROOM = 70, GROWS = 13e-6; // inches for each inch and °F
+const FORCED = 0.03; // how far the wheel can be forced before the insert goes
 const NOSE = 0.031; // corner radius of the insert
 const BENDS = 0.08; // how far the tool is pushed off the work, inches for each in² a second
 /**
@@ -38,7 +39,7 @@ export class Lathe {
   private cutting = false;
   private pitch = 0;
   broken = false;
-  touched = false;
+  touched = false; /** How hard the tool has been wound against a part that is not turning, in inches. */ jam = 0;
   rpm = 1000;
   coolant = false;
   /** Of the part, °F. A warm part is a bigger part. */
@@ -64,7 +65,7 @@ export class Lathe {
   zAt(i: number): number { return (i + 0.5) * DZ; }
 
   /** Jump clear of the work to a starting point. The same tool keeps its zero. A broken insert is replaced. */
-  go(preset: Preset): void { const p = PRESETS[preset], other = p.tool !== this.tool || this.broken; this.tool = p.tool; this.x = p.x; this.z = p.z; this.load = 0; if (other) this.fit(); }
+  go(preset: Preset): void { const p = PRESETS[preset], other = p.tool !== this.tool || this.broken; this.tool = p.tool; this.x = p.x; this.z = p.z; this.load = 0; this.jam = 0; if (other) this.fit(); }
   /** A new insert never sits quite where the old one did, so the readout has to be set again. */
   fit(): void { this.broken = false; this.wear = 0; if (this.luck) { this.lies.x = (this.luck() - 0.5) * 0.036; this.lies.z = (this.luck() - 0.5) * 0.024; } }
 
@@ -93,16 +94,18 @@ export class Lathe {
 
   /** Move the tool by dx, dz over dt seconds. Returns true if it cut. */
   move(dx: number, dz: number, dt: number): boolean {
-    if (this.broken || dt <= 0) return false;
+    if (dt <= 0) return false;
     // Sweep in steps no longer than half an insert, so a fast hand cannot jump over metal.
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / (EDGE / 2)));
     let removed = 0; this.pitch = (Math.max(Math.abs(dx), Math.abs(dz)) / dt) * 60 / this.rpm;
-    for (let s = 0; s < steps && !this.broken; s++) {
+    const whole = !this.broken; for (let s = 0; s < steps && this.broken !== whole; s++) {
       const [x, z] = [this.x, this.z];
       this.z = Math.max(-0.1, Math.min(1.1, this.z + dz / steps));
       if (this.tool === 'turn') this.x = Math.max(0.76, Math.min(2.2, this.x + dx / steps));
       const bite = this.engaged();
-      if (bite > 0 && !this.running) { this.x = x; this.z = z; this.broken = true; break; } // drove the tool into a part that is not spinning
+      // Against a part that is not turning, or with nothing left to cut with, the slide just stops. Lean on it and the insert snaps.
+      if (bite > 0 && (!this.running || !whole)) { this.x = x; this.z = z; if (whole && (this.jam += Math.max(Math.abs(dx), Math.abs(dz)) / steps) > FORCED) this.broken = true; break; }
+      this.jam = 0;
       if (bite > 0) { removed += bite; this.cut(); }
     }
     const k = 1 - Math.exp(-dt / SMOOTH);
@@ -114,6 +117,10 @@ export class Lathe {
     return removed > 0;
   }
 
+  /** What the tool is doing, for someone who cannot see a few thousandths of an inch. */
+  get state(): 'broken' | 'jammed' | 'still' | 'cutting' | 'clear' | 'touching' {
+    if (this.broken) return 'broken'; if (this.jam > 0) return 'jammed'; if (!this.running) return 'still'; if (this.load > 2e-4) return 'cutting'; const r = this.rests(); return r.x || r.z ? 'touching' : 'clear';
+  }
   /** With no wheel moving, the load dies away. Call once a frame. */
   settle(dt: number): void { this.temp += (ROOM - this.temp) * (1 - Math.exp(-dt / (this.coolant ? 8 : 90))); if (!this.cutting) this.load *= Math.exp(-dt / SMOOTH); this.cutting = false; }
 

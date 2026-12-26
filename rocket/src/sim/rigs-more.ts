@@ -17,6 +17,7 @@ export class Grinder extends Rig {
   readonly card = ['Coolant on, table moving, then turn the wheel in until it sparks. The blank is half a millimeter over size.', 'The part bends away from the wheel. It is on size when the sparks have died, not when the dial says so.', 'A loaded wheel rubs and burns. Dress it with the diamond before it passes 60 percent. Back it off first: a dressed wheel is smaller.', 'Warm metal is bigger. Let it cool to 24 °C before you believe the gauge.', 'You cannot put metal back.'];
   readonly controls = [flip('coolant', 'Coolant'), lever('table', 'Table'), wheel('in', 'Wheel in', 0, 1.4, 0.1), spring('dress', 'Diamond')];
   private size = this.plans('dia') + 0.5 + 0.04 * this.luck(970); private readonly start = this.size; private load = 0.25; private worn = 0; private hot = 20; private cut = 0; private left = 0; private last = 9;
+  /** What has come off the diameter so far, in millimeters. */ get gone(): number { return this.start - this.size; }
   /** How far the wheel is into the metal, on the diameter. Below zero it is clear. */
   get bite(): number { return this.size - (this.start + 0.1 - this.at('in') + this.worn); }
   protected run(dt: number): void {
@@ -90,7 +91,7 @@ export interface Film { angle: number; dark: number; /** The thinnest thing it c
 export class Xray extends Rig {
   readonly name = 'X-ray cell';
   readonly card = ['Shut the lead door. The tube will not fire with it open.', 'High voltage goes through more metal but grays everything out. Use as little as gives a dark enough film.', 'A film is good between 2.0 and 3.5 dark, with a fineness of 2 percent or better.', 'Turn the part between shots. A flat flaw only shows when you look along it. Four views is the least for a weld.', 'Shots closer than 20 degrees apart count as one.'];
-  readonly controls = [flip('door', 'Lead door'), wheel('kv', 'Voltage', 40, 220, 40), wheel('secs', 'Exposure', 1, 60, 10), wheel('angle', 'Turn the part', 0, 360, 60), flip('fire', 'Fire')];
+  readonly controls = [flip('door', 'Lead door'), wheel('kv', 'Voltage', 40, 225, 40), wheel('secs', 'Exposure', 1, 60, 10), wheel('angle', 'Turn the part', 0, 360, 60), flip('fire', 'Fire')];
   readonly films: Film[] = []; private left = 0; private dose = 0; private readonly thick = 0.9 + 0.2 * this.luck(990); private readonly flaw = 180 * this.luck(991);
   get firing(): boolean { return this.left > 0; }
   /** Voltage sets contrast. Voltage and time together set how dark it comes out. */

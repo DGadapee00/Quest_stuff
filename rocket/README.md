@@ -8,7 +8,7 @@ Build an orbital rocket in a hangar, by hand and with a robot crew, then fly it 
 npm ci
 npm run dev      # http://localhost:5173
 npm test         # the rules, the machines and the flight
-npm run smoke    # plays the built game thirteen ways, some in an emulated Quest 3 (needs Playwright)
+npm run smoke    # plays the built game fifteen ways, some in an emulated Quest 3 (needs Playwright)
 npm run build
 ```
 
@@ -40,9 +40,17 @@ You go everywhere on foot. Walls, benches and machines are solid. A machine wake
 - **Screen:** W, A, S and D walk, Shift runs, drag to look. E steps off a cart. The arrow keys, R and F work the crane.
 - **Headset:** left stick walks, hold X to run, right stick turns, Y steps off a cart. Trigger or grip grabs, presses and turns. The edges of the view darken while you move, which helps with motion sickness.
 
+**What do I do now?** The orange button at the top of the screen always says your next step, and pressing it takes you there. **Path** shows every step from the letter to launch, in nine chapters. In the headset it is the first page of the board, and “Next step” is on your left wrist.
+
+**The guide** follows you about and opens at the page for whatever you are standing at: how to run each machine, the order of steps for each part, how to read the P&ID, what each line under Interfaces means, and a word list you can search. Press H, or **Guide**. In the headset, click the left stick or press the button on your left wrist.
+
 **Map** (or M) lists every place, for skipping a long walk. "Always jump" there turns walking off. **Picture**, beside it, changes how much the graphics card draws. If a computer screen goes black or runs slowly, press it for a lighter one.
 
 The part on the workshop bench, and the loose pieces of the valve, pump and engine, can be picked up and turned any way, with one hand or two. With a mouse: drag, Shift-drag, and the wheel to bring it nearer.
+
+## Real machines
+
+Every machine in the shop is based on a real one. [docs/machines.md](docs/machines.md) lists them, what each can do, where ours differs, and the source.
 
 ## The loop
 
@@ -70,7 +78,7 @@ A new game starts in the **program office**. Choose training, or open the whole 
    The lathe's blank starts off center, and its readout is wrong until you skim, measure and set it. Spindle speed, coolant, tool wear, heat and how hard you push all show in the size and the finish. The bench has iron heat, a tip that goes black, flux, static and a ground pin that will not get hot. The flange bolts want the right grease, steps, a star, and more laps than you think.
    The oxygen and methane lines are welded with a TIG torch in your hand. Grind the tip, set the gas, tack the joint, wait for the puddle, keep the arc short, dip the right rod, ease the pedal off and hold still until the gas stops. In a headset the grip holds the torch and the trigger is the pedal. With a mouse, up is a longer arc, the wheel (or − and =) is the pedal, and Space dips the rod.
    **See what you are setting.** Every machine has a close-up screen that follows its tool: the pin over the seam, the nozzle over the plate, the rod over its hole. Drag the picture to look round it, press + or roll the mouse wheel to go in. Each control shows its own setting. Roll the mouse wheel over a control for one mark at a time, and hold Shift to go finer. Spindles, pumps and rams take time to get where you sent them.
-   **Practice on any machine.** 27 machines stand in numbered places in the building. Walk up to one, or press "Machines", and run it on scrap. Afterwards the trainer says what you left behind. On real parts nobody does. Every one of them also has a real job on the rocket, and what you leave behind there flies. The tensile tester, flow bench and scanner only measure, but run badly they give you a wrong number that looks right.
+   **Practice on any machine.** 31 machines stand in numbered places in the building. Walk up to one, or press "Machines", and run it on scrap. Afterwards the trainer says what you left behind. On real parts nobody does. All but the four along the back wall of the machine shop (pocket mill, drill and tap, bridge mill, inspection) also have a real job on the rocket, and what you leave behind there flies. The tensile tester, flow bench and scanner only measure, but run badly they give you a wrong number that looks right. Each has a close-up that shows the metal changing as you work it, redrawn as often as your computer can manage.
    "Ada, go work on the structures" works typed, on the board, or spoken where the browser can listen.
 2. **Learn the hard parts.** Sixteen systems are done step by step in the workshop: tanks, oxygen and methane lines, helium pressurization, engine design, injector, chamber, turbopump, main valve, gas generator, engine build, engine steering, interstage, power and wiring, guidance and control, and the fairing. That is 290 steps, and 88 of them are done by hand or on a machine. There is a drawing, a blank work record and a library, and no checklist. Do steps in any order, or skip them. The game never says a step was wrong: tests can mislead you, and a missed step shows up later in a test, on the pad or in flight, traced back to where it happened. "Ask Ada" gives one hint. Once you hand a part in, the robots copy how you made it, mistakes included.
    **Some jobs take a feel for them.** You lay up the tank bulkhead, tap it for loose glue and pump it down until the needle tells water from a leak. You press the valve ball home, weigh separation springs and pair them across the ring, bring eight bolts down evenly with a click wrench, chill the pumps until the glass runs clear, and steer an engine with a stick to see which way it really goes.
@@ -142,6 +150,9 @@ The engineering office calculates for real:
 | `src/sim/inquiry.ts`, `clues.ts` | The investigation: what the lab can find, and how the board checks a story. |
 | `src/sim/walk.ts` | The floor map: what is solid, and the way round it. |
 | `src/sim/shop/` | Step-by-step work. One file per part lists its steps, settings and hidden faults. `library.ts` holds the reference pages. |
+| `src/sim/path.ts` | The one path through everything, and what comes next. |
+| `src/sim/manual/` | The pages of the guide and its word list. |
+| `src/sim/reference.ts` | The real machine behind each of ours. |
 | `src/sim/office/` | The design book, test plan, build plan, sign-ons and readiness review. |
 | `src/sim/eng/` | The engineering office: `fem.ts` is the stress solver, `bracket.ts` the part, `icd.ts` the interfaces, `code.ts` the flight code and the rocket it flies, `range.ts` the path and who is under it. |
 | `src/sim/formulas.ts` | The formula for every sum, in LaTeX. `npm run formulas` typesets them with MathJax (Apache 2.0) into `src/world/formulas.json`, so the game carries only the outlines. |

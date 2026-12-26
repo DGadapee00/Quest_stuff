@@ -22,7 +22,7 @@ const W = 1600, H = 1060, spec = (f: Feature): string => f.max !== undefined ? `
 export class OfficeStation {
   readonly panel = new Panel(W, H, 1.75);
   page: Page = 'home';
-  private line = 0; private readonly pad = new Calculator(); private help = 0; private says = ''; private bad = false; private wrong = ''; private tries = 0; private asked = 0; private job: PartId = 'design'; private pick = '';
+  private line = 0; private readonly pad = new Calculator(); private help = 0; private says = ''; private bad = false; private wrong = ''; private tries = 0; private asked = 0; job: PartId = 'design'; private pick = '';
   onGo: (go: Go) => void = () => {};
   constructor(private readonly shop: Shop) { shop.scene.add(this.panel.mesh); shop.hands.touchable.add(this.panel.mesh); this.panel.mesh.visible = false; }
   private get o() { return this.shop.program.state.office; }
