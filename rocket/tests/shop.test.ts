@@ -7,8 +7,12 @@ import { PARTS } from '../src/sim/catalog';
 import { fly } from '../src/sim/flight';
 import { Program, load, save } from '../src/sim/program';
 import { FIRST, INTO_ENGINE, RECIPES } from '../src/sim/shop';
-import { mentor, start, type Hand, type RecipeId } from '../src/sim/shop/process';
-import { make, ORDER, STAR, teach, type Do } from './golden';
+import { along } from '../src/sim/shop/way';
+import { showMe } from '../src/sim/shop/known';
+import { PAGE, pageFor } from '../src/sim/shop/look';
+import { LIBRARY } from '../src/sim/shop/library';
+import { start, type Hand, type RecipeId } from '../src/sim/shop/process';
+import { GOLDEN, make, ORDER, STAR, teach, type Do } from './golden';
 
 /** Hand-made parts, with every other part dead on. */
 function rocket(p: Program): Program {
@@ -148,6 +152,21 @@ test('half-finished work survives a save, and nothing tells you off', () => {
   p.step('downcomer', 'form', { metal: '321 stainless', how: 'Roll formed', wall: 0.008, folds: 10 }); save(store, p.state);
   const back = new Program(load(store)!); assert.equal(back.get('downcomer').status, 'making'); assert.deepEqual(back.state.work, p.state.work);
   assert.equal(back.handIn('downcomer'), 'There is no tube on the bench.');
-  assert.match(mentor(RECIPES.downcomer, back.state.work.downcomer!), /^Pick the tube metal/);
+  assert.equal(along('downcomer', back.state.work.downcomer!.log).find((q) => !q.done)!.op, 'stock');
   for (const r of Object.values(RECIPES)) for (const op of r.ops) { assert.ok(op.tip); for (const k of Object.keys(start(op))) assert.ok(op.knobs.some((q) => q.id === k)); assert.equal(r.ops.filter((o) => o.id === op.id).length, 1); }
+});
+
+test('someone stuck on every step, who takes the settings they are shown, still ends with good parts', () => {
+  for (const serial of [1, 5, 9]) { const p = new Program(serial); p.state.office.mode = 'open'; p.state.books.cash = 1e9; for (const id of ORDER) {
+    const change: Record<string, Do> = {};
+    for (const [op, , how] of GOLDEN[id]) if (!['plate', 'sample', 'blank', 'ultra', 'dye', 'repair', 'flip'].includes(op)) change[op] = [op, () => { const got = showMe(id, op, p.state.work[id]); assert.ok(got.set, `${id} ${op}: ${got.says}`); return got.set; }, how];
+    assert.equal(make(p, id, change), null, `${serial} ${id}`); assert.deepEqual(p.badFeatures(id), [], id); p.accept(id);
+  } }
+});
+test('a setting that comes from a measurement asks for the measurement', () => {
+  const p = new Program(3); p.state.office.mode = 'open'; assert.match(showMe('s1Tank', 'weld', p.state.work.s1Tank).says, /comes first/); assert.equal(showMe('s1Tank', 'weld').set, undefined);
+  p.step('s1Tank', 'plate', { metal: '2219-T87 aluminum' }); p.step('s1Tank', 'mill', { wall: 2.5, land: 2, wide: 1.5 }); assert.equal(showMe('s1Tank', 'mill', p.state.work.s1Tank).set!.wall, 3, 'a first cut it does not know is made again');
+});
+test('every step says something, and the page it sends you to is there', () => {
+  for (const [id, r] of Object.entries(RECIPES) as [RecipeId, (typeof RECIPES)[RecipeId]][]) { for (const o of r.ops) { assert.ok(o.tip.length > 9 && o.tip.length < 260, `${id} ${o.id}`); assert.ok(showMe(id, o.id).says); assert.ok(pageFor(id, o.id) < LIBRARY[id].length); } for (const [title, ops] of Object.entries(PAGE[id])) { assert.ok(LIBRARY[id].some((q) => q.title === title), `${id}: ${title}`); for (const op of ops.split(' ')) assert.ok(r.ops.some((o) => o.id === op), `${id}: ${op}`); } }
 });

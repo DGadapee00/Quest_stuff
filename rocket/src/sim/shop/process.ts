@@ -56,7 +56,7 @@ export interface Op {
   /** Physical impossibility only, like welding a tube that is not there. Never "you should do X first". */
   blocked?: (n: Notes) => string | false;
   run: (n: Notes, k: Settings, hand: Hand, c: Context) => string | Result;
-  /** What the mentor says if this is the next thing not yet done. */
+  /** What a mentor would say about it. */
   tip: string;
 }
 export interface Recipe {
@@ -103,13 +103,6 @@ export function perform(recipe: Recipe, a: Article, opId: string, set: Settings,
   a.log.push({ op: op.id, name: op.name, set: op.knobs.map((q) => `${q.label.toLowerCase()} ${shown(q, k[q.id])}`).join(', '), saw: r.saw });
   return r;
 }
-/** The mentor knows the usual order. It does not know, or say, what you already got wrong. */
-export function mentor(recipe: Recipe, a: Article): string {
-  a.asked++;
-  const next = recipe.ops.find((o) => !a.log.some((e) => e.op === o.id));
-  return next ? `${next.name}: ${next.tip}` : 'You have done everything I would do. Whether you did it right, the hardware will tell you.';
-}
-
 // ---- steps every oxygen part shares ----
 const GAS = pick('gas', 'Gas', 'Shop air', 'Nitrogen', 'Helium');
 /** Eight bolts in a circle, numbered round. True if every one was pulled opposite, or nearly opposite, the one before. */
